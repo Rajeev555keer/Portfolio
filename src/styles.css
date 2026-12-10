@@ -290,83 +290,32 @@
 .thumbnail-paper-turn {
   position: relative;
   z-index: 1;
-  clip-path: inset(-3.75rem -0.5rem -3.75rem 0);
+  clip-path: inset(-3rem -0.5rem -3rem 0);
   pointer-events: none;
 }
 
-.thumbnail-paper-shadow,
-.thumbnail-paper-scene {
+.thumbnail-paper-window {
+  height: 100%;
+  overflow: hidden;
+}
+
+.thumbnail-paper-window > .thumbnail-book-page {
+  min-height: 100%;
+}
+
+.thumbnail-paper-window,
+.thumbnail-paper-window > .thumbnail-book-page,
+.thumbnail-paper-fold {
+  transform-origin: top left;
+  will-change: transform;
+}
+
+.thumbnail-paper-fold {
   position: absolute;
   inset: 0;
-}
-
-.thumbnail-paper-shadow {
-  background: linear-gradient(90deg, transparent, #15272066 7%, #15272022 17%, transparent 30%);
-  transform: translateX(var(--shadow-position, 100%));
-}
-
-.thumbnail-paper-scene {
-  perspective: 2300px;
-  perspective-origin: left 46%;
-  transform: skewY(var(--paper-skew, 0deg));
-  transform-origin: left center;
-}
-
-.thumbnail-paper-strip {
-  position: absolute;
-  inset: 0 auto 0 100%;
   width: 100%;
-  transform-origin: left center;
-  transform-style: preserve-3d;
-}
-
-.thumbnail-paper-scene > .thumbnail-paper-strip {
-  left: 0;
-  width: calc(100% / var(--paper-strips));
-}
-
-.thumbnail-paper-front,
-.thumbnail-paper-back {
-  position: absolute;
-  inset: 0;
-  backface-visibility: hidden;
-}
-
-.thumbnail-paper-front {
-  /* Extend the image fractionally past each hinge to cover antialiasing gaps. */
-  clip-path: inset(0 -1px 0 -1px);
-}
-
-.thumbnail-paper-front > .thumbnail-book-page {
-  position: absolute;
-  inset: 0 auto 0 var(--strip-offset);
-  width: calc(100% * var(--paper-strips));
-}
-
-.thumbnail-paper-back {
-  background:
-    radial-gradient(#263e1710 0.45px, transparent 0.45px) 0 0 / 3px 3px,
-    #e9eee3;
-  box-shadow:
-    1px 0 #e9eee3,
-    -1px 0 #e9eee3;
-  transform: rotateY(180deg);
-}
-
-.thumbnail-paper-front::after,
-.thumbnail-paper-back::after {
-  position: absolute;
-  inset: 0 -1px;
-  background: linear-gradient(
-    90deg,
-    rgb(39 58 42 / var(--shade-left, 0)),
-    rgb(39 58 42 / var(--shade-right, 0))
-  );
-  content: "";
-}
-
-.thumbnail-paper-back::after {
-  transform: scaleX(-1);
+  height: 100%;
+  overflow: visible;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,12 +1,10 @@
 import { BookOpen, ChevronLeft, ChevronRight, Maximize2 } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
 import type { Project } from "@/data/projects";
 
 const pageClass =
   "thumbnail-book-page rounded-l-sm rounded-r-2xl p-3 pl-5 text-slate-950 sm:p-5 sm:pl-8";
-const stripCount = 24;
 const turnDuration = 760;
 
 type BookPosition = {
@@ -185,90 +183,110 @@ function PaperTurn({
   forward: boolean;
   onEnd: () => void;
 }) {
-  const strips = useRef<(HTMLDivElement | null)[]>([]);
-  const shadow = useRef<HTMLDivElement>(null);
-  const scene = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const windowRef = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const foldRef = useRef<SVGSVGElement>(null);
 
   useLayoutEffect(() => {
-    let start: number | undefined;
-    let frame: number;
+    const window = windowRef.current;
+    const page = pageRef.current;
+    const fold = foldRef.current;
+    if (!window || !page || !fold) return;
 
-    const paint = (progress: number) => {
-      const foldStart = 1.02 - progress * 1.47;
-      const foldWidth = 0.43;
-      const bendAt = (position: number) =>
-        Math.max(0, Math.min(1, (position - foldStart) / foldWidth));
-      const shadeAt = (bend: number) => (Math.sin(bend * Math.PI) * 0.36).toFixed(3);
-      let previousAngle = 0;
-      let shadeLeft = shadeAt(bendAt(0));
-
-      // Each strip bends relative to its neighbor so the sheet stays connected at the fold.
-      for (const [index, strip] of strips.current.entries()) {
-        const angle = bendAt((index + 0.5) / stripCount) * 178;
-        const shadeRight = shadeAt(bendAt((index + 1) / stripCount));
-        if (strip) {
-          strip.style.transform = `rotateY(${(previousAngle - angle).toFixed(3)}deg)`;
-          strip.style.setProperty("--shade-left", shadeLeft);
-          strip.style.setProperty("--shade-right", shadeRight);
-        }
-        previousAngle = angle;
-        shadeLeft = shadeRight;
-      }
-
+    const aspect = window.offsetWidth / Math.max(1, window.offsetHeight);
+    const positions = Array.from({ length: 33 }, (_, index) => {
+      const time = index / 32;
+      const eased = time * time * (3 - 2 * time);
+      const progress = forward ? eased : 1 - eased;
       const lift = Math.sin(progress * Math.PI);
-      scene.current?.style.setProperty("--paper-skew", `${-1.8 * lift}deg`);
-      shadow.current?.style.setProperty("--shadow-position", `${(foldStart + 0.07) * 100}%`);
-      shadow.current?.style.setProperty("opacity", `${0.85 * lift}`);
-    };
+      const top = 1 - progress + 0.14 * lift;
+      const bottom = 1 - progress - 0.27 * lift;
+      const offset = (top - 1) * 100;
+      const angle = Math.atan((bottom - top) * aspect);
 
-    const animate = (time: number) => {
-      start ??= time;
-      const elapsed = Math.min(1, (time - start) / turnDuration);
-      const progress = elapsed * elapsed * (3 - 2 * elapsed);
-      paint(forward ? progress : 1 - progress);
-      if (elapsed < 1) frame = requestAnimationFrame(animate);
-      else onEnd();
-    };
+      // The page stays aligned while its moving window reveals the sheet beneath it.
+      return {
+        mask: { transform: `translateX(${offset}%) skewX(${angle}rad)` },
+        page: { transform: `skewX(${-angle}rad) translateX(${-offset}%)` },
+        fold: {
+          transform: `translateX(${top * 100}%) skewX(${angle}rad) scaleX(${lift})`,
+          opacity: Math.min(1, lift * 12),
+        },
+      };
+    });
 
-    paint(forward ? 0 : 1);
-    frame = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(frame);
+    const timing = { duration: turnDuration, fill: "both" } as const;
+    const pageTurn = window.animate(
+      positions.map((position) => position.mask),
+      timing,
+    );
+    const artwork = page.animate(
+      positions.map((position) => position.page),
+      timing,
+    );
+    const curl = fold.animate(
+      positions.map((position) => position.fold),
+      timing,
+    );
+    pageTurn.onfinish = onEnd;
+
+    return () => {
+      pageTurn.onfinish = null;
+      pageTurn.cancel();
+      artwork.cancel();
+      curl.cancel();
+    };
   }, [forward, onEnd]);
-
-  const sheet = Array.from({ length: stripCount }, (_, index) => index).reduceRight<ReactNode>(
-    (next, index) => (
-      <div
-        className="thumbnail-paper-strip"
-        style={{ "--strip-offset": `${-100 * index}%` } as CSSProperties}
-        ref={(strip) => {
-          strips.current[index] = strip;
-        }}
-      >
-        <div className="thumbnail-paper-front">
-          <div className={pageClass}>
-            <ThumbnailPage project={project} />
-          </div>
-        </div>
-        <div className="thumbnail-paper-back" />
-        {next}
-      </div>
-    ),
-    null,
-  );
 
   return (
     <div className="thumbnail-paper-turn" aria-hidden="true">
-      <div className={`${pageClass} invisible`}>
-        <ThumbnailPage project={project} />
+      <div ref={windowRef} className="thumbnail-paper-window">
+        <div ref={pageRef} className={pageClass}>
+          <ThumbnailPage project={project} />
+        </div>
       </div>
-      <div ref={shadow} className="thumbnail-paper-shadow" />
-      <div
-        ref={scene}
-        className="thumbnail-paper-scene"
-        style={{ "--paper-strips": stripCount } as CSSProperties}
+      <svg
+        ref={foldRef}
+        className="thumbnail-paper-fold"
+        viewBox="0 0 1 1"
+        preserveAspectRatio="none"
+        focusable="false"
       >
-        {sheet}
-      </div>
+        <defs>
+          <linearGradient
+            id={`${id}-paper`}
+            gradientUnits="userSpaceOnUse"
+            x1="0"
+            x2="-0.19"
+            y1="0"
+            y2="0"
+          >
+            <stop stopColor="#adbcad" />
+            <stop offset="0.20" stopColor="#dce7da" />
+            <stop offset="0.56" stopColor="#f8faf1" />
+            <stop offset="0.80" stopColor="#ecf2e8" />
+            <stop offset="1" stopColor="#b6c6b7" />
+          </linearGradient>
+          <linearGradient
+            id={`${id}-shadow`}
+            gradientUnits="userSpaceOnUse"
+            x1="0"
+            x2="0.25"
+            y1="0"
+            y2="0"
+          >
+            <stop stopColor="#152720" stopOpacity="0.39" />
+            <stop offset="0.36" stopColor="#152720" stopOpacity="0.13" />
+            <stop offset="1" stopColor="#152720" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d="M 0 0 H .25 V 1 H 0 Z" fill={`url(#${id}-shadow)`} />
+        <path
+          d="M 0 0 V 1 Q -.079 1.055 -.19 .92 C -.128 .67 -.228 .23 -.137 .035 Q -.068 -.036 0 0 Z"
+          fill={`url(#${id}-paper)`}
+        />
+      </svg>
     </div>
   );
 }

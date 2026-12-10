@@ -1,5 +1,6 @@
 import { BookOpen, ChevronLeft, ChevronRight, Maximize2 } from "lucide-react";
 import { useId, useState } from "react";
+import { HorrorLayerReveal } from "./HorrorLayerReveal";
 import type { Project } from "@/data/projects";
 
 export function ThumbnailBook({
@@ -108,9 +109,12 @@ export function ThumbnailBook({
           </button>
           <div className="px-1 pt-3 pb-1 sm:pt-5 sm:pb-2">
             <p className="font-mono text-xs text-teal-800">{project.format}</p>
-            <h4 className="mt-1 text-lg leading-tight font-semibold sm:text-2xl">
-              {project.title}
-            </h4>
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <h4 className="text-lg leading-tight font-semibold sm:text-2xl">{project.title}</h4>
+              {project.id === "horror-edit" && project.image ? (
+                <HorrorLayerReveal image={project.image} />
+              ) : null}
+            </div>
             <p className="mt-2 max-w-2xl text-sm text-slate-700">{project.description}</p>
           </div>
         </article>

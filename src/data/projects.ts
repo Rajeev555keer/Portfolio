@@ -6,6 +6,10 @@ import lcubePromo from "@/assets/video-lcube-ca-final-promo.mp4";
 import lcubePromoPoster from "@/assets/poster-video-lcube-ca-final-promo.jpg";
 import ankitIntro from "@/assets/video-ankit-channel-intro.mp4";
 import ankitIntroPoster from "@/assets/poster-video-ankit-channel-intro.jpg";
+import budgetRule from "@/assets/reel-50-30-20-budget-rule.mp4";
+import budgetRulePoster from "@/assets/poster-reel-50-30-20-budget-rule.jpg";
+import skincareRoutine from "@/assets/reel-morning-night-skincare.mp4";
+import skincareRoutinePoster from "@/assets/poster-reel-morning-night-skincare.jpg";
 import journalEntries from "@/assets/reel-journal-entries.mp4";
 import journalEntriesPoster from "@/assets/poster-reel-journal-entries.jpg";
 import mobileVsBook from "@/assets/reel-mobile-vs-book.mp4";
@@ -17,6 +21,7 @@ import insurancePoster from "@/assets/poster-reel-term-vs-health-insurance.jpg";
 import caProblems from "@/assets/reel-ca-student-problems.mp4";
 import caProblemsPoster from "@/assets/poster-reel-ca-student-problems.jpg";
 import horrorThumb from "@/assets/thumb-horror-edit.jpg";
+import editingRecipeThumb from "@/assets/thumb-editing-recipe.jpg";
 import fsDownloadThumb from "@/assets/thumb-fs23-how-to-download.jpg";
 import fsWhatThumb from "@/assets/thumb-fs23-what.jpg";
 import fsModThumb from "@/assets/thumb-fs23-mod.jpg";
@@ -91,6 +96,30 @@ export const projects: Project[] = [
     format: "16:9 · 13s",
   },
   {
+    id: "50-30-20-budget-rule",
+    title: "The 50/30/20 Budget Rule",
+    category: "Reels",
+    description:
+      "A talking-head edit that cuts to animated percentages and illustrated spending categories as the presenter breaks down a monthly budget.",
+    tools: [],
+    video: budgetRule,
+    image: budgetRulePoster,
+    vertical: true,
+    format: "9:16 · 1:03",
+  },
+  {
+    id: "morning-night-skincare",
+    title: "Morning & Night Skincare Routine",
+    category: "Reels",
+    description:
+      "A split-screen mirror shot introduces the morning and evening routines. Close-ups and a two-column checklist follow each step.",
+    tools: [],
+    video: skincareRoutine,
+    image: skincareRoutinePoster,
+    vertical: true,
+    format: "9:16 · 52s",
+  },
+  {
     id: "journal-entries",
     title: "Journal Entries Cheat Sheet",
     category: "Reels",
@@ -163,6 +192,16 @@ export const projects: Project[] = [
     image: horrorThumb,
     format: "YouTube · 16:9",
     featured: true,
+  },
+  {
+    id: "the-editing-recipe",
+    title: "The Editing Recipe",
+    category: "Thumbnails",
+    description:
+      "Two eggs crack open over a frying pan, spilling audio waveforms, editing controls and icons for CapCut, DaVinci Resolve and Premiere Pro.",
+    tools: [],
+    image: editingRecipeThumb,
+    format: "YouTube · 16:9",
   },
   {
     id: "fs23-how-to-download",

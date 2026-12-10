@@ -6,8 +6,8 @@ export const site = {
   email: "rajeeevkeer2004@gmail.com",
   phone: "+91 8964909101",
   whatsapp: "https://wa.me/918964909101",
-  instagram: "https://instagram.com/heyrajeev_07",
-  instagramHandle: "@heyrajeev_07",
+  instagram: "https://www.instagram.com/rajeevkeer07?lqvp=M2YwY2tpdTJqMHdu",
+  instagramHandle: "@rajeevkeer07",
   youtube: "https://youtube.com/@mpwalegamer",
   youtubeHandle: "@mpwalegamer",
 };

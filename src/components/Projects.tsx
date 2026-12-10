@@ -6,6 +6,7 @@ import { MagneticButton } from "./MagneticButton";
 import { ProjectCard } from "./ProjectCard";
 import { ShowcaseModal } from "./ShowcaseModal";
 import { SectionHeading } from "./SectionHeading";
+import { ShortsCarousel } from "./ShortsCarousel";
 import { ThumbnailBook } from "./ThumbnailBook";
 import { cn } from "@/lib/utils";
 
@@ -14,6 +15,7 @@ export function Projects({
   withFilters = false,
   withPortfolioLink = false,
   withThumbnailBook = false,
+  withShortsCarousel = false,
   eyebrow = "Selected work",
   title = "Featured",
   highlight = "Work",
@@ -23,6 +25,7 @@ export function Projects({
   withFilters?: boolean;
   withPortfolioLink?: boolean;
   withThumbnailBook?: boolean;
+  withShortsCarousel?: boolean;
   eyebrow?: string;
   title?: string;
   highlight?: string;
@@ -31,7 +34,7 @@ export function Projects({
   const [filter, setFilter] = useState<string>("All");
   const [selection, setSelection] = useState<{
     index: number;
-    fromBook?: boolean;
+    gallery?: "thumbnails" | "shorts";
   } | null>(null);
 
   const filtered = useMemo(
@@ -40,8 +43,12 @@ export function Projects({
   );
 
   const thumbnails = withThumbnailBook ? filtered.filter((p) => p.category === "Thumbnails") : [];
-  const cards = withThumbnailBook ? filtered.filter((p) => p.category !== "Thumbnails") : filtered;
-  const gallery = selection?.fromBook ? thumbnails : filtered;
+  const shorts = withShortsCarousel
+    ? filtered.filter((p) => p.category === "Reels" && p.vertical && p.video)
+    : [];
+  const cards = filtered.filter((p) => !thumbnails.includes(p) && !shorts.includes(p));
+  const galleries = { all: filtered, thumbnails, shorts };
+  const gallery = galleries[selection?.gallery ?? "all"];
   const active = selection ? (gallery[selection.index] ?? null) : null;
 
   const moveSelection = (step: -1 | 1) => {
@@ -129,10 +136,18 @@ export function Projects({
             ))}
           </AnimatePresence>
         </motion.div>
+        {shorts.length > 0 ? (
+          <div inert={selection !== null}>
+            <ShortsCarousel
+              items={shorts}
+              onOpen={(index) => setSelection({ index, gallery: "shorts" })}
+            />
+          </div>
+        ) : null}
         {thumbnails.length > 0 ? (
           <ThumbnailBook
             items={thumbnails}
-            onOpen={(index) => setSelection({ index, fromBook: true })}
+            onOpen={(index) => setSelection({ index, gallery: "thumbnails" })}
           />
         ) : null}
       </div>

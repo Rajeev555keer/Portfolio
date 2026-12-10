@@ -124,6 +124,7 @@ function PortfolioPage() {
       <Projects
         withFilters
         withThumbnailBook
+        withShortsCarousel
         eyebrow="All work"
         title="Videos, Reels &"
         highlight="Thumbnails"

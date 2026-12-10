@@ -74,7 +74,7 @@ function PortfolioPage() {
           <Reveal immediate delay={0.12}>
             <p className="mt-5 max-w-xl text-muted-foreground">
               Cinematic edits, short-form reels for educators and YouTube thumbnails — every piece
-              cut, graded or designed by me. Hover a card to preview, click to watch it full size.
+              cut, graded or designed by me.
             </p>
           </Reveal>
 
@@ -123,10 +123,11 @@ function PortfolioPage() {
 
       <Projects
         withFilters
+        withThumbnailBook
         eyebrow="All work"
         title="Videos, Reels &"
         highlight="Thumbnails"
-        description="Filter by type. Video and reel cards play on hover; click any card to watch or view it full size."
+        description="Turn the pages of the thumbnail book, or select a video or reel to watch it full size."
       />
 
       <section className="px-4 pb-24" aria-labelledby="portfolio-cta">

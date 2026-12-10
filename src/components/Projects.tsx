@@ -6,12 +6,14 @@ import { MagneticButton } from "./MagneticButton";
 import { ProjectCard } from "./ProjectCard";
 import { ShowcaseModal } from "./ShowcaseModal";
 import { SectionHeading } from "./SectionHeading";
+import { ThumbnailBook } from "./ThumbnailBook";
 import { cn } from "@/lib/utils";
 
 export function Projects({
   items = projects,
   withFilters = false,
   withPortfolioLink = false,
+  withThumbnailBook = false,
   eyebrow = "Selected work",
   title = "Featured",
   highlight = "Work",
@@ -20,20 +22,38 @@ export function Projects({
   items?: Project[];
   withFilters?: boolean;
   withPortfolioLink?: boolean;
+  withThumbnailBook?: boolean;
   eyebrow?: string;
   title?: string;
   highlight?: string;
   description?: string;
 }) {
   const [filter, setFilter] = useState<string>("All");
-  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [selection, setSelection] = useState<{
+    index: number;
+    fromBook?: boolean;
+  } | null>(null);
 
   const filtered = useMemo(
     () => (filter === "All" ? items : items.filter((p) => p.category === filter)),
     [filter, items],
   );
 
-  const active = activeIndex === null ? null : (filtered[activeIndex] ?? null);
+  const thumbnails = withThumbnailBook ? filtered.filter((p) => p.category === "Thumbnails") : [];
+  const cards = withThumbnailBook ? filtered.filter((p) => p.category !== "Thumbnails") : filtered;
+  const gallery = selection?.fromBook ? thumbnails : filtered;
+  const active = selection ? (gallery[selection.index] ?? null) : null;
+
+  const moveSelection = (step: -1 | 1) => {
+    setSelection((current) =>
+      current && gallery.length > 0
+        ? {
+            ...current,
+            index: (current.index + step + gallery.length) % gallery.length,
+          }
+        : null,
+    );
+  };
 
   return (
     <section id="projects" className="px-4 py-24" aria-labelledby="projects-title">
@@ -63,7 +83,7 @@ export function Projects({
                 aria-selected={filter === f}
                 onClick={() => {
                   setFilter(f);
-                  setActiveIndex(null);
+                  setSelection(null);
                 }}
                 className={cn(
                   "min-h-10 rounded-full px-4 text-sm transition-all duration-300",
@@ -82,9 +102,12 @@ export function Projects({
         ) : null}
 
         {/* Landscape cards take half a row, portrait reels a third (half on phones). */}
-        <motion.div layout className="mt-10 grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-6">
+        <motion.div
+          layout
+          className={cn(cards.length > 0 && "mt-10 grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-6")}
+        >
           <AnimatePresence mode="popLayout">
-            {filtered.map((p, i) => (
+            {cards.map((p, i) => (
               <motion.div
                 key={p.id}
                 layout
@@ -98,20 +121,27 @@ export function Projects({
                   ease: [0.22, 1, 0.36, 1],
                 }}
               >
-                <ProjectCard project={p} onOpen={() => setActiveIndex(i)} />
+                <ProjectCard
+                  project={p}
+                  onOpen={() => setSelection({ index: filtered.indexOf(p) })}
+                />
               </motion.div>
             ))}
           </AnimatePresence>
         </motion.div>
+        {thumbnails.length > 0 ? (
+          <ThumbnailBook
+            items={thumbnails}
+            onOpen={(index) => setSelection({ index, fromBook: true })}
+          />
+        ) : null}
       </div>
 
       <ShowcaseModal
         project={active}
-        onClose={() => setActiveIndex(null)}
-        onPrev={() =>
-          setActiveIndex((i) => (i === null ? null : (i - 1 + filtered.length) % filtered.length))
-        }
-        onNext={() => setActiveIndex((i) => (i === null ? null : (i + 1) % filtered.length))}
+        onClose={() => setSelection(null)}
+        onPrev={() => moveSelection(-1)}
+        onNext={() => moveSelection(1)}
       />
     </section>
   );

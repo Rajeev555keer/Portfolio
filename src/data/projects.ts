@@ -116,6 +116,7 @@ export const projects: Project[] = [
     image: "/shorts/17608.jpg",
     vertical: true,
     format: "9:16 · 41s",
+    featured: true,
   },
   {
     id: "short-17609",
@@ -161,6 +162,7 @@ export const projects: Project[] = [
     image: budgetRulePoster,
     vertical: true,
     format: "9:16 · 1:03",
+    featured: true,
   },
   {
     id: "morning-night-skincare",
@@ -173,6 +175,7 @@ export const projects: Project[] = [
     image: skincareRoutinePoster,
     vertical: true,
     format: "9:16 · 52s",
+    featured: true,
   },
   {
     id: "journal-entries",
@@ -185,7 +188,6 @@ export const projects: Project[] = [
     image: journalEntriesPoster,
     vertical: true,
     format: "9:16 · 38s",
-    featured: true,
   },
   {
     id: "mobile-vs-book",
@@ -198,7 +200,6 @@ export const projects: Project[] = [
     image: mobileVsBookPoster,
     vertical: true,
     format: "9:16 · 23s",
-    featured: true,
   },
   {
     id: "top-6-exam-tips",
@@ -211,7 +212,6 @@ export const projects: Project[] = [
     image: top6TipsPoster,
     vertical: true,
     format: "9:16 · 1:23",
-    featured: true,
   },
   {
     id: "term-vs-health-insurance",

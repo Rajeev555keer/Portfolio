@@ -60,15 +60,19 @@ export function ShowcaseModal({
               type="button"
               onClick={onClose}
               aria-label="Close project details"
-              className="glass absolute top-4 right-4 z-10 grid size-11 place-items-center rounded-full text-foreground hover:text-primary"
+              className={cn(
+                "glass z-10 grid size-11 place-items-center rounded-full text-foreground hover:text-primary",
+                project.category === "Posters" ? "my-2 mr-2 ml-auto" : "absolute top-4 right-4",
+              )}
             >
               <X className="size-4" />
             </button>
 
             <div
               className={cn(
-                "relative w-full overflow-hidden rounded-t-3xl bg-black",
-                project.vertical ? "flex justify-center" : "aspect-video",
+                "relative w-full overflow-hidden bg-black",
+                project.category !== "Posters" && "rounded-t-3xl",
+                project.vertical || project.category === "Posters" ? "flex justify-center" : "aspect-video",
               )}
             >
               {project.video ? (
@@ -89,7 +93,11 @@ export function ShowcaseModal({
                 <img
                   src={project.image}
                   alt={`${project.title} — full size`}
-                  className="size-full object-contain"
+                  className={
+                    project.category === "Posters"
+                      ? "block h-auto max-h-[75dvh] w-full object-contain"
+                      : "size-full object-contain"
+                  }
                 />
               )}
             </div>

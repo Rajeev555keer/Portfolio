@@ -5,11 +5,11 @@ import { useRef, useState } from "react";
 import { MagneticButton } from "@/components/MagneticButton";
 import { Projects } from "@/components/Projects";
 import { Reveal } from "@/components/Reveal";
-import { projects } from "@/data/projects";
+import { projectFilters, projects } from "@/data/projects";
 import { pageMeta, site } from "@/data/site";
 
 const showreel = projects.find((p) => p.id === "3d-divinity")!;
-const counts = (["Videos", "Reels", "Thumbnails"] as const).map((category) => ({
+const counts = projectFilters.filter((category) => category !== "All").map((category) => ({
   category,
   count: projects.filter((p) => p.category === category).length,
 }));
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/portfolio")({
     pageMeta({
       title: "Portfolio — Rajeev Keer, Video Editor & Graphic Designer",
       description:
-        "Cinematic video edits, reels & shorts and YouTube thumbnails by Rajeev Keer. Watch the work, then get in touch for your next video.",
+        "Explore cinematic video edits, reels, YouTube thumbnails and campaign posters by Rajeev Keer.",
       path: "/portfolio",
     }),
   component: PortfolioPage,
@@ -61,7 +61,7 @@ function PortfolioPage() {
               </h1>
             </Reveal>
             <Reveal immediate delay={0.1}>
-              <p className="flex gap-6 font-mono text-xs tracking-widest text-muted-foreground uppercase">
+              <p className="flex flex-wrap gap-x-6 gap-y-2 font-mono text-xs tracking-widest text-muted-foreground uppercase">
                 {counts.map((c) => (
                   <span key={c.category}>
                     <span className="font-display text-2xl text-foreground">{c.count}</span>{" "}
@@ -73,8 +73,8 @@ function PortfolioPage() {
           </div>
           <Reveal immediate delay={0.12}>
             <p className="mt-5 max-w-xl text-muted-foreground">
-              Cinematic edits, short-form reels for educators and YouTube thumbnails — every piece
-              cut, graded or designed by me.
+              Cinematic edits, short-form reels for educators, YouTube thumbnails and campaign
+              posters.
             </p>
           </Reveal>
 
@@ -126,9 +126,9 @@ function PortfolioPage() {
         withThumbnailBook
         withShortsCarousel
         eyebrow="All work"
-        title="Videos, Reels &"
-        highlight="Thumbnails"
-        description="Turn the pages of the thumbnail book, or select a video or reel to watch it full size."
+        title="Videos, Reels,"
+        highlight="Thumbnails & Posters"
+        description="Choose a category to browse the work. Select any piece to see it in full."
       />
 
       <section className="px-4 pb-24" aria-labelledby="portfolio-cta">

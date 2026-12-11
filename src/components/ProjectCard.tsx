@@ -1,10 +1,41 @@
 import { motion, useReducedMotion } from "motion/react";
-import { Play, ArrowUpRight } from "lucide-react";
+import { Play, ArrowUpRight, Maximize2 } from "lucide-react";
 import { useRef, useState } from "react";
 import type { Project } from "@/data/projects";
 import { cn } from "@/lib/utils";
 
-export function ProjectCard({ project, onOpen }: { project: Project; onOpen: () => void }) {
+type ProjectCardProps = { project: Project; onOpen: () => void };
+
+export function ProjectCard({ project, onOpen }: ProjectCardProps) {
+  if (project.category !== "Posters") return <MediaCard project={project} onOpen={onOpen} />;
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`View poster: ${project.title}`}
+      className="group flex h-full w-full flex-col rounded-2xl border border-white/15 bg-gradient-to-br from-secondary via-card to-background p-2 text-left shadow-lg hover:border-primary/65 hover:shadow-[var(--glow-cyan)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary motion-safe:transition-[translate,box-shadow,border-color] motion-safe:duration-300 motion-safe:ease-out motion-safe:hover:-translate-y-1.5"
+    >
+      <img
+        src={project.image}
+        alt=""
+        width={1536}
+        height={1536}
+        loading="lazy"
+        decoding="async"
+        className="aspect-square w-full rounded-lg object-contain"
+      />
+      <span className="flex flex-1 items-center justify-between gap-3 px-2 pt-4 pb-2">
+        <span className="font-display text-base leading-snug font-semibold">{project.title}</span>
+        <span className="grid size-9 shrink-0 place-items-center rounded-full border border-border text-muted-foreground group-hover:border-primary/55 group-hover:text-primary group-focus-visible:text-primary">
+          <Maximize2 className="size-4" aria-hidden="true" />
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function MediaCard({ project, onOpen }: ProjectCardProps) {
   const reduced = useReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);

@@ -34,7 +34,7 @@ export function Projects({
   const [filter, setFilter] = useState<string>("All");
   const [selection, setSelection] = useState<{
     index: number;
-    gallery?: "thumbnails" | "shorts";
+    gallery?: "thumbnails" | "shorts" | "posters";
   } | null>(null);
 
   const filtered = useMemo(
@@ -46,8 +46,11 @@ export function Projects({
   const shorts = withShortsCarousel
     ? filtered.filter((p) => p.category === "Reels" && p.vertical && p.video)
     : [];
-  const cards = filtered.filter((p) => !thumbnails.includes(p) && !shorts.includes(p));
-  const galleries = { all: filtered, thumbnails, shorts };
+  const posters = filtered.filter((p) => p.category === "Posters");
+  const cards = filtered.filter(
+    (p) => p.category !== "Posters" && !thumbnails.includes(p) && !shorts.includes(p),
+  );
+  const galleries = { all: filtered, thumbnails, shorts, posters };
   const gallery = galleries[selection?.gallery ?? "all"];
   const active = selection ? (gallery[selection.index] ?? null) : null;
 
@@ -149,6 +152,25 @@ export function Projects({
             items={thumbnails}
             onOpen={(index) => setSelection({ index, gallery: "thumbnails" })}
           />
+        ) : null}
+        {posters.length > 0 ? (
+          <section id="posters" aria-labelledby="posters-title" className="mt-12 scroll-mt-24">
+            <div className="mb-6 flex items-center gap-5">
+              <h3 id="posters-title" className="text-2xl font-semibold sm:text-3xl">
+                Posters
+              </h3>
+              <span aria-hidden="true" className="h-px flex-1 bg-gradient-to-r from-primary/45 to-transparent" />
+            </div>
+            <div className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 xl:grid-cols-4">
+              {posters.map((poster, index) => (
+                <ProjectCard
+                  key={poster.id}
+                  project={poster}
+                  onOpen={() => setSelection({ index, gallery: "posters" })}
+                />
+              ))}
+            </div>
+          </section>
         ) : null}
       </div>
 

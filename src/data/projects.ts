@@ -27,7 +27,8 @@ import fsWhatThumb from "@/assets/thumb-fs23-what.jpg";
 import fsModThumb from "@/assets/thumb-fs23-mod.jpg";
 import tractorsThumb from "@/assets/thumb-indian-tractors.jpg";
 
-export type ProjectCategory = "Videos" | "Reels" | "Thumbnails";
+export const projectFilters = ["All", "Videos", "Reels", "Thumbnails", "Posters"] as const;
+export type ProjectCategory = Exclude<(typeof projectFilters)[number], "All">;
 
 export type Project = {
   id: string;
@@ -309,6 +310,44 @@ export const projects: Project[] = [
     image: tractorsThumb,
     format: "YouTube · 16:9",
   },
+  {
+    id: "aashi-goyal-ca-inter",
+    title: "Aashi Goyal · CA Inter",
+    category: "Posters",
+    description:
+      "A CA Inter result poster for L-Cube. Yellow brushwork frames Aashi’s portrait, with her Costing and Accounts marks set apart in a circular callout.",
+    tools: [],
+    image: "/posters/aashi-goyal-ca-inter.webp",
+    format: "1:1",
+  },
+  {
+    id: "nishita-nathani-fourth-attempt",
+    title: "Nishita Nathani · Fourth Attempt",
+    category: "Posters",
+    description:
+      "A black-and-gold result poster that places Nishita’s previous attempts on one side of her portrait and her September 2026 success on the other.",
+    tools: [],
+    image: "/posters/nishita-nathani-fourth-attempt.webp",
+    format: "1:1",
+  },
+  {
+    id: "ca-foundation-may-2026",
+    title: "CA Foundation · May 2026",
+    category: "Posters",
+    description:
+      "An exam-season poster for L-Cube, pairing two faculty portraits with oversized May 26 lettering and a red exam banner.",
+    tools: [],
+    image: "/posters/ca-foundation-may-2026.webp",
+    format: "1:1",
+  },
+  {
+    id: "ca-question-bank",
+    title: "CA Question Bank",
+    category: "Posters",
+    description:
+      "A campaign poster for the CA Inter and CA Foundation question banks. Side-by-side book covers anchor the layout, with red price tags on a pale yellow background.",
+    tools: [],
+    image: "/posters/ca-question-bank.webp",
+    format: "1:1",
+  },
 ];
-
-export const projectFilters = ["All", "Videos", "Reels", "Thumbnails"] as const;

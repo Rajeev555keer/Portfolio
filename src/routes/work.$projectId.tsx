@@ -57,7 +57,8 @@ function WorkPage() {
           <div
             className={cn(
               "mt-8 grid gap-10",
-              project.vertical ? "md:grid-cols-[auto_1fr] md:items-start" : "",
+              project.vertical && "md:grid-cols-[auto_1fr] md:items-start",
+              project.category === "Posters" && "md:grid-cols-2 md:items-center",
             )}
           >
             <Reveal immediate delay={0.05}>
@@ -85,7 +86,7 @@ function WorkPage() {
                   <img
                     src={project.image}
                     alt={project.title}
-                    className="aspect-video w-full object-contain"
+                    className={cn("w-full object-contain", project.category === "Posters" ? "aspect-square" : "aspect-video")}
                   />
                 )}
               </div>

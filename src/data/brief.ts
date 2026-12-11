@@ -34,6 +34,7 @@ export const categoryService: Record<ProjectCategory, BriefServiceId> = {
   Videos: "cinematic",
   Reels: "reels",
   Thumbnails: "thumbnail",
+  Posters: "graphics",
 };
 
 export function isBriefService(value: unknown): value is BriefServiceId {

@@ -257,6 +257,7 @@ export const projects: Project[] = [
     tools: [],
     image: editingRecipeThumb,
     format: "YouTube · 16:9",
+    featured: true,
   },
   {
     id: "fs23-how-to-download",
@@ -267,7 +268,6 @@ export const projects: Project[] = [
     tools: ["Photoshop"],
     image: fsDownloadThumb,
     format: "YouTube · 16:9",
-    featured: true,
   },
   {
     id: "fs23-what",

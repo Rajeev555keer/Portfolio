@@ -50,6 +50,16 @@ export type Project = {
 // widths, and grouping keeps every row the same shape.
 export const projects: Project[] = [
   {
+    id: "food-order-promo",
+    title: "Food Order Promo",
+    category: "Videos",
+    description: "A restaurant skit intercut with food close-ups and animated discount graphics.",
+    tools: [],
+    video: "/videos/food-order-promo.mp4",
+    image: "/videos/food-order-promo.jpg",
+    format: "16:9 · 50s",
+  },
+  {
     id: "the-alarm",
     title: "The Alarm — Cinematic Teaser",
     category: "Videos",

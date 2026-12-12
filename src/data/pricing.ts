@@ -158,29 +158,6 @@ export const faqs = [
   },
 ];
 
-export const experience = [
-  {
-    year: "2022",
-    title: "Started Video Editing Journey",
-    body: "Started learning video editing and graphic designing. Worked on YouTube videos, thumbnails and basic motion graphics.",
-  },
-  {
-    year: "2023",
-    title: "YouTube Content Creator",
-    body: "Created gaming and farming content. Learned advanced editing techniques, thumbnail designing and audience growth.",
-  },
-  {
-    year: "2024",
-    title: "Professional Video Editor",
-    body: "Working with DaVinci Resolve, Premiere Pro, After Effects and CapCut. Created cinematic videos, reels and social media content.",
-  },
-  {
-    year: "Now",
-    title: "Open for Freelance Projects",
-    body: "Editing videos, reels and thumbnails for creators and brands — one-off projects or a fixed weekly slot on a monthly retainer.",
-  },
-];
-
 export const process = [
   {
     step: "01",

@@ -11,7 +11,7 @@ import { clients, pageMeta, site } from "@/data/site";
 
 const facts = [
   { label: "Based in", value: "India" },
-  { label: "Editing since", value: "2022" },
+  { label: "Editing since", value: "2023" },
   { label: "Languages", value: "Hindi & English" },
   { label: "Reels delivered in", value: "24–48 hours" },
 ];
@@ -44,7 +44,7 @@ export const Route = createFileRoute("/about")({
     pageMeta({
       title: "About Rajeev Keer — Video Editor & Graphic Designer",
       description:
-        "Rajeev Keer is a video editor and graphic designer from India, editing reels, YouTube videos and promos for creators and educators since 2022.",
+        "Rajeev Keer is a video editor and graphic designer from India, editing reels, YouTube videos and promos for creators and educators since 2023.",
       path: "/about",
     }),
   component: AboutPage,
@@ -73,7 +73,7 @@ function AboutPage() {
             <Reveal immediate delay={0.1}>
               <div className="mt-6 max-w-xl space-y-4 text-base text-muted-foreground sm:text-lg">
                 <p>
-                  I'm a video editor and graphic designer from India. I started editing in 2022 on
+                  I'm a video editor and graphic designer from India. I started editing in 2023 on
                   my own YouTube channel — gaming and farming videos — which is where I learned what
                   makes people click, and what keeps them watching.
                 </p>
@@ -174,7 +174,7 @@ function AboutPage() {
       </section>
 
       <Software />
-      <Experience />
+      <Experience compact />
       <Contact />
     </>
   );

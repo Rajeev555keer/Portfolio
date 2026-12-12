@@ -4,7 +4,7 @@ import { site } from "@/data/site";
 import { EditingLab } from "./EditingLab";
 import { MagneticButton } from "./MagneticButton";
 
-const facts = ["Editing since 2022", "Reels in 24–48h", "Videos · Thumbnails · Motion"];
+const facts = ["Editing since 2023", "Reels in 24–48h", "Videos · Thumbnails · Motion"];
 
 const delay = (ms: number) => ({ animationDelay: `${ms}ms` });
 

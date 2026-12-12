@@ -20,7 +20,7 @@ function PosterCard({ project, onOpen }: ProjectCardProps) {
       type="button"
       onClick={onOpen}
       aria-label={`View poster: ${project.title}`}
-      className="group flex h-full w-full flex-col rounded-2xl border border-white/15 bg-gradient-to-br from-secondary via-card to-background p-2 text-left shadow-lg hover:border-primary/65 hover:shadow-[var(--glow-cyan)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary transition-[box-shadow,border-color] duration-300"
+      className="group flex h-full w-full flex-col rounded-2xl border border-border bg-gradient-to-br from-secondary via-card to-background p-2 text-left shadow-lg hover:border-primary/65 hover:shadow-[var(--glow-cyan)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary transition-[box-shadow,border-color] duration-300"
     >
       <img
         src={project.image}
@@ -108,12 +108,12 @@ function MediaCard({ project, onOpen }: ProjectCardProps) {
           />
         ) : null}
 
-        <div className="absolute inset-0 bg-gradient-to-t from-background/80 via-transparent to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent" />
 
-        <span className="glass absolute top-3 left-3 rounded-full px-2.5 py-1 font-mono text-[10px] tracking-widest text-primary uppercase">
+        <span className="absolute top-3 left-3 bg-white/95 rounded-full px-2.5 py-1 font-mono text-[10px] tracking-widest text-primary uppercase">
           {project.category}
         </span>
-        <span className="absolute right-3 bottom-3 rounded-md bg-background/70 px-2 py-1 font-mono text-[10px] tracking-widest text-foreground/90">
+        <span className="absolute right-3 bottom-3 rounded-md bg-black/70 px-2 py-1 font-mono text-[10px] tracking-widest text-white">
           {project.format}
         </span>
 

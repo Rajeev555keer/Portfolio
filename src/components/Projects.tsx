@@ -19,7 +19,7 @@ export function Projects({
   eyebrow = "Selected work",
   title = "Featured",
   highlight = "Work",
-  description = "Real edits, reels and thumbnails — hover to preview, click to open the full piece.",
+  description = "Explore the edits, reels and thumbnails. Select a project to open it in full.",
 }: {
   items?: Project[];
   withFilters?: boolean;
@@ -96,14 +96,22 @@ export function Projects({
                   setSelection(null);
                 }}
                 className={cn(
-                  "min-h-10 rounded-full px-4 text-sm transition-all duration-300",
+                  "relative isolate min-h-10 rounded-full px-4 text-sm font-medium transition-colors duration-300",
                   filter === f
-                    ? "bg-primary font-semibold text-primary-foreground"
+                    ? "text-primary-foreground"
                     : "glass text-muted-foreground hover:text-primary",
                 )}
               >
+                {filter === f && (
+                  <motion.span
+                    aria-hidden="true"
+                    layoutId="portfolio-filter"
+                    className="absolute inset-0 -z-10 rounded-full bg-primary"
+                    transition={{ type: "spring", stiffness: 430, damping: 34 }}
+                  />
+                )}
                 {f}
-                <span className="ml-1.5 opacity-60">
+                <span className="ml-1.5 opacity-80">
                   {f === "All" ? items.length : items.filter((p) => p.category === f).length}
                 </span>
               </button>
@@ -123,11 +131,12 @@ export function Projects({
                 layout
                 className={p.vertical ? "col-span-1 md:col-span-2" : "col-span-2 md:col-span-3"}
                 initial={{ opacity: 0, y: 24 }}
-                animate={{ opacity: 1, y: 0 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: "0px 0px 60px" }}
                 exit={{ opacity: 0, scale: 0.96 }}
                 transition={{
                   duration: 0.45,
-                  delay: i * 0.05,
+                  delay: (i % 3) * 0.06,
                   ease: [0.22, 1, 0.36, 1],
                 }}
               >
@@ -159,7 +168,10 @@ export function Projects({
               <h3 id="posters-title" className="text-2xl font-semibold sm:text-3xl">
                 Posters
               </h3>
-              <span aria-hidden="true" className="h-px flex-1 bg-gradient-to-r from-primary/45 to-transparent" />
+              <span
+                aria-hidden="true"
+                className="h-px flex-1 bg-gradient-to-r from-primary/45 to-transparent"
+              />
             </div>
             <div className="grid grid-cols-1 gap-5 min-[480px]:grid-cols-2 xl:grid-cols-4">
               {posters.map((poster, index) => (

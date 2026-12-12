@@ -9,6 +9,7 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { MotionConfig } from "motion/react";
 import { Analytics } from "@vercel/analytics/react";
 
 import appCss from "../styles.css?url";
@@ -129,7 +130,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
             "Cinematic videos, viral reels, YouTube content and professional graphics by Rajeev Keer.",
         },
         { name: "author", content: "Rajeev Keer" },
-        { name: "theme-color", content: "#0b1117" },
+        { name: "theme-color", content: "#ffffff" },
         { name: "apple-mobile-web-app-title", content: site.name },
         { name: "mobile-web-app-capable", content: "yes" },
         { property: "og:site_name", content: "Rajeev Keer" },
@@ -145,7 +146,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         },
         {
           rel: "stylesheet",
-          href: "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500&family=JetBrains+Mono:wght@400;500&display=swap",
+          href: "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=JetBrains+Mono:wght@400;500&display=swap",
         },
         {
           rel: "stylesheet",
@@ -186,25 +187,27 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <Ambient />
-      <ScrollProgress />
-      <CustomCursor />
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:rounded-full focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
-      >
-        Skip to content
-      </a>
-      <Navbar />
-      <main id="main" className="relative">
-        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-        <Outlet />
-      </main>
-      <Footer />
-      <AppNavigation />
-      <WhatsAppButton />
-      {/* Cookieless page-view stats; needs Web Analytics enabled on the Vercel project. */}
-      <Analytics />
+      <MotionConfig reducedMotion="user">
+        <Ambient />
+        <ScrollProgress />
+        <CustomCursor />
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:rounded-full focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
+        >
+          Skip to content
+        </a>
+        <Navbar />
+        <main id="main" className="relative">
+          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+          <Outlet />
+        </main>
+        <Footer />
+        <AppNavigation />
+        <WhatsAppButton />
+        {/* Cookieless page-view stats; needs Web Analytics enabled on the Vercel project. */}
+        <Analytics />
+      </MotionConfig>
     </QueryClientProvider>
   );
 }

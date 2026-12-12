@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useReducedMotion } from "motion/react";
 import { ArrowRight, MessageCircle, Volume2, VolumeX } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MagneticButton } from "@/components/MagneticButton";
 import { Projects } from "@/components/Projects";
 import { Reveal } from "@/components/Reveal";
@@ -9,10 +9,12 @@ import { projectFilters, projects } from "@/data/projects";
 import { pageMeta, site } from "@/data/site";
 
 const showreel = projects.find((p) => p.id === "3d-divinity")!;
-const counts = projectFilters.filter((category) => category !== "All").map((category) => ({
-  category,
-  count: projects.filter((p) => p.category === category).length,
-}));
+const counts = projectFilters
+  .filter((category) => category !== "All")
+  .map((category) => ({
+    category,
+    count: projects.filter((p) => p.category === category).length,
+  }));
 
 export const Route = createFileRoute("/portfolio")({
   head: () =>
@@ -29,6 +31,12 @@ function PortfolioPage() {
   const reduced = useReducedMotion();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [muted, setMuted] = useState(true);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (reduced) video?.pause();
+    else video?.play().catch(() => {});
+  }, [reduced]);
 
   const toggleSound = () => {
     const v = videoRef.current;
@@ -87,7 +95,7 @@ function PortfolioPage() {
               <video
                 ref={videoRef}
                 src={showreel.video}
-                autoPlay={!reduced}
+                poster={showreel.image}
                 muted
                 loop
                 playsInline
@@ -95,14 +103,16 @@ function PortfolioPage() {
                 aria-label={`${showreel.title} — showreel`}
                 className="absolute inset-0 size-full object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-background via-background/20 to-transparent" />
-              <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-4 p-5 sm:p-8">
+              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent" />
+              <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-4 text-white sm:p-8">
                 <div className="min-w-0">
-                  <span className="font-mono text-[10px] tracking-[0.28em] text-primary uppercase">
+                  <span className="font-mono text-[10px] tracking-[0.18em] text-white uppercase">
                     Featured · {showreel.format}
                   </span>
-                  <h2 className="mt-2 text-2xl font-semibold sm:text-4xl">{showreel.title}</h2>
-                  <p className="mt-2 hidden max-w-lg text-sm text-muted-foreground sm:block">
+                  <h2 className="mt-1 text-lg leading-tight font-semibold sm:text-4xl">
+                    {showreel.title}
+                  </h2>
+                  <p className="mt-2 hidden max-w-lg text-sm text-white/90 sm:block">
                     {showreel.description}
                   </p>
                 </div>
@@ -110,10 +120,11 @@ function PortfolioPage() {
                   type="button"
                   onClick={toggleSound}
                   aria-pressed={!muted}
-                  className="glass inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full px-5 text-sm font-medium transition-colors hover:border-primary/50 hover:text-primary"
+                  aria-label={muted ? "Play with sound" : "Mute"}
+                  className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full bg-white px-3 text-sm font-medium text-foreground transition-colors hover:text-primary sm:px-5"
                 >
                   {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
-                  {muted ? "Play with sound" : "Mute"}
+                  <span className="hidden sm:inline">{muted ? "Play with sound" : "Mute"}</span>
                 </button>
               </div>
             </div>

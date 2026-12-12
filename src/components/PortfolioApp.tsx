@@ -1,4 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
+import { motion } from "motion/react";
 import { Download, Film, House, IndianRupee, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
@@ -29,13 +30,22 @@ export function AppNavigation() {
           key={to}
           to={to}
           activeOptions={{ exact: true }}
-          className="flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground data-[status=active]:text-primary"
+          className="relative isolate flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground data-[status=active]:text-primary"
           data-project={
             to === "/portfolio" && path.startsWith("/work/")
               ? "active"
               : undefined
           }
         >
+          {(path === to ||
+            (to === "/portfolio" && path.startsWith("/work/"))) && (
+            <motion.span
+              aria-hidden="true"
+              className="absolute inset-x-1 inset-y-1.5 -z-10 rounded-2xl bg-primary/10"
+              layoutId="active-app-tab"
+              transition={{ type: "spring", stiffness: 440, damping: 35 }}
+            />
+          )}
           <Icon className="size-5" aria-hidden="true" />
           {label}
         </Link>
@@ -115,7 +125,7 @@ export function InstallApp() {
       <button
         type="button"
         onClick={install}
-        className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-xs font-semibold text-primary lg:hidden"
+        className="studio-install inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-primary lg:hidden"
       >
         <Download aria-hidden="true" className="size-4" /> Install
       </button>

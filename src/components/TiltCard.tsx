@@ -22,7 +22,7 @@ export function TiltCard({
   const lightX = useTransform(x, [-1, 1], [0, 100]);
   const lightY = useTransform(y, [-1, 1], [0, 100]);
   const opacity = useTransform(lift, [-5, 0], [1, 0]);
-  const sheen = useMotionTemplate`radial-gradient(ellipse at ${lightX}% ${lightY}%, rgba(177,255,251,0.16), transparent 58%)`;
+  const sheen = useMotionTemplate`radial-gradient(ellipse at ${lightX}% ${lightY}%, rgba(160,140,255,0.12), transparent 58%)`;
 
   // Measure the stationary wrapper so the tilted surface cannot shift its own centre.
   function track(event: PointerEvent<HTMLDivElement>) {
@@ -57,16 +57,14 @@ export function TiltCard({
     >
       <motion.div
         className={cn("relative h-full rounded-2xl", className)}
-        style={reduced ? undefined : { transformPerspective: 1150, rotateX, rotateY, y: lift }}
+        style={{ transformPerspective: 1150, rotateX, rotateY, y: lift }}
       >
         {children}
-        {!reduced && (
-          <motion.span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-[inherit]"
-            style={{ background: sheen, opacity }}
-          />
-        )}
+        <motion.span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-[inherit] motion-reduce:hidden"
+          style={{ background: sheen, opacity }}
+        />
       </motion.div>
     </div>
   );

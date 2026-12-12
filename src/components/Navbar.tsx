@@ -1,6 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { Menu, X } from "lucide-react";
+import { Menu, X, ArrowUpRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { InstallApp } from "./PortfolioApp";
 import { navLinks } from "@/data/site";
@@ -35,18 +35,22 @@ export function Navbar() {
         <nav
           aria-label="Main"
           className={cn(
-            "glass mt-4 flex w-full max-w-5xl items-center justify-between rounded-full transition-all duration-500",
-            scrolled
-              ? "px-4 py-2 shadow-[var(--shadow-elevated)]"
-              : "px-5 py-3",
+            "studio-nav mt-4 flex w-full max-w-6xl items-center justify-between rounded-full transition-all duration-500",
+            scrolled ? "studio-scrolled px-4 py-2" : "px-5 py-3",
           )}
         >
           <Link
             to="/"
-            className="font-display text-sm font-semibold tracking-tight sm:text-base"
+            className="studio-brand flex items-center gap-2 font-display text-base font-bold tracking-tight sm:text-lg"
           >
+            <img
+              src="/app/rk-180.png"
+              alt=""
+              width="33"
+              height="33"
+              className="rounded-lg"
+            />
             Rajeev Keer
-            <span className="text-primary">.</span>
           </Link>
 
           <ul className="hidden items-center gap-1 lg:flex">
@@ -68,13 +72,9 @@ export function Navbar() {
             <InstallApp />
             <Link
               to="/start"
-              className="hidden items-center gap-2 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-transform duration-300 hover:scale-[1.03] sm:inline-flex"
+              className="studio-hire hidden items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold sm:inline-flex"
             >
-              <span className="relative flex size-1.5" aria-hidden="true">
-                <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary-foreground/60" />
-                <span className="relative inline-flex size-1.5 rounded-full bg-primary-foreground" />
-              </span>
-              Hire Me
+              Hire me <ArrowUpRight size={15} />
             </Link>
             <button
               type="button"

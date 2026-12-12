@@ -28,11 +28,15 @@ export function Reveal({
 
   return (
     <motion.div
-      className={className}
-      initial={reduced ? false : { opacity: 0, y }}
+      className={cn("motion-reduce:opacity-100! motion-reduce:transform-none!", className)}
+      initial={{ opacity: 0, y }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-80px" }}
-      transition={{ duration: 0.7, delay, ease: [0.22, 1, 0.36, 1] }}
+      viewport={{ once: true, margin: "0px 0px -20px" }}
+      transition={{
+        duration: reduced ? 0 : 0.65,
+        delay: reduced ? 0 : delay,
+        ease: [0.22, 1, 0.36, 1],
+      }}
     >
       {children}
     </motion.div>

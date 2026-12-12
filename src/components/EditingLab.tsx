@@ -1,150 +1,214 @@
-import { motion, useReducedMotion } from "motion/react";
-import { Volume2, Scissors } from "lucide-react";
-import { useState } from "react";
-import { TiltCard } from "./TiltCard";
+import { useEffect, useRef, useState } from "react";
+import { useInView, useReducedMotion } from "motion/react";
+import {
+  AudioLines,
+  Clapperboard,
+  Film,
+  Maximize,
+  Pause,
+  Play,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import theAlarm from "@/assets/video-the-alarm.mp4";
+import poster from "@/assets/poster-video-the-alarm.jpg";
+import frames from "@/assets/alarm-timeline.jpg";
 
-const badges = ["DaVinci Resolve", "Premiere Pro", "After Effects", "CapCut"];
+// RMS amplitude of The Alarm, binned into 142 equal segments.
+// prettier-ignore
+const levels = [2,12,16,15,16,15,16,16,15,15,16,16,17,17,18,20,18,15,13,2,2,2,2,2,2,2,2,2,2,6,4,3,8,9,9,11,11,12,13,12,12,16,15,17,18,19,19,19,19,18,19,20,20,19,6,5,7,8,8,7,7,9,4,4,5,4,4,5,8,7,8,9,8,8,4,5,6,6,5,8,9,9,8,8,9,6,6,9,8,8,7,8,7,8,8,7,8,2,2,2,2,2,4,8,8,7,8,8,5,2,2,2,2,2,8,7,9,8,7,8,2,2,2,2,2,2,9,8,7,8,8,6,2,2,2,2,2,2,2,2,2,2];
+const waveform = levels
+  .map((h, i) => `M${i * 3 + 1} ${12 - h / 2}v${h}`)
+  .join(" ");
 
-/** HH:MM:SS:FF at 24fps, like an editor's timeline readout. */
-function timecode(seconds: number) {
-  const frames = Math.floor((seconds % 1) * 24);
-  const s = Math.floor(seconds);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `00:${pad(Math.floor(s / 60))}:${pad(s % 60)}:${pad(frames)}`;
+function stamp(s: number) {
+  return [Math.floor(s / 60), Math.floor(s) % 60, Math.floor((s % 1) * 30)]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
 }
 
-/** Stylised editing workstation used in the hero, playing a real edit. */
 export function EditingLab() {
+  const player = useRef<HTMLVideoElement>(null);
   const reduced = useReducedMotion();
+  const inView = useInView(player, { amount: 0.15 });
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(true);
   const [time, setTime] = useState(0);
-  const [progress, setProgress] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const pausedManually = useRef(false);
+
+  // A cached video may have loaded its metadata before React attached listeners.
+  useEffect(() => {
+    const video = player.current!;
+    const readDuration = () => {
+      setDuration(Number.isFinite(video.duration) ? video.duration : 0);
+      setFailed(Boolean(video.error));
+    };
+    readDuration();
+    video.addEventListener("durationchange", readDuration);
+    return () => video.removeEventListener("durationchange", readDuration);
+  }, []);
+
+  // Don't keep decoding a hidden clip, or resume a clip the visitor paused.
+  useEffect(() => {
+    const video = player.current!;
+    function sync() {
+      if (document.hidden || !inView || reduced) video.pause();
+      else if (!pausedManually.current && video.muted)
+        video.play().catch(() => {});
+    }
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, [inView, reduced]);
+
+  function togglePlayback() {
+    const video = player.current!;
+    pausedManually.current = !video.paused;
+    if (video.paused) {
+      if (failed) {
+        setFailed(false);
+        video.load();
+      }
+      video.play().catch(() => {});
+    } else video.pause();
+  }
+
+  async function expand() {
+    const video = player.current! as HTMLVideoElement & {
+      webkitEnterFullscreen?: () => void;
+    };
+    try {
+      if (document.fullscreenEnabled && video.requestFullscreen)
+        await video.requestFullscreen();
+      else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+      else video.controls = true;
+    } catch {
+      video.controls = true;
+    }
+  }
 
   return (
-    <div className="relative mx-auto w-full max-w-xl">
-      <div
-        className="animate-pulse-glow absolute inset-6 rounded-[40px] bg-primary/25 blur-[80px]"
-        aria-hidden="true"
-      />
-
-      <div className="animate-rise relative" style={{ animationDelay: "200ms" }}>
-        <motion.div
-          animate={reduced ? undefined : { y: [0, -10, 0] }}
-          transition={{ duration: 7, repeat: Infinity, ease: "easeInOut" }}
-        >
-          <TiltCard
-            angle={6}
-            className="glass grain overflow-hidden p-3 shadow-[var(--shadow-elevated)]"
-          >
-            {/* monitor chrome */}
-            <div className="flex items-center gap-1.5 px-1 pb-2">
-              <span className="size-2 rounded-full bg-destructive/70" />
-              <span className="size-2 rounded-full bg-chart-5/70" />
-              <span className="size-2 rounded-full bg-accent/70" />
-              <span className="ml-auto font-mono text-[10px] tracking-widest text-muted-foreground">
-                THE_ALARM_final.drp
-              </span>
-            </div>
-
-            {/* preview */}
-            <div className="relative aspect-video overflow-hidden rounded-xl border border-border bg-[radial-gradient(circle_at_30%_20%,oklch(0.35_0.09_200/60%),oklch(0.14_0.02_240))]">
-              <video
-                src={theAlarm}
-                autoPlay={!reduced}
-                muted
-                loop
-                playsInline
-                preload="metadata"
-                aria-label="Clip from The Alarm, a cinematic teaser edited by Rajeev Keer"
-                onTimeUpdate={(e) => {
-                  const v = e.currentTarget;
-                  setTime(v.currentTime);
-                  setProgress(v.duration ? v.currentTime / v.duration : 0);
-                }}
-                className="absolute inset-0 size-full object-cover"
-              />
-              <span className="absolute top-3 left-3 flex items-center gap-1.5 rounded-md bg-background/70 px-2 py-1 font-mono text-[10px] tracking-widest text-primary">
-                <span className="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
-                PREVIEW
-              </span>
-              <span className="absolute right-3 bottom-3 rounded-md bg-background/70 px-2 py-1 font-mono text-[10px] tracking-widest text-foreground tabular-nums">
-                {timecode(time)}
-              </span>
-              <span
-                aria-hidden="true"
-                className="absolute inset-y-0 w-px bg-primary/70"
-                style={{ left: `${progress * 100}%` }}
-              />
-            </div>
-
-            {/* timeline */}
-            <div className="mt-3 space-y-2 rounded-xl border border-border bg-background/40 p-3">
-              <div className="flex items-center gap-3 text-muted-foreground">
-                <Scissors className="size-3.5 text-primary" />
-                <div className="h-1.5 flex-1 rounded-full bg-secondary">
-                  <div
-                    className="h-full rounded-full bg-primary/80"
-                    style={{ width: `${Math.max(progress * 100, 4)}%` }}
-                  />
-                </div>
-                <span className="font-mono text-[10px]">V1</span>
-              </div>
-              <div className="flex items-center gap-3 text-muted-foreground">
-                <Volume2 className="size-3.5 text-accent" />
-                <div className="flex h-6 flex-1 items-center gap-[3px]" aria-hidden="true">
-                  {Array.from({ length: 40 }).map((_, i) => (
-                    <motion.span
-                      key={i}
-                      className="w-full rounded-full bg-accent/60"
-                      initial={{ height: 4 + ((i * 7) % 16) }}
-                      animate={
-                        reduced
-                          ? undefined
-                          : {
-                              height: [4 + ((i * 7) % 16), 4 + ((i * 13) % 22), 4 + ((i * 7) % 16)],
-                            }
-                      }
-                      transition={{
-                        duration: 1.6,
-                        repeat: Infinity,
-                        delay: i * 0.04,
-                        ease: "easeInOut",
-                      }}
-                    />
-                  ))}
-                </div>
-                <span className="font-mono text-[10px]">A1</span>
-              </div>
-            </div>
-          </TiltCard>
-        </motion.div>
-
-        {/* floating software badges */}
-        <div className="pointer-events-none absolute inset-x-0 -inset-y-6 hidden sm:block">
-          {badges.map((b, i) => (
-            <motion.span
-              key={b}
-              className="glass absolute rounded-full px-3 py-1.5 font-mono text-[10px] tracking-widest whitespace-nowrap text-foreground/90 uppercase"
-              style={
-                [
-                  { top: "-1%", left: "-3%" },
-                  { top: "30%", right: "-2%" },
-                  { bottom: "20%", left: "-4%" },
-                  { bottom: "0%", right: "4%" },
-                ][i]
-              }
-              animate={reduced ? undefined : { y: [0, -8, 0] }}
-              transition={{
-                duration: 5 + i,
-                repeat: Infinity,
-                ease: "easeInOut",
-                delay: i * 0.5,
-              }}
-            >
-              {b}
-            </motion.span>
-          ))}
+    <div className="studio-stage">
+      <section className="studio-console" aria-label="The Alarm video editor">
+        <div className="studio-chrome">
+          <div aria-hidden="true" className="flex gap-1.5">
+            <i />
+            <i />
+            <i />
+          </div>
+          <span className="inline-flex items-center gap-2">
+            <Clapperboard size={15} />
+            The Alarm
+          </span>
+          <button type="button" aria-label="Full screen" onClick={expand}>
+            <Maximize size={16} />
+          </button>
         </div>
+        <div className="studio-monitor">
+          <video
+            ref={player}
+            poster={poster}
+            src={theAlarm}
+            muted={muted}
+            loop
+            playsInline
+            preload="metadata"
+            aria-label="The Alarm, a cinematic teaser edited by Rajeev Keer"
+            onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+            onPlay={() => setPlaying(true)}
+            onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
+            onPause={() => setPlaying(false)}
+            onError={() => setFailed(true)}
+          />
+          {!playing && (
+            <button
+              type="button"
+              onClick={togglePlayback}
+              aria-label={failed ? "Retry video" : "Play The Alarm"}
+            >
+              <Play fill="currentColor" size={19} />
+              {failed && "Retry"}
+            </button>
+          )}
+        </div>
+        <div className="studio-controls">
+          <button
+            onClick={togglePlayback}
+            type="button"
+            aria-label={playing ? "Pause preview" : "Play preview"}
+          >
+            {playing ? (
+              <Pause size={16} fill="currentColor" />
+            ) : (
+              <Play size={16} fill="currentColor" />
+            )}
+          </button>
+          <span>
+            {stamp(time)}{" "}
+            <span className="text-muted-foreground">
+              / {stamp(duration || 12.285)}
+            </span>
+          </span>
+          <button
+            type="button"
+            className="ml-auto"
+            aria-label={muted ? "Unmute preview" : "Mute preview"}
+            onClick={() => {
+              player.current!.muted = !muted;
+              setMuted(!muted);
+            }}
+          >
+            {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+          </button>
+        </div>
+        <div className="studio-tracks">
+          <div aria-hidden="true" className="studio-channels">
+            <Film size={15} />
+            <AudioLines size={16} />
+          </div>
+          <div className="studio-sequence">
+            <img src={frames} alt="" width="1344" height="64" />
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 426 24"
+              preserveAspectRatio="none"
+            >
+              <path
+                d={waveform}
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span
+              className="studio-playhead"
+              style={{ left: `${duration ? (time / duration) * 100 : 0}%` }}
+            />
+            <input
+              type="range"
+              aria-label="Seek in The Alarm"
+              min={0}
+              max={duration || 1}
+              step={0.01}
+              disabled={!duration}
+              value={time}
+              aria-valuetext={`${time.toFixed(1)} seconds`}
+              onChange={(e) => {
+                const next = e.currentTarget.valueAsNumber;
+                player.current!.currentTime = next;
+                setTime(next);
+              }}
+            />
+          </div>
+        </div>
+      </section>
+      <div aria-hidden="true" className="studio-key key-pr">
+        Pr
+      </div>
+      <div aria-hidden="true" className="studio-key key-ae">
+        Ae
       </div>
     </div>
   );

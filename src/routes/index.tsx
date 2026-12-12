@@ -1,3 +1,4 @@
+import { StoreSkeleton } from "@/components/StoreSkeleton";
 import { useInstalled } from "@/lib/installed";
 import { lazy, Suspense } from "react";
 import { createFileRoute } from "@tanstack/react-router";
@@ -29,13 +30,7 @@ export const Route = createFileRoute("/")({
 function Index() {
   if (useInstalled())
     return (
-      <Suspense
-        fallback={
-          <div className="app-page" role="status">
-            Loading store…
-          </div>
-        }
-      >
+      <Suspense fallback={<StoreSkeleton />}>
         <StoreHome />
       </Suspense>
     );

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { addPack, bundles, catalog, restoreCart, searchCatalog, total } from "../src/lib/store.ts";
-import { colorMatrix, createCube, grades } from "../src/lib/color-presets.ts";
+import { colorMatrix, cubePlanes, cubeSize, grades } from "../src/lib/color-presets.ts";
 
 test("software and text filters can be combined, with a fallback for empty queries", () => {
   assert.deepEqual(searchCatalog(catalog, "   "), catalog);
@@ -27,7 +27,12 @@ test("bundles and their components are never counted twice, including after relo
 });
 test("downloads contain a full 33³ LUT in red-first order matching the preview", () => {
   for (const grade of grades) {
-    const data = createCube(grade).trim().split("\n");
+    const planes = [...cubePlanes(grade)];
+    assert.equal(planes.length, cubeSize);
+    planes.forEach((plane, i) =>
+      assert.equal(plane.trim().split("\n").length, cubeSize ** 2 + (i === 0 ? 4 : 0)),
+    );
+    const data = planes.join("").trim().split("\n");
     assert.equal(data[1], "LUT_3D_SIZE 33");
     const rows = data.slice(4);
     assert.equal(rows.length, 33 ** 3);

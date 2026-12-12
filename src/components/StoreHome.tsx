@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -11,6 +11,7 @@ import {
   ShoppingCart,
   ShoppingBag,
   Plus,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -37,6 +38,8 @@ import { ThemeButton } from "./AppSettings";
 import { CompareGrades, FreePresets, DownloadPreset } from "./ColorPresets";
 import { FeaturedPacks } from "./FeaturedPacks";
 import { PackArt, SoftwareMark } from "./PackArt";
+import { FloatingPreview, PurchasePreview, SharedCover } from "./StoreMotion";
+import { tiltEvents, measureTransfer, type Destination, type Transfer } from "@/lib/store-motion";
 
 const cartKey = "rk.store.cart.v1";
 const tools = Object.keys(software) as Tool[];
@@ -59,18 +62,18 @@ function Products({
 }: {
   items: Pack[];
   cart: Pack[];
-  open: (p: Pack) => void;
-  add: (p: Pack) => void;
+  open: (p: Pack, source: HTMLElement) => void;
+  add: (p: Pack, source: HTMLElement) => void;
 }) {
   return items.map((pack) => {
     const inCart = cart.some((item) => covers(item, pack));
     return (
-      <article key={pack.id} className="pack-card">
+      <article key={pack.id} className="pack-card" {...tiltEvents}>
         <button
           type="button"
           className="pack-link"
           aria-label={"View " + pack.name}
-          onClick={() => open(pack)}
+          onClick={(event) => open(pack, event.currentTarget)}
         >
           <PackArt pack={pack} />
           <strong>{pack.name}</strong>
@@ -85,7 +88,8 @@ function Products({
             type="button"
             aria-label={inCart ? "View cart with " + pack.name : "Add " + pack.name + " to cart"}
             data-added={inCart}
-            onClick={() => add(pack)}
+            data-confirm={inCart ? undefined : ""}
+            onClick={(event) => add(pack, event.currentTarget)}
           >
             {inCart ? <Check /> : <Plus />}
           </button>
@@ -135,6 +139,11 @@ export default function StoreHome() {
   const [shelf, setShelf] = useState<Shelf | null>(null);
   const [detail, setDetail] = useState<Pack | null>(null);
   const [showCart, setShowCart] = useState(false);
+  const [previewSuccess, setPreviewSuccess] = useState(false);
+  const [transfer, setTransfer] = useState<Transfer | null>(null);
+  const finishTransfer = useCallback(() => setTransfer(null), []);
+  const origin = useRef<Destination>("home");
+  const shelfScroll = useRef(0);
   const [query, setQuery] = useState("");
   const dialog = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLElement | null>(null);
@@ -159,25 +168,62 @@ export default function StoreHome() {
       /* A private window can still use an in-memory cart. */
     }
   }, [cart]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!busy) return;
-    dialog.current?.scrollTo(0, 0);
+    dialog.current?.scrollTo(0, shelf && !detail && !showCart ? shelfScroll.current : 0);
     if (!focusSearch.current) dialog.current?.focus({ preventScroll: true });
-  }, [busy, detail, shelf, showCart]);
+  }, [busy, detail, shelf, showCart, previewSuccess]);
+
+  function openPack(pack: Pack, source: HTMLElement) {
+    origin.current = shelf ? "shelf" : source.matches(".pack-banner") ? "banner" : "home";
+    if (shelf) shelfScroll.current = dialog.current?.scrollTop ?? 0;
+    setTransfer(measureTransfer(pack, source.querySelector(".pack-art"), "preview"));
+    setDetail(pack);
+  }
+  function returnCover() {
+    if (detail && !showCart) {
+      setTransfer(
+        measureTransfer(
+          detail,
+          dialog.current?.querySelector(".floating-preview .pack-art") ?? null,
+          origin.current,
+        ),
+      );
+    } else setTransfer(null);
+  }
+  function back() {
+    if (showCart) {
+      setTransfer(null);
+      setShowCart(false);
+    } else {
+      returnCover();
+      setDetail(null);
+    }
+  }
 
   function close() {
+    if (!shelf) returnCover();
+    else setTransfer(null);
+    setPreviewSuccess(false);
     setShelf(null);
     setDetail(null);
     setShowCart(false);
     setQuery("");
   }
   function browse(group: Shelf) {
+    shelfScroll.current = 0;
+    setTransfer(null);
     setQuery("");
     setDetail(null);
     setShowCart(false);
     setShelf(group);
   }
-  function add(pack: Pack) {
+  function add(pack: Pack, source: HTMLElement) {
+    const cover = source.closest(".pack-card, .store-dialog")?.querySelector(".pack-art");
+    if (shelf && !detail) shelfScroll.current = dialog.current?.scrollTop ?? 0;
+    setTransfer(
+      cart.some((item) => covers(item, pack)) ? null : measureTransfer(pack, cover ?? null, "cart"),
+    );
     setCart((prev) => addPack(prev, pack));
     setShowCart(true);
   }
@@ -204,7 +250,7 @@ export default function StoreHome() {
               : "Preview packs · Estimated prices"}
         </p>
         <div className="store-row">
-          <Products items={group.items} cart={cart} open={setDetail} add={add} />
+          <Products items={group.items} cart={cart} open={openPack} add={add} />
         </div>
       </section>
     );
@@ -241,12 +287,16 @@ export default function StoreHome() {
           onClick={() => setShowCart(true)}
         >
           <ShoppingCart />
-          {cart.length > 0 && <span className="cart-count">{cart.length}</span>}
+          {cart.length > 0 && (
+            <span key={cart.length} className="cart-count">
+              {cart.length}
+            </span>
+          )}
         </button>
         <ThemeButton />
       </header>
 
-      <FeaturedPacks open={setDetail} busy={busy} />
+      <FeaturedPacks open={openPack} busy={busy} />
       <div className="software-row" role="group" aria-label="Shop by software">
         {tools.map((tool) => (
           <button
@@ -272,6 +322,7 @@ export default function StoreHome() {
       <Reviews />
       <FeaturedPortfolio />
 
+      {transfer && <SharedCover transfer={transfer} finish={finishTransfer} />}
       <Dialog
         open={busy}
         onOpenChange={(open) => {
@@ -296,129 +347,153 @@ export default function StoreHome() {
             trigger.current?.focus({ preventScroll: true });
           }}
         >
-          {((showCart && (detail || shelf)) || (!showCart && detail && shelf)) && (
-            <button
-              type="button"
-              className="store-back"
-              onClick={() => (showCart ? setShowCart(false) : setDetail(null))}
-            >
-              <ArrowLeft />
-              Back
-            </button>
-          )}
-          <DialogTitle aria-live="polite">{viewing}</DialogTitle>
-          <DialogDescription>
-            {showCart
-              ? "Preview cart · Confirm pricing and availability with Rajeev."
-              : detail
-                ? "Product concept · Estimated price"
-                : shelf === best
-                  ? "Store preview · Sample picks & prices"
-                  : "Paid packs and prices are previews."}
-          </DialogDescription>
-          {showCart ? (
+          {previewSuccess ? (
+            <PurchasePreview cart={cart} back={() => setPreviewSuccess(false)} />
+          ) : (
             <>
-              {cart.length === 0 ? (
-                <div className="empty-cart">
-                  <ShoppingBag />
-                  <p>Your cart is empty.</p>
-                  <button type="button" className="shop-primary" onClick={() => browse(all)}>
-                    Browse products
-                  </button>
-                </div>
-              ) : (
+              {((showCart && (detail || shelf)) || (!showCart && detail && shelf)) && (
+                <button type="button" className="store-back" onClick={back}>
+                  <ArrowLeft />
+                  Back
+                </button>
+              )}
+              <DialogTitle aria-live="polite">{viewing}</DialogTitle>
+              <DialogDescription>
+                {showCart
+                  ? "Preview cart · Confirm pricing and availability with Rajeev."
+                  : detail
+                    ? "Product concept · Estimated price"
+                    : shelf === best
+                      ? "Store preview · Sample picks & prices"
+                      : "Paid packs and prices are previews."}
+              </DialogDescription>
+              {showCart ? (
                 <>
-                  {cart.map((pack) => (
-                    <div className="cart-line" key={pack.id}>
-                      <PackArt pack={pack} />
-                      <span className="grow">
-                        <strong>{pack.name}</strong>
-                        <small>{pack.includes ? pack.description : software[pack.tools[0]]}</small>
-                      </span>
-                      <b>₹{pack.price}</b>
-                      <button
-                        type="button"
-                        aria-label={"Remove " + pack.name}
-                        onClick={() => setCart((prev) => prev.filter((p) => p.id !== pack.id))}
-                      >
-                        <Trash2 />
+                  {cart.length === 0 ? (
+                    <div className="empty-cart">
+                      <ShoppingBag />
+                      <p>Your cart is empty.</p>
+                      <button type="button" className="shop-primary" onClick={() => browse(all)}>
+                        Browse products
                       </button>
                     </div>
-                  ))}
-                  <div className="flex items-center justify-between">
-                    <strong>Estimated total</strong>
-                    <strong>₹{total(cart)}</strong>
+                  ) : (
+                    <>
+                      {cart.map((pack) => (
+                        <div
+                          className="cart-line"
+                          key={pack.id}
+                          data-arriving={transfer?.to === "cart" && transfer.pack.id === pack.id}
+                        >
+                          <PackArt pack={pack} />
+                          <span className="grow">
+                            <strong>{pack.name}</strong>
+                            <small>
+                              {pack.includes ? pack.description : software[pack.tools[0]]}
+                            </small>
+                          </span>
+                          <b>₹{pack.price}</b>
+                          <button
+                            type="button"
+                            aria-label={"Remove " + pack.name}
+                            onClick={() => setCart((prev) => prev.filter((p) => p.id !== pack.id))}
+                          >
+                            <Trash2 />
+                          </button>
+                        </div>
+                      ))}
+                      <div className="flex items-center justify-between">
+                        <strong>Estimated total</strong>
+                        <strong>₹{total(cart)}</strong>
+                      </div>
+                      <a
+                        className="shop-primary"
+                        href={whatsapp(
+                          "Hi Rajeev, please confirm availability and pricing for " +
+                            cart.map((p) => p.name).join(", ") +
+                            ".",
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Enquire on WhatsApp <ArrowUpRight />
+                      </a>
+                      <button
+                        type="button"
+                        className="preview-purchase"
+                        data-celebrate
+                        onClick={() => {
+                          setTransfer(null);
+                          setPreviewSuccess(true);
+                        }}
+                      >
+                        <Sparkles /> Preview purchase animation
+                      </button>
+                      <button type="button" className="continue-shopping" onClick={close}>
+                        Continue browsing
+                      </button>
+                    </>
+                  )}
+                </>
+              ) : detail ? (
+                <>
+                  <FloatingPreview pack={detail} />
+                  <div className="detail-tools">
+                    {detail.tools.map((t) => software[t]).join(" / ")} · {detail.kind}
                   </div>
-                  <a
+                  <p>{detail.description}</p>
+                  {detail.includes && (
+                    <p className="text-sm text-primary">
+                      Save ₹{total(detail.includes) - detail.price} compared with individual packs.
+                    </p>
+                  )}
+                  <button
+                    type="button"
                     className="shop-primary"
-                    href={whatsapp(
-                      "Hi Rajeev, please confirm availability and pricing for " +
-                        cart.map((p) => p.name).join(", ") +
-                        ".",
-                    )}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    data-confirm={inCart ? undefined : ""}
+                    onClick={(event) => add(detail, event.currentTarget)}
                   >
-                    Enquire on WhatsApp <ArrowUpRight />
-                  </a>
-                  <button type="button" className="continue-shopping" onClick={close}>
-                    Continue browsing
+                    <ShoppingCart />
+                    {inCart ? "View cart" : "Add to cart · ₹" + detail.price}
                   </button>
                 </>
-              )}
+              ) : shelf ? (
+                <>
+                  <label className="store-search">
+                    <Search />
+                    <input
+                      type="search"
+                      aria-label="Search packs"
+                      placeholder="Search packs and presets"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                    />
+                  </label>
+                  {matches.length > 0 && (
+                    <div className="store-grid">
+                      <Products items={matches} cart={cart} open={openPack} add={add} />
+                    </div>
+                  )}
+                  {freeMatches.length > 0 && (
+                    <div className="lut-list">
+                      <h3>Free Presets</h3>
+                      {freeMatches.map((g) => (
+                        <DownloadPreset grade={g} key={g.id} />
+                      ))}
+                    </div>
+                  )}
+                  {!matches.length && !freeMatches.length && (
+                    <div className="empty-cart">
+                      <p>No matches found.</p>
+                      <button className="shop-primary" type="button" onClick={() => browse(all)}>
+                        Show all products
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : null}
             </>
-          ) : detail ? (
-            <>
-              <PackArt pack={detail} />
-              <div className="detail-tools">
-                {detail.tools.map((t) => software[t]).join(" / ")} · {detail.kind}
-              </div>
-              <p>{detail.description}</p>
-              {detail.includes && (
-                <p className="text-sm text-primary">
-                  Save ₹{total(detail.includes) - detail.price} compared with individual packs.
-                </p>
-              )}
-              <button type="button" className="shop-primary" onClick={() => add(detail)}>
-                <ShoppingCart />
-                {inCart ? "View cart" : "Add to cart · ₹" + detail.price}
-              </button>
-            </>
-          ) : shelf ? (
-            <>
-              <label className="store-search">
-                <Search />
-                <input
-                  type="search"
-                  aria-label="Search packs"
-                  placeholder="Search packs and presets"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </label>
-              {matches.length > 0 && (
-                <div className="store-grid">
-                  <Products items={matches} cart={cart} open={setDetail} add={add} />
-                </div>
-              )}
-              {freeMatches.length > 0 && (
-                <div className="lut-list">
-                  <h3>Free Presets</h3>
-                  {freeMatches.map((g) => (
-                    <DownloadPreset grade={g} key={g.id} />
-                  ))}
-                </div>
-              )}
-              {!matches.length && !freeMatches.length && (
-                <div className="empty-cart">
-                  <p>No matches found.</p>
-                  <button className="shop-primary" type="button" onClick={() => browse(all)}>
-                    Show all products
-                  </button>
-                </div>
-              )}
-            </>
-          ) : null}
+          )}
         </DialogContent>
       </Dialog>
     </div>

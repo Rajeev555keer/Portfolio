@@ -33,8 +33,11 @@ export function colorMatrix(grade: Grade) {
   return [...grade.matrix.flatMap(([r, g, b, k]) => [r, g, b, 0, k]), 0, 0, 0, 1, 0].join(" ");
 }
 
-export function createCube(grade: Grade) {
-  const size = 33;
+export const cubeSize = 33;
+
+// Yield one blue plane at a time so the UI can measure work and paint between slices.
+export function* cubePlanes(grade: Grade) {
+  const size = cubeSize;
   const lines = [
     'TITLE "RK ' + grade.name + '"',
     "LUT_3D_SIZE " + size,
@@ -55,6 +58,7 @@ export function createCube(grade: Grade) {
         );
       }
     }
+    yield lines.join("\n") + "\n";
+    lines.length = 0;
   }
-  return lines.join("\n") + "\n";
 }

@@ -26,7 +26,7 @@ function listen(callback: () => void) {
   return () => media.removeEventListener("change", callback);
 }
 
-function tap(ms: number) {
+function tap(ms: number | number[]) {
   try {
     navigator.vibrate?.(ms);
   } catch {
@@ -61,7 +61,8 @@ export function useAppPreferences(installed: boolean) {
       if (!event.isTrusted || !(event.target instanceof Element)) return;
       const control = event.target.closest("button:enabled, a[href], summary");
       if (!control || control.matches('[data-no-haptic], [aria-disabled="true"]')) return;
-      tap(control.matches('[type="submit"], [data-confirm]') ? 18 : 9);
+      if (control.hasAttribute("data-celebrate")) tap([12, 48, 22]);
+      else tap(control.matches('[type="submit"], [data-confirm]') ? 18 : 9);
     };
     document.addEventListener("click", feedback, true);
     return () => document.removeEventListener("click", feedback, true);
@@ -78,7 +79,11 @@ export function useAppPreferences(installed: boolean) {
     }
   }
 
-  return { ...preferences, dark, supported, update };
+  function notifyReady() {
+    if (supported && preferences.haptics) tap([10, 42, 15]);
+  }
+
+  return { ...preferences, dark, supported, update, notifyReady };
 }
 
 export const AppPreferences = createContext<ReturnType<typeof useAppPreferences> | null>(null);

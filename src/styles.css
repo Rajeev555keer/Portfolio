@@ -3,6 +3,7 @@
 @import "tw-animate-css";
 @import "./app.css";
 @import "./store.css";
+@import "./store-motion.css";
 
 @theme {
   --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;

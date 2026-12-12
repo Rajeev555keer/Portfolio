@@ -11,10 +11,21 @@ const picks = projects.filter((p) => p.featured);
 const categories = projectFilters.filter((c) => c !== "All");
 
 function Cover({ item, eager }: { item: Project; eager?: boolean }) {
+  const [loading, setLoading] = useState(true);
   return (
     <>
-      <span className="app-cover" data-category={item.category}>
-        <img alt="" src={item.image} loading={eager ? "eager" : "lazy"} />
+      <span
+        className="app-cover"
+        data-loading={!!item.image && loading}
+        data-category={item.category}
+      >
+        <img
+          alt=""
+          onLoad={() => setLoading(false)}
+          onError={() => setLoading(false)}
+          src={item.image}
+          loading={eager ? "eager" : "lazy"}
+        />
         {item.video && (
           <span>
             <Play size={12} fill="currentColor" />

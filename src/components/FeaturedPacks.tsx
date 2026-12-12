@@ -4,7 +4,13 @@ import { useReducedMotion } from "motion/react";
 import { featured, software, type Pack } from "@/lib/store";
 import { PackArt } from "./PackArt";
 
-export function FeaturedPacks({ open, busy }: { open: (pack: Pack) => void; busy: boolean }) {
+export function FeaturedPacks({
+  open,
+  busy,
+}: {
+  open: (pack: Pack, source: HTMLElement) => void;
+  busy: boolean;
+}) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [visible, setVisible] = useState(true);
@@ -39,6 +45,7 @@ export function FeaturedPacks({ open, busy }: { open: (pack: Pack) => void; busy
       aria-roledescription="carousel"
       className="pack-hero"
       data-slide={pack.id}
+      data-floating={!paused && visible && !busy}
       onTouchStart={(e) => {
         const p = e.touches[0];
         touch.current = { x: p.clientX, y: p.clientY };
@@ -57,7 +64,7 @@ export function FeaturedPacks({ open, busy }: { open: (pack: Pack) => void; busy
         type="button"
         className="pack-banner"
         aria-label={"Preview " + pack.name}
-        onClick={() => open(pack)}
+        onClick={(event) => open(pack, event.currentTarget)}
         onFocus={() => setPaused(true)}
       >
         <span key={pack.id} className="banner-body">

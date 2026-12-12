@@ -1,0 +1,106 @@
+import { DatabaseSync } from "node:sqlite";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
+
+const key = "studio/v1.sqlite";
+const schema = `
+PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS users(
+ id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','client')),
+ password TEXT, invite TEXT, inviteUntil INTEGER NOT NULL DEFAULT 0, enabled INTEGER NOT NULL DEFAULT 1,
+ joined INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS single_owner ON users(role) WHERE role='admin';
+CREATE TABLE IF NOT EXISTS claims(digest TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS attempts(bucket TEXT PRIMARY KEY, hits INTEGER NOT NULL, until INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS products(
+ id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, kind TEXT NOT NULL, tool TEXT NOT NULL,
+ price INTEGER NOT NULL, file TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS coupons(code TEXT PRIMARY KEY, percent INTEGER NOT NULL, expires TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS jobs(
+ id TEXT PRIMARY KEY, client TEXT NOT NULL REFERENCES users(id), title TEXT NOT NULL, stage INTEGER NOT NULL,
+ fee INTEGER NOT NULL, original INTEGER NOT NULL, due TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
+ previewFile TEXT NOT NULL DEFAULT '', finalFile TEXT NOT NULL DEFAULT '', product TEXT NOT NULL DEFAULT '',
+ coupon TEXT NOT NULL DEFAULT '', imported TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 1
+);
+CREATE UNIQUE INDEX IF NOT EXISTS local_source ON jobs(imported) WHERE imported IS NOT NULL;
+CREATE TABLE IF NOT EXISTS revisions(
+ id TEXT PRIMARY KEY, job TEXT NOT NULL REFERENCES jobs(id), message TEXT NOT NULL, created INTEGER NOT NULL,
+ resolved INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS payments(
+ id TEXT PRIMARY KEY, job TEXT NOT NULL REFERENCES jobs(id), amount INTEGER NOT NULL CHECK(amount>0),
+ day TEXT NOT NULL, method TEXT NOT NULL, reference TEXT NOT NULL, created INTEGER NOT NULL, voided INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS by_client ON jobs(client);
+CREATE INDEX IF NOT EXISTS by_job ON payments(job);
+`;
+
+export class StudioError extends Error {
+  status: number;
+  constructor(message: string, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export type DB = DatabaseSync;
+// Each operation has an isolated SQLite snapshot. The conditional write is the
+// commit point. A conflicting edit is rejected, never overwritten or replayed.
+export async function database<T>(fn: (db: DB) => Promise<T>) {
+  const fixture =
+    !process.env.VERCEL && process.env.NODE_ENV !== "production" && process.env.RK_STUDIO_TEST_FILE;
+  if (!fixture && !process.env.BLOB_READ_WRITE_TOKEN)
+    throw new StudioError("Cloud storage is unavailable.", 503);
+  const dir = mkdtempSync(join(tmpdir(), "rk-"));
+  const path = join(dir, "studio.sqlite");
+  let db: DB | undefined;
+  try {
+    let etag: string | undefined;
+    if (fixture) {
+      if (existsSync(fixture)) writeFileSync(path, readFileSync(fixture));
+    } else {
+      const previous = await get(key, { access: "private", useCache: false });
+      if (previous) {
+        if (previous.statusCode !== 200 || !previous.blob.etag) throw new Error("Invalid snapshot");
+        etag = previous.blob.etag;
+        writeFileSync(path, new Uint8Array(await new Response(previous.stream).arrayBuffer()));
+      }
+    }
+    db = new DatabaseSync(path);
+    db.exec(schema);
+    const result = await fn(db);
+    const changed = Number(db.prepare("SELECT total_changes() AS n").get()?.n) > 0;
+    db.close();
+    db = undefined;
+    if (changed) {
+      const contents = readFileSync(path);
+      if (fixture) writeFileSync(fixture, contents);
+      else
+        try {
+          await put(key, contents, {
+            access: "private",
+            addRandomSuffix: false,
+            contentType: "application/octet-stream",
+            allowOverwrite: !!etag,
+            ifMatch: etag,
+          });
+        } catch (e) {
+          if (
+            e instanceof BlobPreconditionFailedError ||
+            (!etag && e instanceof Error && /already exists/i.test(e.message))
+          )
+            throw new StudioError("Another update arrived. Refresh and try again.", 409);
+          throw e;
+        }
+    }
+    return result;
+  } finally {
+    db?.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { CalendarDays, Check, CircleCheck, Clapperboard, Pencil, Plus, Share2 } from "lucide-react";
 import { motion } from "motion/react";
 import { ProjectEditor } from "@/components/ProjectEditor";
-import { useInstalled } from "@/lib/installed";
+import { Portal } from "@/components/studio/Portal";
 import {
   finalStage,
   formatDay,
@@ -23,18 +23,7 @@ export const Route = createFileRoute("/projects")({
 });
 
 function ProjectsPage() {
-  const installed = useInstalled();
-  if (!installed) {
-    return (
-      <div className="mx-auto max-w-md px-6 pt-40 pb-24">
-        <h1 className="text-3xl font-semibold">Project tracker</h1>
-        <p className="mt-3 text-muted-foreground">
-          Open the installed Rajeev Keer app on the device where you saved your projects.
-        </p>
-      </div>
-    );
-  }
-  return <Tracker />;
+  return <Portal local={<Tracker />} />;
 }
 
 function list() {

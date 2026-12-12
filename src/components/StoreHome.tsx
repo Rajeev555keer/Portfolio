@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { requestStudio } from "@/lib/studio-api";
+import { useMemo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -45,7 +46,7 @@ const cartKey = "rk.store.cart.v1";
 const tools = Object.keys(software) as Tool[];
 const shortNames = { pr: "Premiere", ae: "After Effects", dr: "DaVinci", cc: "CapCut" };
 type Shelf = { title: string; items: Pack[]; tool?: Tool };
-const all: Shelf = { title: "All products", items: catalog };
+
 const best: Shelf = { title: "Best Selling Products", items: bestPicks };
 const latest: Shelf = { title: "New Releases", items: releases };
 const deals: Shelf = { title: "Discount Bundles", items: bundles };
@@ -76,7 +77,10 @@ function Products({
           onClick={(event) => open(pack, event.currentTarget)}
         >
           <PackArt pack={pack} />
-          <strong>{pack.name}</strong>
+          <strong>
+            {pack.name}
+            {pack.published && <small className="hub-pack-tag">Available</small>}
+          </strong>
           <span>
             {pack.includes ? pack.description : software[pack.tools[0]] + " · " + pack.kind}
           </span>
@@ -126,16 +130,79 @@ function Reviews() {
   );
 }
 
-function loadCart() {
+function loadCart(extra: Pack[] = []) {
   try {
-    return restoreCart(localStorage.getItem(cartKey));
+    return restoreCart(localStorage.getItem(cartKey), [...extra, ...catalog]);
   } catch {
     return [];
   }
 }
 
 export default function StoreHome() {
-  const [cart, setCart] = useState(loadCart);
+  const [cart, setCart] = useState(() => loadCart());
+  const [published, setPublished] = useState<Pack[] | null>(null);
+  const [promotion, setPromotion] = useState<{ code: string; percent: number } | null>(null);
+  const [couponText, setCouponText] = useState("");
+  const [couponError, setCouponError] = useState("");
+  const [applying, setApplying] = useState(false);
+  const all = useMemo<Shelf>(
+    () => ({ title: "All products", items: [...(published ?? []), ...catalog] }),
+    [published],
+  );
+  const live = useMemo<Shelf>(
+    () => ({ title: "Available now", items: published ?? [] }),
+    [published],
+  );
+  const hasPublished = cart.some((p) => p.published);
+  const saving = promotion
+    ? cart.reduce(
+        (sum, p) =>
+          sum +
+          (p.published
+            ? p.price - Math.max(1, Math.round((p.price * (100 - promotion.percent)) / 100))
+            : 0),
+        0,
+      )
+    : 0;
+  async function applyCode() {
+    setApplying(true);
+    try {
+      const code = couponText.trim().toUpperCase();
+      const result = await requestStudio({ action: "discount", code });
+      if (result.percent) setPromotion({ code, percent: result.percent });
+      setCouponError("");
+    } catch {
+      setCouponError("Unable to apply this coupon. Check the code and expiry.");
+    } finally {
+      setApplying(false);
+    }
+  }
+  useEffect(() => {
+    let cancelled = false;
+    requestStudio(undefined, true)
+      .then((reply) => {
+        if (cancelled) return;
+        const packs = (reply.products ?? []).map<Pack>((p) => ({
+          id: p.id,
+          name: p.name,
+          tools: [p.tool],
+          price: p.price,
+          kind: p.kind,
+          artwork: p.name.split(" ")[0].toUpperCase().slice(0, 5),
+          description: p.description,
+          published: true,
+        }));
+        const stored = loadCart(packs);
+        setCart((current) => [...current, ...stored.filter((p) => p.published)]);
+        setPublished(packs);
+      })
+      .catch(() => {
+        if (!cancelled) setPublished(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [shelf, setShelf] = useState<Shelf | null>(null);
   const [detail, setDetail] = useState<Pack | null>(null);
   const [showCart, setShowCart] = useState(false);
@@ -149,9 +216,15 @@ export default function StoreHome() {
   const trigger = useRef<HTMLElement | null>(null);
   const focusSearch = useRef(false);
   const busy = !!(shelf || detail || showCart);
-  const matches = shelf ? searchCatalog(shelf.items, query, shelf.tool) : [];
+  const matches = shelf
+    ? searchCatalog(
+        shelf.tool || shelf.title === all.title ? all.items : shelf.items,
+        query,
+        shelf.tool,
+      )
+    : [];
   const freeMatches =
-    shelf === all
+    shelf?.title === all.title
       ? grades.filter((g) =>
           (g.name + " " + g.detail + " free presets LUT cube")
             .toLowerCase()
@@ -162,12 +235,13 @@ export default function StoreHome() {
   const inCart = detail && cart.some((item) => covers(item, detail));
 
   useEffect(() => {
+    if (published === null) return;
     try {
       localStorage.setItem(cartKey, JSON.stringify(cart.map((item) => item.id)));
     } catch {
       /* A private window can still use an in-memory cart. */
     }
-  }, [cart]);
+  }, [cart, published]);
   useLayoutEffect(() => {
     if (!busy) return;
     dialog.current?.scrollTo(0, shelf && !detail && !showCart ? shelfScroll.current : 0);
@@ -243,11 +317,13 @@ export default function StoreHome() {
           )}
         </div>
         <p className="store-note">
-          {group === best
-            ? "Store preview · Sample picks & prices"
-            : group === deals
-              ? "Preview bundles · Estimated savings"
-              : "Preview packs · Estimated prices"}
+          {group === live
+            ? "Original plugins and presets · Order via WhatsApp"
+            : group === best
+              ? "Store preview · Sample picks & prices"
+              : group === deals
+                ? "Preview bundles · Estimated savings"
+                : "Preview packs · Estimated prices"}
         </p>
         <div className="store-row">
           <Products items={group.items} cart={cart} open={openPack} add={add} />
@@ -314,6 +390,7 @@ export default function StoreHome() {
           All tools
         </button>
       </div>
+      {live.items.length > 0 && section(live)}
       {section(best)}
       {section(latest)}
       <CompareGrades />
@@ -360,12 +437,18 @@ export default function StoreHome() {
               <DialogTitle aria-live="polite">{viewing}</DialogTitle>
               <DialogDescription>
                 {showCart
-                  ? "Preview cart · Confirm pricing and availability with Rajeev."
+                  ? hasPublished
+                    ? "Order published products via WhatsApp. Samples are for preview only."
+                    : "Preview cart · Confirm pricing and availability with Rajeev."
                   : detail
-                    ? "Product concept · Estimated price"
+                    ? detail.published
+                      ? "Available to order · Confirm with Rajeev"
+                      : "Product concept · Estimated price"
                     : shelf === best
                       ? "Store preview · Sample picks & prices"
-                      : "Paid packs and prices are previews."}
+                      : published?.length
+                        ? "Only packs marked Available can be ordered."
+                        : "Paid packs and prices are previews."}
               </DialogDescription>
               {showCart ? (
                 <>
@@ -387,9 +470,13 @@ export default function StoreHome() {
                         >
                           <PackArt pack={pack} />
                           <span className="grow">
-                            <strong>{pack.name}</strong>
+                            <strong>
+                              {pack.name}
+                              {pack.published && <small className="hub-pack-tag">Available</small>}
+                            </strong>
                             <small>
                               {pack.includes ? pack.description : software[pack.tools[0]]}
+                              {hasPublished && (pack.published ? " · Available" : " · Sample")}
                             </small>
                           </span>
                           <b>₹{pack.price}</b>
@@ -402,15 +489,62 @@ export default function StoreHome() {
                           </button>
                         </div>
                       ))}
+                      {hasPublished && (
+                        <>
+                          {promotion ? (
+                            <div className="hub-dialog-coupon">
+                              <button
+                                onClick={() => {
+                                  setPromotion(null);
+                                  setCouponText("");
+                                }}
+                              >
+                                Remove {promotion.code}
+                              </button>
+                              <span>− ₹{saving}</span>
+                            </div>
+                          ) : (
+                            <form
+                              className="hub-dialog-coupon"
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                void applyCode();
+                              }}
+                            >
+                              <input
+                                required
+                                minLength={3}
+                                maxLength={24}
+                                aria-label="Coupon code"
+                                placeholder="Coupon code"
+                                value={couponText}
+                                onChange={(e) => setCouponText(e.target.value)}
+                              />
+                              <button disabled={applying}>Apply</button>
+                            </form>
+                          )}
+                          {couponError && (
+                            <p role="alert" className="hub-error">
+                              {couponError}
+                            </p>
+                          )}
+                        </>
+                      )}
                       <div className="flex items-center justify-between">
-                        <strong>Estimated total</strong>
-                        <strong>₹{total(cart)}</strong>
+                        <strong>{hasPublished ? "Order total" : "Estimated total"}</strong>
+                        <strong>
+                          ₹{total(cart.filter((p) => !hasPublished || p.published)) - saving}
+                        </strong>
                       </div>
                       <a
                         className="shop-primary"
                         href={whatsapp(
                           "Hi Rajeev, please confirm availability and pricing for " +
-                            cart.map((p) => p.name).join(", ") +
+                            cart
+                              .filter((p) => !hasPublished || p.published)
+                              .map((p) => p.name)
+                              .join(", ") +
+                            (hasPublished && promotion ? " with coupon " + promotion.code : "") +
                             ".",
                         )}
                         target="_blank"

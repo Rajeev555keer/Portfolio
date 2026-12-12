@@ -1,0 +1,513 @@
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { head, issueSignedToken, presignUrl, getDownloadUrl } from "@vercel/blob";
+import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
+import { database, StudioError, type DB } from "./studio-db.ts";
+import {
+  authenticate,
+  authorize,
+  cookie,
+  code,
+  digest,
+  email,
+  session,
+  type User,
+} from "./studio-auth.ts";
+import { dayIST } from "../lib/studio.ts";
+
+const id = z.string().uuid();
+const title = z.string().trim().min(1).max(100);
+const text = z.string().trim().max(1000);
+const day = z.string().date();
+const amount = z.number().int().min(0).max(100000000);
+const discount = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9_-]{3,24}$/);
+const base = {
+  "Cache-Control": "private, no-store",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "X-Robots-Tag": "noindex",
+};
+function json(data: unknown, status = 200, sessionCookie?: string) {
+  return Response.json(data, {
+    status,
+    headers: { ...base, ...(sessionCookie ? { "Set-Cookie": sessionCookie } : {}) },
+  });
+}
+function check(condition: unknown, message: string, status = 400): asserts condition {
+  if (!condition) throw new StudioError(message, status);
+}
+const forbid = () => {
+  throw new StudioError("Access denied.", 403);
+};
+const filePattern =
+  /^assets\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,72}\.(mp4|webm|mov|zip|cube|prfpset|mogrt|ffx|drfx|pdf|rar|7z)$/i;
+const file = z.string().regex(filePattern);
+const projectData = z.object({
+  title,
+  stage: z.number().int().min(0).max(4),
+  due: day.or(z.literal("")),
+  notes: text,
+  fee: amount,
+  preview: file.optional(),
+  delivery: file.optional(),
+  version: z.number().int().positive().optional(),
+  id: id.optional(),
+  client: id,
+  imported: id.optional(),
+});
+const listColumns = "id,name,price,tool,kind,description,active,created";
+function state(db: DB, user: User) {
+  const admin = user.role === "admin";
+  const scope = admin ? "" : " WHERE j.client=?";
+  const params = admin ? [] : [user.id];
+  const jobs = db
+    .prepare(
+      `SELECT j.id,j.client,j.title,j.stage,j.fee,j.original,j.due,j.product,j.coupon,j.created,j.updated,j.version,
+     j.previewFile!='' AS preview,j.finalFile!='' AND j.stage=4 AS delivery,
+     COALESCE((SELECT SUM(amount) FROM payments WHERE job=j.id AND voided=0),0) AS paid
+     ${admin ? ",j.notes,j.imported,j.finalFile!='' AS attached" : ""} FROM jobs j${scope} ORDER BY j.updated DESC`,
+    )
+    .all(...params);
+  return {
+    user,
+    jobs,
+    clients: admin
+      ? db
+          .prepare(
+            "SELECT id,email,name,enabled,joined,inviteUntil FROM users WHERE role='client' ORDER BY name COLLATE NOCASE",
+          )
+          .all()
+      : [],
+    products: admin
+      ? db.prepare("SELECT " + listColumns + " FROM products ORDER BY created DESC").all()
+      : [],
+    coupons: admin ? db.prepare("SELECT * FROM coupons ORDER BY rowid DESC").all() : [],
+    payments: db
+      .prepare(
+        "SELECT p.id,p.job,p.amount,p.day,p.method,p.created,p.voided," +
+          (admin ? "p.reference" : "'' AS reference") +
+          " FROM payments p JOIN jobs j ON p.job=j.id" +
+          scope +
+          " ORDER BY p.day DESC,p.created DESC",
+      )
+      .all(...params),
+    revisions: db
+      .prepare(
+        "SELECT r.* FROM revisions r JOIN jobs j ON r.job=j.id" +
+          scope +
+          " ORDER BY r.created DESC",
+      )
+      .all(...params),
+  };
+}
+function owned(db: DB, user: User, key: unknown) {
+  const job = db.prepare("SELECT * FROM jobs WHERE id=?").get(id.parse(key));
+  check(job && (user.role === "admin" || job.client === user.id), "Project not found.", 404);
+  return job;
+}
+function percent(db: DB, input: unknown) {
+  const coupon = db
+    .prepare("SELECT percent FROM coupons WHERE code=? AND active=1 AND expires>=?")
+    .get(discount.parse(input), dayIST());
+  check(coupon, "Coupon is invalid or expired.");
+  return Number(coupon.percent);
+}
+async function verifyFile(path: string, preview = false) {
+  file.parse(path);
+  if (preview) check(/\.(mp4|webm)$/i.test(path), "Choose an MP4 or WebM preview.");
+  const uploaded = await head(path);
+  check(uploaded.pathname === path && uploaded.size > 0, "Upload has not finished.");
+  if (preview)
+    check(["video/mp4", "video/webm"].includes(uploaded.contentType), "Invalid video format.");
+}
+async function download(db: DB, user: User, url: URL) {
+  const job = owned(db, user, url.searchParams.get("job"));
+  const preview = url.searchParams.get("part") === "preview";
+  const path = preview ? job.previewFile : job.finalFile;
+  check(path && (preview || job.stage === 4), "File unavailable.", 404);
+  const pathname = file.parse(path);
+  const token = await issueSignedToken({
+    pathname,
+    operations: ["get"],
+    validUntil: Date.now() + (preview ? 1800 : 300) * 1000,
+  });
+  const { presignedUrl } = await presignUrl(token, {
+    operation: "get",
+    pathname,
+    access: "private",
+  });
+  return new Response(null, {
+    status: 302,
+    headers: { ...base, Location: preview ? presignedUrl : getDownloadUrl(presignedUrl) },
+  });
+}
+
+async function manage(db: DB, body: Record<string, unknown>) {
+  const now = Date.now();
+  const key = randomUUID();
+  switch (body.action) {
+    case "upload": {
+      const name = z.string().max(230).parse(body.name);
+      const dot = name.lastIndexOf(".");
+      const safe =
+        name
+          .slice(0, dot)
+          .replace(/[^a-zA-Z0-9_-]+/g, "-")
+          .slice(0, 72) || "file";
+      const path = "assets/" + key + "/" + safe + name.slice(dot).toLowerCase();
+      check(
+        filePattern.test(path),
+        "Choose an MP4, WebM, MOV, PDF, ZIP, RAR, 7z or supported preset.",
+      );
+      const type = path.endsWith(".mp4")
+        ? "video/mp4"
+        : path.endsWith(".webm")
+          ? "video/webm"
+          : "application/octet-stream";
+      const token = await generateClientTokenFromReadWriteToken({
+        pathname: path,
+        maximumSizeInBytes: 512 * 1024 ** 2,
+        allowedContentTypes: [type],
+        addRandomSuffix: false,
+        allowOverwrite: false,
+        validUntil: now + 3600000,
+      });
+      return { token, path, type };
+    }
+    case "invite": {
+      const secret = code();
+      const until = now + 48 * 3600000;
+      if (body.id) {
+        const client = id.parse(body.id);
+        check(
+          db
+            .prepare(
+              "UPDATE users SET invite=?,inviteUntil=?,password=NULL,joined=0 WHERE id=? AND role='client' AND enabled=1",
+            )
+            .run(digest(secret), until, client).changes,
+          "Client unavailable.",
+        );
+        db.prepare("DELETE FROM sessions WHERE person=?").run(client);
+      } else {
+        const address = email.parse(body.email);
+        check(
+          !db.prepare("SELECT 1 FROM users WHERE email=?").get(address),
+          "This email already has an account.",
+        );
+        db.prepare(
+          "INSERT INTO users(id,email,name,role,invite,inviteUntil) VALUES(?,?,?,'client',?,?)",
+        ).run(key, address, title.parse(body.name), digest(secret), until);
+      }
+      return { invite: secret };
+    }
+    case "client": {
+      const client = id.parse(body.id);
+      const enabled = z.boolean().parse(body.enabled);
+      check(
+        db
+          .prepare("UPDATE users SET name=?,enabled=? WHERE role='client' AND id=?")
+          .run(title.parse(body.name), +enabled, client).changes,
+        "Client not found.",
+      );
+      if (!enabled) {
+        db.prepare("DELETE FROM sessions WHERE person=?").run(client);
+        db.prepare("UPDATE users SET invite=NULL,inviteUntil=0 WHERE id=?").run(client);
+      }
+      break;
+    }
+    case "project": {
+      const v = projectData.parse(body);
+      const current = v.id
+        ? db
+            .prepare("SELECT * FROM jobs WHERE id=? AND product='' AND client=?")
+            .get(v.id, v.client)
+        : null;
+      check(
+        !v.id || (current && current.version === v.version),
+        "Refresh to get the latest project before editing.",
+        409,
+      );
+      check(
+        db.prepare("SELECT 1 FROM users WHERE role='client' AND id=? AND enabled=1").get(v.client),
+        "Choose an active client.",
+      );
+      if (v.imported)
+        check(
+          !db.prepare("SELECT id FROM jobs WHERE imported=?").get(v.imported),
+          "This local project has already been imported.",
+          409,
+        );
+      if (v.preview) await verifyFile(v.preview, true);
+      if (v.delivery) await verifyFile(v.delivery);
+      check(
+        v.stage !== 4 || current?.finalFile || v.delivery,
+        "Attach the final file before marking this project delivered.",
+      );
+      if (current && v.id) {
+        check(v.fee >= paid(db, v.id), "Fee cannot be below the amount already paid.");
+        db.prepare(
+          "UPDATE jobs SET title=?,stage=?,fee=?,original=?,due=?,notes=?,previewFile=?,finalFile=?,updated=?,version=version+1 WHERE id=?",
+        ).run(
+          v.title,
+          v.stage,
+          v.fee,
+          v.fee,
+          v.due,
+          v.notes,
+          v.preview ?? current.previewFile,
+          v.delivery ?? current.finalFile,
+          now,
+          v.id,
+        );
+      } else {
+        db.prepare(
+          "INSERT INTO jobs(id,client,title,stage,fee,original,due,notes,previewFile,finalFile,imported,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        ).run(
+          key,
+          v.client,
+          v.title,
+          v.stage,
+          v.fee,
+          v.fee,
+          v.due,
+          v.notes,
+          v.preview ?? "",
+          v.delivery ?? "",
+          v.imported ?? null,
+          now,
+          now,
+        );
+      }
+      break;
+    }
+    case "resolve": {
+      check(
+        db
+          .prepare("UPDATE revisions SET resolved=? WHERE id=? AND resolved=0")
+          .run(now, id.parse(body.id)).changes,
+        "Request already resolved.",
+      );
+      break;
+    }
+    case "product": {
+      const v = z
+        .object({
+          name: title,
+          kind: z.enum(["Plugin", "Presets", "LUTs"]),
+          tool: z.enum(["ae", "pr", "dr", "cc"]),
+          price: amount.min(1),
+          description: text.min(1),
+          file,
+        })
+        .parse(body);
+      await verifyFile(v.file);
+      db.prepare(
+        "INSERT INTO products(id,name,price,tool,kind,description,file,created) VALUES(?,?,?,?,?,?,?,?)",
+      ).run(key, v.name, v.price, v.tool, v.kind, v.description, v.file, now);
+      break;
+    }
+    case "coupon": {
+      const v = z
+        .object({ code: discount, expires: day, percent: z.number().int().min(1).max(99) })
+        .parse(body);
+      check(v.expires >= dayIST(), "Choose a current or future expiry date.");
+      check(
+        !db.prepare("SELECT 1 FROM coupons WHERE code=?").get(v.code),
+        "This coupon code already exists.",
+      );
+      db.prepare("INSERT INTO coupons(code,percent,expires) VALUES(?,?,?)").run(
+        v.code,
+        v.percent,
+        v.expires,
+      );
+      break;
+    }
+    case "toggle": {
+      const on = +z.boolean().parse(body.active);
+      const result =
+        body.kind === "coupon"
+          ? db
+              .prepare("UPDATE coupons SET active=? WHERE code=?")
+              .run(on, discount.parse(body.code))
+          : db.prepare("UPDATE products SET active=? WHERE id=?").run(on, id.parse(body.id));
+      check(result.changes, "Entry not found.");
+      break;
+    }
+    case "order": {
+      const client = id.parse(body.client);
+      check(
+        db.prepare("SELECT 1 FROM users WHERE role='client' AND id=? AND enabled=1").get(client),
+        "Choose an active client.",
+      );
+      const product = db
+        .prepare("SELECT * FROM products WHERE id=? AND active=1")
+        .get(id.parse(body.product));
+      check(product, "Choose a published product.");
+      const coupon = body.coupon ? discount.parse(body.coupon) : "";
+      const price = Math.max(
+        1,
+        Math.round((Number(product.price) * (100 - (coupon ? percent(db, coupon) : 0))) / 100),
+      );
+      db.prepare(
+        "INSERT INTO jobs(id,client,title,stage,fee,original,product,coupon,finalFile,created,updated) VALUES(?,?,?,0,?,?,?,?,?,?,?)",
+      ).run(
+        key,
+        client,
+        product.name,
+        price,
+        product.price,
+        product.id,
+        coupon,
+        product.file,
+        now,
+        now,
+      );
+      return { order: key };
+    }
+    case "payment":
+    case "void": {
+      const job = id.parse(body.job);
+      const entry = db.prepare("SELECT * FROM jobs WHERE id=?").get(job);
+      check(entry, "Project not found.");
+      if (body.action === "void") {
+        check(
+          db
+            .prepare("UPDATE payments SET voided=? WHERE job=? AND id=? AND voided=0")
+            .run(now, job, id.parse(body.id)).changes,
+          "Already reversed.",
+        );
+      } else {
+        const v = z
+          .object({
+            id,
+            amount: amount.min(1),
+            day,
+            method: z.enum(["UPI", "Cash", "Bank", "Card", "Other"]),
+            reference: text.max(120),
+          })
+          .parse(body);
+        check(v.day <= dayIST(), "Payment date cannot be in the future.");
+        check(
+          !db.prepare("SELECT 1 FROM payments WHERE id=?").get(v.id),
+          "This payment is already recorded.",
+        );
+        check(
+          v.amount + paid(db, job) <= Number(entry.fee),
+          "Payment exceeds the outstanding balance.",
+        );
+        db.prepare(
+          "INSERT INTO payments(id,job,amount,day,method,reference,created) VALUES(?,?,?,?,?,?,?)",
+        ).run(v.id, job, v.amount, v.day, v.method, v.reference, now);
+      }
+      const stage = entry.product ? (paid(db, job) >= Number(entry.fee) ? 4 : 0) : entry.stage;
+      db.prepare("UPDATE jobs SET stage=?,updated=?,version=version+1 WHERE id=?").run(
+        stage,
+        now,
+        job,
+      );
+      break;
+    }
+    default:
+      throw new StudioError("Unknown action.");
+  }
+  return {};
+}
+function paid(db: DB, job: string) {
+  return Number(
+    db
+      .prepare("SELECT COALESCE(SUM(amount),0) AS total FROM payments WHERE job=? AND voided=0")
+      .get(job)?.total,
+  );
+}
+
+export async function studio(req: Request) {
+  try {
+    const url = new URL(req.url);
+    const post = req.method === "POST";
+    if (!post && req.method !== "GET") return json({ error: "Method not supported." }, 405);
+    if (post) {
+      const origin = req.headers.get("origin");
+      check(
+        origin &&
+          new URL(origin).host === url.host &&
+          (!process.env.VERCEL || new URL(origin).protocol === "https:") &&
+          req.headers.get("x-rk-studio") === "1" &&
+          req.headers.get("content-type")?.startsWith("application/json"),
+        "Please use the app to submit this form.",
+        403,
+      );
+      check(Number(req.headers.get("content-length") ?? 0) < 24000, "Request is too large.", 413);
+    }
+    const body: Record<string, unknown> = post ? z.record(z.unknown()).parse(await req.json()) : {};
+    if (
+      !post &&
+      !url.searchParams.has("catalog") &&
+      !req.headers.get("cookie")?.includes("rk_sid=")
+    ) {
+      if (url.searchParams.has("job"))
+        throw new StudioError("Please sign in to open this file.", 401);
+      return json({ workspace: null });
+    }
+    return await database(async (db) => {
+      if (!post && url.searchParams.has("catalog")) {
+        return json({
+          products: db
+            .prepare(
+              "SELECT " + listColumns + " FROM products WHERE active=1 ORDER BY created DESC",
+            )
+            .all(),
+        });
+      }
+      if (body.action === "login") {
+        const auth = await authenticate(db, req, body);
+        if (!auth) return json({ error: "Check your email, password and activation code." }, 401);
+        const user = db
+          .prepare("SELECT id,email,name,role FROM users WHERE id=?")
+          .get(auth.id) as User;
+        return json({ workspace: state(db, user) }, 200, cookie(req, auth.token));
+      }
+      if (body.action === "logout") {
+        db.prepare("DELETE FROM sessions WHERE token=?").run(session(req));
+        return json({ workspace: null }, 200, cookie(req));
+      }
+      if (body.action === "discount") return json({ percent: percent(db, body.code) });
+      const user = authorize(db, req);
+      if (!post && url.searchParams.has("job")) return download(db, user, url);
+      let extra = {};
+      if (post) {
+        if (body.action === "revision") {
+          if (user.role !== "client") return forbid();
+          const job = owned(db, user, body.job);
+          check(!job.product && job.stage !== 4, "This project is closed.");
+          const message = text.min(1).parse(body.message);
+          const now = Date.now();
+          db.prepare("INSERT INTO revisions(id,job,message,created) VALUES(?,?,?,?)").run(
+            randomUUID(),
+            job.id,
+            message,
+            now,
+          );
+          db.prepare("UPDATE jobs SET stage=3,updated=?,version=version+1 WHERE id=?").run(
+            now,
+            job.id,
+          );
+        } else {
+          if (user.role !== "admin") return forbid();
+          extra = await manage(db, body);
+          if (body.action === "upload") return json(extra);
+        }
+      }
+      return json({ workspace: state(db, user), ...extra });
+    });
+  } catch (e) {
+    if (e instanceof StudioError) return json({ error: e.message }, e.status);
+    if (e instanceof z.ZodError || e instanceof SyntaxError)
+      return json({ error: "Check the form fields and try again." }, 400);
+    console.error("Studio request failed", e instanceof Error ? e.name : "Error");
+    return json({ error: "Cloud save unavailable. Refresh to check the latest data." }, 503);
+  }
+}

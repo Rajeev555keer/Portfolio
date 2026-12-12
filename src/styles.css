@@ -4,6 +4,7 @@
 @import "./app.css";
 @import "./store.css";
 @import "./store-motion.css";
+@import "./studio.css";
 
 @theme {
   --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;

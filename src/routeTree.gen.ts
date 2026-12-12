@@ -21,6 +21,7 @@ import { Route as ShowcaseRouteImport } from './routes/showcase'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StartRouteImport } from './routes/start'
 import { Route as TestimonialsRouteImport } from './routes/testimonials'
+import { Route as ApiStudioRouteImport } from './routes/api.studio'
 import { Route as WorkProjectIdRouteImport } from './routes/work.$projectId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -83,6 +84,11 @@ const TestimonialsRoute = TestimonialsRouteImport.update({
   path: '/testimonials',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiStudioRoute = ApiStudioRouteImport.update({
+  id: '/api/studio',
+  path: '/api/studio',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WorkProjectIdRoute = WorkProjectIdRouteImport.update({
   id: '/work/$projectId',
   path: '/work/$projectId',
@@ -102,6 +108,7 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
   '/testimonials': typeof TestimonialsRoute
+  '/api/studio': typeof ApiStudioRoute
   '/work/$projectId': typeof WorkProjectIdRoute
 }
 export interface FileRoutesByTo {
@@ -117,6 +124,7 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
   '/testimonials': typeof TestimonialsRoute
+  '/api/studio': typeof ApiStudioRoute
   '/work/$projectId': typeof WorkProjectIdRoute
 }
 export interface FileRoutesById {
@@ -133,6 +141,7 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
   '/testimonials': typeof TestimonialsRoute
+  '/api/studio': typeof ApiStudioRoute
   '/work/$projectId': typeof WorkProjectIdRoute
 }
 export interface FileRouteTypes {
@@ -150,6 +159,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/start'
     | '/testimonials'
+    | '/api/studio'
     | '/work/$projectId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -165,6 +175,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/start'
     | '/testimonials'
+    | '/api/studio'
     | '/work/$projectId'
   id:
     | '__root__'
@@ -180,6 +191,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/start'
     | '/testimonials'
+    | '/api/studio'
     | '/work/$projectId'
   fileRoutesById: FileRoutesById
 }
@@ -196,6 +208,7 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   StartRoute: typeof StartRoute
   TestimonialsRoute: typeof TestimonialsRoute
+  ApiStudioRoute: typeof ApiStudioRoute
   WorkProjectIdRoute: typeof WorkProjectIdRoute
 }
 
@@ -285,6 +298,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TestimonialsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/studio': {
+      id: '/api/studio'
+      path: '/api/studio'
+      fullPath: '/api/studio'
+      preLoaderRoute: typeof ApiStudioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/work/$projectId': {
       id: '/work/$projectId'
       path: '/work/$projectId'
@@ -308,6 +328,7 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   StartRoute: StartRoute,
   TestimonialsRoute: TestimonialsRoute,
+  ApiStudioRoute: ApiStudioRoute,
   WorkProjectIdRoute: WorkProjectIdRoute,
 }
 export const routeTree = rootRouteImport

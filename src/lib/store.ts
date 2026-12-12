@@ -1,4 +1,4 @@
-// Preview catalog only. No inventory, purchase records or payment processing.
+// Static samples are kept separate from published listings.
 export const software = {
   pr: "Premiere Pro",
   ae: "After Effects",
@@ -15,6 +15,7 @@ export type Pack = {
   kind: "Plugin" | "Presets" | "LUTs" | "Bundle";
   description: string;
   includes?: Pack[];
+  published?: boolean;
 };
 
 export const bestPicks: Pack[] = [
@@ -133,11 +134,11 @@ export function addPack(cart: Pack[], pack: Pack) {
   if (cart.some((item) => covers(item, pack))) return cart;
   return [...cart.filter((item) => !covers(pack, item)), pack];
 }
-export function restoreCart(raw: string | null): Pack[] {
+export function restoreCart(raw: string | null, items: Pack[] = catalog): Pack[] {
   try {
     const ids: unknown = JSON.parse(raw || "[]");
     if (!Array.isArray(ids)) return [];
-    return catalog.filter((pack) => ids.includes(pack.id)).reduce(addPack, []);
+    return items.filter((pack) => ids.includes(pack.id)).reduce(addPack, []);
   } catch {
     return [];
   }

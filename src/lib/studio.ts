@@ -1,0 +1,104 @@
+import type { Tool } from "./store";
+
+export type Person = {
+  id: string;
+  name: string;
+  email: string;
+  enabled: number;
+  joined: number;
+  inviteUntil: number;
+};
+export type Job = {
+  id: string;
+  client: string;
+  title: string;
+  stage: number;
+  fee: number;
+  original: number;
+  due: string;
+  product: string;
+  coupon: string;
+  created: number;
+  updated: number;
+  version: number;
+  paid: number;
+  preview: number;
+  delivery: number;
+  attached?: number;
+  notes?: string;
+  imported?: string;
+};
+export type Revision = {
+  id: string;
+  job: string;
+  message: string;
+  created: number;
+  resolved: number;
+};
+export type Receipt = {
+  id: string;
+  job: string;
+  amount: number;
+  day: string;
+  method: string;
+  reference: string;
+  voided: number;
+  created: number;
+};
+export type Listing = {
+  id: string;
+  name: string;
+  price: number;
+  kind: "Plugin" | "Presets" | "LUTs";
+  tool: Tool;
+  description: string;
+  active: number;
+  created: number;
+};
+export type Discount = { code: string; percent: number; expires: string; active: number };
+export type Workspace = {
+  user: { id: string; role: "admin" | "client"; name: string; email: string };
+  clients: Person[];
+  jobs: Job[];
+  payments: Receipt[];
+  revisions: Revision[];
+  products: Listing[];
+  coupons: Discount[];
+};
+export const money = (amount: number) => "₹" + amount.toLocaleString("en-IN");
+export const dayIST = (time = Date.now()) =>
+  new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(time);
+export const when = (day: string | number) =>
+  new Date(typeof day === "number" ? day : day + "T00:00:00+05:30").toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+export const paymentStatus = (j: Job) =>
+  j.fee === 0 ? "No charge" : j.paid >= j.fee ? "Paid" : j.paid ? "Part paid" : "Unpaid";
+export function revenue(data: Workspace, days: number, now = Date.now()) {
+  const receipts = data.payments.filter((p) => !p.voided);
+  const totals = new Map<string, number>();
+  const byJob = new Map(data.jobs.map((j) => [j.id, j]));
+  let products = 0,
+    projects = 0;
+  for (const r of receipts) {
+    totals.set(r.day, (totals.get(r.day) ?? 0) + r.amount);
+    if (byJob.get(r.job)?.product) products += r.amount;
+    else projects += r.amount;
+  }
+  const series = Array.from({ length: days }, (_, i) => {
+    const day = dayIST(now - (days - i - 1) * 86400000);
+    return { day, amount: totals.get(day) ?? 0 };
+  });
+  return {
+    series,
+    products,
+    projects,
+    total: projects + products,
+    today: totals.get(dayIST(now)) ?? 0,
+    due: data.jobs.reduce((s, j) => s + j.fee - j.paid, 0),
+    range: series.reduce((s, row) => s + row.amount, 0),
+  };
+}

@@ -1,3 +1,4 @@
+import { FreePresets, CompareGrades } from "@/components/ColorPresets";
 import { useInstalled } from "@/lib/installed";
 import { createFileRoute } from "@tanstack/react-router";
 import { AudioLines, Clapperboard, Download, Layers } from "lucide-react";
@@ -20,20 +21,10 @@ function FreeResourcesPage() {
   const comingSoon = resources.length === 0;
   if (useInstalled() && comingSoon) {
     return (
-      <section aria-labelledby="resources-title" className="app-page text-center">
-        <h1 id="resources-title" className="text-left">
-          Free Resources
-        </h1>
-        <div className="mx-auto my-6 w-4/5 max-w-72">
-          <ResourceFolder />
-        </div>
-        <h2>Coming soon</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Free editing downloads will appear here.
-        </p>
-        <div className="mt-6">
-          <MagneticButton to="/portfolio">Explore portfolio</MagneticButton>
-        </div>
+      <section aria-labelledby="resources-title" className="app-page store-home">
+        <h1 id="resources-title">Free Resources</h1>
+        <CompareGrades />
+        <FreePresets />
       </section>
     );
   }

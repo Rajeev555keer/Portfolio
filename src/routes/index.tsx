@@ -1,5 +1,5 @@
 import { useInstalled } from "@/lib/installed";
-import { AppHome } from "@/components/AppGallery";
+import { lazy, Suspense } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Hero } from "@/components/Hero";
 import { Clients } from "@/components/Clients";
@@ -11,6 +11,7 @@ import { Contact } from "@/components/Contact";
 import { projects } from "@/data/projects";
 import { pageMeta } from "@/data/site";
 
+const StoreHome = lazy(() => import("@/components/StoreHome"));
 const featured = projects.filter((p) => p.featured);
 
 export const Route = createFileRoute("/")({
@@ -26,7 +27,18 @@ export const Route = createFileRoute("/")({
 
 // Toolkit and experience live on /about to keep the home page focused on the work.
 function Index() {
-  if (useInstalled()) return <AppHome />;
+  if (useInstalled())
+    return (
+      <Suspense
+        fallback={
+          <div className="app-page" role="status">
+            Loading store…
+          </div>
+        }
+      >
+        <StoreHome />
+      </Suspense>
+    );
   return (
     <>
       <Hero />

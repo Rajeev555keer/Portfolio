@@ -2,6 +2,7 @@
 @source "../src";
 @import "tw-animate-css";
 @import "./app.css";
+@import "./store.css";
 
 @theme {
   --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;

@@ -308,9 +308,13 @@
   }
 }
 
+body > header > nav {
+  background-color: color-mix(in oklab, var(--background) 75%, transparent);
+}
+
 /* The two clips expose a narrow strip of light between the outgoing and incoming views. */
 @media (prefers-reduced-motion: no-preference) {
-  body > header {
+  :root:active-view-transition-type(page) body > header {
     view-transition-name: site-header;
   }
 

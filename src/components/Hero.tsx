@@ -18,7 +18,7 @@ export function Hero() {
                 height="48"
                 className="studio-portrait"
               />
-              <span className="absolute right-0 bottom-0 size-3 rounded-full border-2 border-white bg-emerald-500" />
+              <span className="absolute right-0 bottom-0 size-3 rounded-full border-2 border-background bg-primary" />
             </span>
             <span className="text-sm font-medium text-muted-foreground">
               Available for freelance work

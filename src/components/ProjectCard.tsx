@@ -110,7 +110,7 @@ function MediaCard({ project, onOpen }: ProjectCardProps) {
 
         <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent" />
 
-        <span className="absolute top-3 left-3 bg-white/95 rounded-full px-2.5 py-1 font-mono text-[10px] tracking-widest text-primary uppercase">
+        <span className="absolute top-3 left-3 bg-background/95 rounded-full px-2.5 py-1 font-mono text-[10px] tracking-widest text-primary uppercase">
           {project.category}
         </span>
         <span className="absolute right-3 bottom-3 rounded-md bg-black/70 px-2 py-1 font-mono text-[10px] tracking-widest text-white">

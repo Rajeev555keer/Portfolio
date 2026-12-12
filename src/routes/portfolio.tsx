@@ -113,7 +113,7 @@ function WebPortfolio() {
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent" />
               <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-4 text-white sm:p-8">
                 <div className="min-w-0">
-                  <span className="font-mono text-[10px] tracking-[0.18em] text-white uppercase">
+                  <span className="font-mono text-[10px] tracking-[0.18em] text-primary uppercase">
                     Featured · {showreel.format}
                   </span>
                   <h2 className="mt-1 text-lg leading-tight font-semibold sm:text-4xl">
@@ -128,7 +128,7 @@ function WebPortfolio() {
                   onClick={toggleSound}
                   aria-pressed={!muted}
                   aria-label={muted ? "Play with sound" : "Mute"}
-                  className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full bg-white px-3 text-sm font-medium text-foreground transition-colors hover:text-primary sm:px-5"
+                  className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full bg-background/90 px-3 text-sm font-medium text-foreground transition-colors hover:text-primary sm:px-5"
                 >
                   {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
                   <span className="hidden sm:inline">{muted ? "Play with sound" : "Mute"}</span>

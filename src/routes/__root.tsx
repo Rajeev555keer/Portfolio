@@ -14,7 +14,7 @@ import { Analytics } from "@vercel/analytics/react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-import { InstalledContext, useAppWindow } from "@/lib/installed";
+import { InstalledContext, useAppWindow, useInstalled } from "@/lib/installed";
 import { AppNavigation } from "@/components/PortfolioApp";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -131,7 +131,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
             "Cinematic videos, viral reels, YouTube content and professional graphics by Rajeev Keer.",
         },
         { name: "author", content: "Rajeev Keer" },
-        { name: "theme-color", content: "#ffffff" },
         { name: "apple-mobile-web-app-title", content: site.name },
         { name: "mobile-web-app-capable", content: "yes" },
         { property: "og:site_name", content: "Rajeev Keer" },
@@ -166,17 +165,22 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 );
 
 function RootShell({ children }: { children: ReactNode }) {
+  const installed = useAppWindow();
   return (
     <html lang="en">
       <head>
         <HeadContent />
+        {!installed && (
+          <meta name="theme-color" media="not all and (display-mode: standalone)" content="#0b1117" />
+        )}
+        <meta name="theme-color" content="#ffffff" />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: personJsonLd }}
         />
       </head>
       <body>
-        {children}
+        <InstalledContext.Provider value={installed}>{children}</InstalledContext.Provider>
         <Scripts />
       </body>
     </html>
@@ -185,7 +189,7 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const installed = useAppWindow();
+  const installed = useInstalled();
 
   useEffect(() => {
     if (import.meta.env.PROD && "serviceWorker" in navigator) {
@@ -206,33 +210,31 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <MotionConfig reducedMotion="user">
-        <InstalledContext.Provider value={installed}>
-          <Ambient />
-          {!installed && <ScrollProgress />}
-          {!installed && <CustomCursor />}
-          <a
-            href="#main"
-            className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:rounded-full focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
-          >
-            Skip to content
-          </a>
-          {!installed && <Navbar />}
-          <main
-            id="main"
-            className={installed ? "relative app-main" : "relative"}
-          >
-            {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-            <Outlet />
-          </main>
-          {installed ? (
-            <AppNavigation />
-          ) : (
-            <>
-              <Footer />
-              <WhatsAppButton />
-            </>
-          )}
-        </InstalledContext.Provider>
+        <Ambient />
+        {!installed && <ScrollProgress />}
+        {!installed && <CustomCursor />}
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:rounded-full focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
+        >
+          Skip to content
+        </a>
+        {!installed && <Navbar />}
+        <main
+          id="main"
+          className={installed ? "relative app-main" : "relative"}
+        >
+          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+          <Outlet />
+        </main>
+        {installed ? (
+          <AppNavigation />
+        ) : (
+          <>
+            <Footer />
+            <WhatsAppButton />
+          </>
+        )}
         {/* Cookieless page-view stats; needs Web Analytics enabled on the Vercel project. */}
         <Analytics />
       </MotionConfig>

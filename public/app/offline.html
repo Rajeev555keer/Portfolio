@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" media="not all and (display-mode: standalone)" content="#0b1117" id="browser-theme" />
     <meta name="theme-color" content="#ffffff" />
     <meta name="robots" content="noindex" />
     <title>Connection lost · Rajeev Keer</title>
@@ -64,6 +65,22 @@
         text-decoration: none;
       }
     </style>
+    <style id="browser-colors" media="not all and (display-mode: standalone)">
+      body {
+        background: radial-gradient(ellipse at top, #103139, #0b1117 65%);
+        color: #f4fafb;
+      }
+      main { background: #101c24; border-color: #ffffff1f; box-shadow: 0 26px 65px -20px #0008; }
+      p { color: #aec0cb; }
+      button { background: #46e9de; color: #0b1117; }
+      a { color: #f4fafb; }
+    </style>
+    <script>
+      if (navigator.standalone || matchMedia("(display-mode: standalone)").matches) {
+        document.getElementById("browser-colors").remove();
+        document.getElementById("browser-theme").remove();
+      }
+    </script>
   </head>
   <body>
     <main>

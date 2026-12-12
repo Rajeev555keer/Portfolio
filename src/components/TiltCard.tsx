@@ -22,7 +22,7 @@ export function TiltCard({
   const lightX = useTransform(x, [-1, 1], [0, 100]);
   const lightY = useTransform(y, [-1, 1], [0, 100]);
   const opacity = useTransform(lift, [-5, 0], [1, 0]);
-  const sheen = useMotionTemplate`radial-gradient(ellipse at ${lightX}% ${lightY}%, rgba(160,140,255,0.12), transparent 58%)`;
+  const sheen = useMotionTemplate`radial-gradient(ellipse at ${lightX}% ${lightY}%, var(--card-sheen, rgba(160,140,255,0.12)), transparent 58%)`;
 
   // Measure the stationary wrapper so the tilted surface cannot shift its own centre.
   function track(event: PointerEvent<HTMLDivElement>) {

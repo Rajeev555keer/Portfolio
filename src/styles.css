@@ -91,6 +91,67 @@
   --ease-out-studio: cubic-bezier(.22,1,.36,1);
 }
 
+/* Only browser tabs use the original dark palette. The media query protects
+   the installed app before hydration, and data-standalone also covers iOS. */
+@media not all and (display-mode: standalone) {
+  :root:not([data-standalone]) {
+    color-scheme: dark;
+    --background: oklch(0.13 0.012 240);
+    --foreground: oklch(0.97 0.005 220);
+    --card: oklch(0.17 0.014 240);
+    --card-foreground: oklch(0.97 0.005 220);
+    --popover: oklch(0.16 0.014 240);
+    --popover-foreground: oklch(0.97 0.005 220);
+    --primary: oklch(0.84 0.148 195);
+    --primary-foreground: oklch(0.15 0.02 220);
+    --secondary: oklch(0.24 0.02 235);
+    --secondary-foreground: oklch(0.97 0.005 220);
+    --muted: oklch(0.24 0.018 235);
+    --muted-foreground: oklch(0.74 0.018 230);
+    --accent: oklch(0.72 0.13 175);
+    --accent-foreground: oklch(0.15 0.02 220);
+    --destructive: oklch(0.62 0.21 25);
+    --destructive-foreground: oklch(0.98 0.005 220);
+    --border: oklch(1 0 0 / 12%);
+    --input: oklch(1 0 0 / 14%);
+    --ring: oklch(0.84 0.148 195);
+    --chart-1: oklch(0.84 0.148 195);
+    --chart-2: oklch(0.72 0.13 175);
+    --chart-3: oklch(0.6 0.1 220);
+    --chart-4: oklch(0.5 0.08 240);
+    --chart-5: oklch(0.9 0.05 200);
+    --sidebar: oklch(0.16 0.014 240);
+    --sidebar-foreground: oklch(0.97 0.005 220);
+    --sidebar-primary: oklch(0.84 0.148 195);
+    --sidebar-primary-foreground: oklch(0.15 0.02 220);
+    --sidebar-accent: oklch(0.24 0.02 235);
+    --sidebar-accent-foreground: oklch(0.97 0.005 220);
+    --sidebar-border: oklch(1 0 0 / 12%);
+    --sidebar-ring: oklch(0.84 0.148 195);
+
+    --glass-border: oklch(1 0 0 / 12%);
+    --gradient-cyan: linear-gradient(
+      120deg,
+      oklch(0.92 0.12 190),
+      oklch(0.82 0.15 198) 45%,
+      oklch(0.7 0.13 235)
+    );
+    --gradient-surface: linear-gradient(160deg, oklch(1 0 0 / 7%), oklch(1 0 0 / 2%));
+    --glow-cyan: 0 0 0 1px oklch(0.84 0.148 195 / 22%), 0 18px 60px -18px oklch(0.84 0.148 195 / 45%);
+    --shadow-elevated: 0 30px 80px -30px oklch(0 0 0 / 80%);
+    --selection: oklch(0.84 0.148 195 / 30%);
+    --card-sheen: rgba(177,255,251,.16);
+    --glass-shadow: none;
+    --glass-filter: blur(18px) saturate(140%);
+    --ambient-glow: radial-gradient(ellipse 46% 58% at 78% 55%, oklch(0.84 0.148 195 / 14%), transparent),
+      radial-gradient(ellipse 52% 60% at 5% 10%, oklch(0.72 0.13 175 / 11%), transparent);
+    --ribbon: var(--primary);
+    --portrait-ring: var(--border);
+    --book-cover: linear-gradient(145deg, oklch(0.25 0.04 223), oklch(0.16 0.023 245) 65%);
+    --book-shadow: inset 0 0 0 3px oklch(1 0 0 / 4%), 0 24px 46px -24px oklch(0 0 0 / 72%);
+  }
+}
+
 @layer base {
   * {
     border-color: var(--color-border);
@@ -119,7 +180,7 @@
   }
 
   ::selection {
-    background: #ded5ff;
+    background: var(--selection, #ded5ff);
   }
 
   :focus-visible {
@@ -146,7 +207,8 @@
 
 @utility glass {
   background: var(--gradient-surface);
-  box-shadow: 0 3px 9px -4px #1913470a, 0 12px 35px -24px #30247026;
+  box-shadow: var(--glass-shadow, 0 3px 9px -4px #1913470a, 0 12px 35px -24px #30247026);
+  backdrop-filter: var(--glass-filter, none);
   border: 1px solid var(--glass-border);
 }
 
@@ -248,8 +310,8 @@
 }
 
 .thumbnail-book {
-  background: linear-gradient(120deg, #f7f6ff, white 58%, #eeecff);
-  box-shadow: var(--shadow-elevated);
+  background: var(--book-cover, linear-gradient(120deg, #f7f6ff, white 58%, #eeecff));
+  box-shadow: var(--book-shadow, var(--shadow-elevated));
 }
 
 .thumbnail-book-pages {
@@ -362,16 +424,16 @@
   color: var(--primary);
 }
 
-/* White studio surfaces */
+/* Website navigation and hero */
 .studio-nav {
-  background: #ffffffeb;
-  border: 1px solid #24215319;
+  background: var(--gradient-surface) color-mix(in oklab, var(--background) 75%, transparent);
+  border: 1px solid var(--glass-border);
   backdrop-filter: blur(24px) saturate(150%);
-  box-shadow: 0 3px 9px #29246b04, 0 10px 36px #29246b08;
+  box-shadow: 0 10px 36px #0002;
 }
 .studio-nav.studio-scrolled {
   max-width: 67rem;
-  box-shadow: 0 8px 32px #2b245315;
+  box-shadow: var(--shadow-elevated);
 }
 .studio-nav li a {
   font-weight: 500;
@@ -383,20 +445,20 @@
 .studio-brand img { transition: transform .5s var(--ease-out-studio); }
 .studio-brand:hover img { transform: rotate(-9deg) scale(1.08); }
 .studio-hire {
-  background: var(--foreground);
-  color: #fff;
+  background: var(--primary);
+  color: var(--primary-foreground);
   transition: background .3s, transform .4s var(--ease-out-studio);
 }
-.studio-hire:hover { transform: translateY(-2px); background: var(--primary); }
-.studio-install { background: #f3f1fe; }
+.studio-hire:hover { transform: translateY(-2px); background: var(--accent); }
+.studio-install { background: var(--secondary); }
 .studio-air {
   position: absolute;
   inset: 0 0 auto;
   pointer-events: none;
   overflow: hidden;
   height: 48rem;
-  background: radial-gradient(ellipse 39% 44% at 81% 53%, #d6ccff94, transparent),
-    radial-gradient(ellipse 52% 45% at 63% 74%, #f4f1ff, transparent);
+  background: var(--ambient-glow, radial-gradient(ellipse 39% 44% at 81% 53%, #d6ccff94, transparent),
+    radial-gradient(ellipse 52% 45% at 63% 74%, #f4f1ff, transparent));
   mask-image: linear-gradient(black 72%, transparent);
 }
 .studio-air svg {
@@ -418,7 +480,7 @@
   object-position: 50% 34%;
   width: 44px;
   height: 44px;
-  box-shadow: 0 0 0 3px white, 0 0 0 4px #e8e6f0;
+  box-shadow: 0 0 0 3px var(--background), 0 0 0 4px var(--portrait-ring, #e8e6f0);
 }
 .studio-name {
   font-family: "DM Sans", sans-serif;
@@ -453,8 +515,6 @@
 }
 .studio-actions a > span { min-height: 3.25rem; font-weight: 600; font-size: .95rem; }
 .studio-actions a:first-child > span {
-  background: linear-gradient(115deg, #7254ee, #5334cb);
-  box-shadow: inset 0 1px 1px #ffffff52, 0 3px 5px #4c39b82b, 0 10px 26px -7px #684ce478;
   overflow: hidden;
 }
 .studio-actions a:first-child > span::before {
@@ -480,7 +540,22 @@
 .studio-facts span { display: inline-flex; align-items: center; gap: .5rem; }
 .studio-facts svg { width: 1rem; height: 1rem; color: var(--primary); }
 
-/* Interactive timeline */
+/* The timeline is shared with the app. Only the website hero gets the dark controls. */
+.studio-hero .studio-console {
+  background: var(--gradient-surface) var(--card);
+  border-color: var(--glass-border);
+  box-shadow: var(--shadow-elevated), 0 0 80px oklch(0.84 0.148 195 / 10%);
+}
+.studio-hero .studio-monitor { background: var(--background); }
+.studio-hero .studio-monitor button { background: var(--card); color: var(--primary); }
+.studio-hero .studio-sequence :is(img, svg) { background: var(--secondary); color: var(--primary); }
+.studio-hero .studio-playhead, .studio-hero .studio-playhead::before { background: var(--primary); }
+.studio-hero .studio-key {
+  background: linear-gradient(150deg, var(--secondary), var(--background));
+  color: var(--primary);
+  box-shadow: inset 1px 1px 2px #ffffff40, 0 3px 0 var(--background), 0 12px 22px #0006;
+}
+
 .studio-stage { grid-area: 1 / 2 / 3 / 3; position: relative; min-width: 0; isolation: isolate; }
 .studio-console {
   background: #fffffffa;

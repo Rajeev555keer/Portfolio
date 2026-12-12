@@ -20,6 +20,7 @@ import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as ShowcaseRouteImport } from './routes/showcase'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StartRouteImport } from './routes/start'
+import { Route as StoreRouteImport } from './routes/store'
 import { Route as TestimonialsRouteImport } from './routes/testimonials'
 import { Route as ApiRazorpayRouteImport } from './routes/api.razorpay'
 import { Route as ApiStudioRouteImport } from './routes/api.studio'
@@ -80,6 +81,11 @@ const StartRoute = StartRouteImport.update({
   path: '/start',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StoreRoute = StoreRouteImport.update({
+  id: '/store',
+  path: '/store',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TestimonialsRoute = TestimonialsRouteImport.update({
   id: '/testimonials',
   path: '/testimonials',
@@ -113,6 +119,7 @@ export interface FileRoutesByFullPath {
   '/showcase': typeof ShowcaseRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
+  '/store': typeof StoreRoute
   '/testimonials': typeof TestimonialsRoute
   '/api/razorpay': typeof ApiRazorpayRoute
   '/api/studio': typeof ApiStudioRoute
@@ -130,6 +137,7 @@ export interface FileRoutesByTo {
   '/showcase': typeof ShowcaseRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
+  '/store': typeof StoreRoute
   '/testimonials': typeof TestimonialsRoute
   '/api/razorpay': typeof ApiRazorpayRoute
   '/api/studio': typeof ApiStudioRoute
@@ -148,6 +156,7 @@ export interface FileRoutesById {
   '/showcase': typeof ShowcaseRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
+  '/store': typeof StoreRoute
   '/testimonials': typeof TestimonialsRoute
   '/api/razorpay': typeof ApiRazorpayRoute
   '/api/studio': typeof ApiStudioRoute
@@ -167,6 +176,7 @@ export interface FileRouteTypes {
     | '/showcase'
     | '/sitemap.xml'
     | '/start'
+    | '/store'
     | '/testimonials'
     | '/api/razorpay'
     | '/api/studio'
@@ -184,6 +194,7 @@ export interface FileRouteTypes {
     | '/showcase'
     | '/sitemap.xml'
     | '/start'
+    | '/store'
     | '/testimonials'
     | '/api/razorpay'
     | '/api/studio'
@@ -201,6 +212,7 @@ export interface FileRouteTypes {
     | '/showcase'
     | '/sitemap.xml'
     | '/start'
+    | '/store'
     | '/testimonials'
     | '/api/razorpay'
     | '/api/studio'
@@ -219,6 +231,7 @@ export interface RootRouteChildren {
   ShowcaseRoute: typeof ShowcaseRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   StartRoute: typeof StartRoute
+  StoreRoute: typeof StoreRoute
   TestimonialsRoute: typeof TestimonialsRoute
   ApiRazorpayRoute: typeof ApiRazorpayRoute
   ApiStudioRoute: typeof ApiStudioRoute
@@ -304,6 +317,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StartRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/store': {
+      id: '/store'
+      path: '/store'
+      fullPath: '/store'
+      preLoaderRoute: typeof StoreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/testimonials': {
       id: '/testimonials'
       path: '/testimonials'
@@ -347,6 +367,7 @@ const rootRouteChildren: RootRouteChildren = {
   ShowcaseRoute: ShowcaseRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   StartRoute: StartRoute,
+  StoreRoute: StoreRoute,
   TestimonialsRoute: TestimonialsRoute,
   ApiRazorpayRoute: ApiRazorpayRoute,
   ApiStudioRoute: ApiStudioRoute,

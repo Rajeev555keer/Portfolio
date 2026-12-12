@@ -140,7 +140,7 @@ function loadCart(extra: Pack[] = []) {
 }
 
 export default function StoreHome() {
-  const [cart, setCart] = useState(() => loadCart());
+  const [cart, setCart] = useState<Pack[]>([]);
   const [online, setOnline] = useState(false);
   const [checkout, setCheckout] = useState<{
     packs: Pack[];
@@ -186,6 +186,7 @@ export default function StoreHome() {
   }
   useEffect(() => {
     let cancelled = false;
+    setCart(loadCart());
     requestStudio(undefined, true)
       .then((reply) => {
         if (cancelled) return;

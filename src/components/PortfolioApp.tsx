@@ -31,7 +31,7 @@ export function AppNavigation() {
   const path = useRouterState({ select: (state) => state.location.pathname });
   const active = path.startsWith("/work/")
     ? "/portfolio"
-    : ["/about", "/journey", "/contact", "/free-resources"].includes(path)
+    : ["/about", "/journey", "/contact", "/free-resources", "/store"].includes(path)
       ? "/"
       : path;
   return (
@@ -42,7 +42,7 @@ export function AppNavigation() {
       {tabs.map(({ to, label, icon: Icon }) => (
         <Link
           key={to}
-          to={to}
+          to={path === "/store" && to === "/" ? "/store" : to}
           activeOptions={{ exact: true }}
           className="relative isolate flex h-16 flex-col items-center justify-center gap-1 text-center text-xs leading-tight font-medium text-muted-foreground data-[status=active]:text-primary"
           data-selected={active === to}

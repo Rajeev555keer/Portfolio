@@ -4,6 +4,8 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
+  useHydrated,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
@@ -165,8 +167,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 );
 
 function RootShell({ children }: { children: ReactNode }) {
-  const installed = useAppWindow();
-  const preferences = useAppPreferences(installed);
+  // The shareable store uses the app layout even in an ordinary browser tab.
+  const store = useRouterState({ select: (s) => s.location.pathname === "/store" });
+  const standalone = useAppWindow();
+  const installed = standalone || store;
+  const hydrated = useHydrated();
+  const preferences = useAppPreferences(installed && hydrated);
   const viewport = "width=device-width, initial-scale=1";
   return (
     <html

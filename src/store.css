@@ -1,4 +1,20 @@
-/* Storefront, mounted only in the installed app. */
+/* Shared by the installed app and the public store. */
+.store-links {
+  display: flex;
+  align-items: center;
+  max-width: 39rem;
+  margin: -.45rem auto .95rem;
+  gap: 1rem;
+  padding-bottom: .4rem;
+  border-bottom: 1px solid var(--border);
+  font-size: .83rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+.store-links a { display: inline-flex; align-items: center; gap: .3rem; }
+.store-links a:first-child { margin-right: auto; color: var(--muted-foreground); }
+.app-main .store-links .lucide { width: 1rem; height: 1rem; }
+.app-main .store-links button { min-height: 2.5rem; padding-inline: .84rem; }
 .store-home {
   display: grid;
   grid-template-columns: minmax(0,1fr);

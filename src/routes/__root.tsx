@@ -14,6 +14,7 @@ import { Analytics } from "@vercel/analytics/react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { InstalledContext, useAppWindow } from "@/lib/installed";
 import { AppNavigation } from "@/components/PortfolioApp";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -184,27 +185,54 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const installed = useAppWindow();
+
+  useEffect(() => {
+    if (import.meta.env.PROD && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch((error) => {
+        console.warn("Offline fallback unavailable", error);
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!installed) return;
+    document.documentElement.dataset.standalone = "true";
+    return () => {
+      delete document.documentElement.dataset.standalone;
+    };
+  }, [installed]);
 
   return (
     <QueryClientProvider client={queryClient}>
       <MotionConfig reducedMotion="user">
-        <Ambient />
-        <ScrollProgress />
-        <CustomCursor />
-        <a
-          href="#main"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:rounded-full focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
-        >
-          Skip to content
-        </a>
-        <Navbar />
-        <main id="main" className="relative">
-          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-          <Outlet />
-        </main>
-        <Footer />
-        <AppNavigation />
-        <WhatsAppButton />
+        <InstalledContext.Provider value={installed}>
+          <Ambient />
+          {!installed && <ScrollProgress />}
+          {!installed && <CustomCursor />}
+          <a
+            href="#main"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:rounded-full focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
+          >
+            Skip to content
+          </a>
+          {!installed && <Navbar />}
+          <main
+            id="main"
+            className={installed ? "relative app-main" : "relative"}
+          >
+            {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+            <Outlet />
+          </main>
+          {installed ? (
+            <AppNavigation />
+          ) : (
+            <>
+              <Footer />
+              <WhatsAppButton />
+            </>
+          )}
+        </InstalledContext.Provider>
         {/* Cookieless page-view stats; needs Web Analytics enabled on the Vercel project. */}
         <Analytics />
       </MotionConfig>

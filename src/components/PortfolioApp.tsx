@@ -1,3 +1,4 @@
+import { isInstalledWindow } from "@/lib/installed";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import {
@@ -28,6 +29,11 @@ const tabs = [
 
 export function AppNavigation() {
   const path = useRouterState({ select: (state) => state.location.pathname });
+  const active = path.startsWith("/work/")
+    ? "/portfolio"
+    : ["/about", "/journey", "/contact"].includes(path)
+      ? "/"
+      : path;
   return (
     <nav
       aria-label="App navigation"
@@ -39,14 +45,9 @@ export function AppNavigation() {
           to={to}
           activeOptions={{ exact: true }}
           className="relative isolate flex h-16 flex-col items-center justify-center gap-1 text-center text-xs leading-tight font-medium text-muted-foreground data-[status=active]:text-primary"
-          data-project={
-            to === "/portfolio" && path.startsWith("/work/")
-              ? "active"
-              : undefined
-          }
+          data-selected={active === to}
         >
-          {(path === to ||
-            (to === "/portfolio" && path.startsWith("/work/"))) && (
+          {active === to && (
             <motion.span
               aria-hidden="true"
               className="absolute inset-x-1 inset-y-1.5 -z-10 rounded-2xl bg-primary/10"
@@ -68,21 +69,7 @@ export function InstallApp() {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    if (import.meta.env.PROD && "serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch((error) => {
-        console.warn("Offline fallback unavailable", error);
-      });
-    }
-    const standalone = window.matchMedia("(display-mode: standalone)");
-    if (
-      standalone.matches ||
-      ("standalone" in navigator && navigator.standalone)
-    ) {
-      document.documentElement.dataset.standalone = "true";
-      return () => {
-        delete document.documentElement.dataset.standalone;
-      };
-    }
+    if (isInstalledWindow()) return;
 
     const ios =
       /iPhone|iPad|iPod/i.test(navigator.userAgent) ||

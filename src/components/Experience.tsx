@@ -32,7 +32,7 @@ const experience = [
   },
 ];
 
-export function Experience({ compact = false }: { compact?: boolean }) {
+export function Experience({ compact = false, timelineOnly = false }: { compact?: boolean; timelineOnly?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const { scrollYProgress } = useScroll({
@@ -100,7 +100,7 @@ export function Experience({ compact = false }: { compact?: boolean }) {
     </div>
   );
 
-  if (!compact) return timeline;
+  if (!compact || timelineOnly) return timeline;
 
   return (
     <section id="experience" className="px-4 py-24" aria-labelledby="experience-title">

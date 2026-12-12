@@ -1,3 +1,5 @@
+import { useInstalled } from "@/lib/installed";
+import { AppPortfolio } from "@/components/AppGallery";
 import { createFileRoute } from "@tanstack/react-router";
 import { useReducedMotion } from "motion/react";
 import { ArrowRight, MessageCircle, Volume2, VolumeX } from "lucide-react";
@@ -28,6 +30,11 @@ export const Route = createFileRoute("/portfolio")({
 });
 
 function PortfolioPage() {
+  if (useInstalled()) return <AppPortfolio />;
+  return <WebPortfolio />;
+}
+
+function WebPortfolio() {
   const reduced = useReducedMotion();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [muted, setMuted] = useState(true);

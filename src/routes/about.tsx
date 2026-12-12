@@ -1,3 +1,5 @@
+import { useInstalled } from "@/lib/installed";
+import { AppProfile } from "@/components/AppProfile";
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowRight, Captions, Clock, Layers, Smartphone } from "lucide-react";
 import profile from "@/assets/profile.png";
@@ -51,6 +53,7 @@ export const Route = createFileRoute("/about")({
 });
 
 function AboutPage() {
+  if (useInstalled()) return <AppProfile facts={facts} />;
   return (
     <>
       <section className="px-4 pt-36 pb-16 sm:pt-44" aria-labelledby="about-title">

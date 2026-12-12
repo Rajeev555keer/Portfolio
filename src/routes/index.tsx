@@ -1,3 +1,5 @@
+import { useInstalled } from "@/lib/installed";
+import { AppHome } from "@/components/AppGallery";
 import { createFileRoute } from "@tanstack/react-router";
 import { Hero } from "@/components/Hero";
 import { Clients } from "@/components/Clients";
@@ -24,6 +26,7 @@ export const Route = createFileRoute("/")({
 
 // Toolkit and experience live on /about to keep the home page focused on the work.
 function Index() {
+  if (useInstalled()) return <AppHome />;
   return (
     <>
       <Hero />

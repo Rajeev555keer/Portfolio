@@ -1,3 +1,4 @@
+import { useInstalled } from "@/lib/installed";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, MessageCircle } from "lucide-react";
 import { MagneticButton } from "@/components/MagneticButton";
@@ -31,6 +32,7 @@ export const Route = createFileRoute("/work/$projectId")({
 function WorkPage() {
   const { projectId } = Route.useParams();
   const navigate = useNavigate();
+  const installed = useInstalled();
   const project = findProject(projectId)!;
   const index = projects.indexOf(project);
   const prev = projects[(index - 1 + projects.length) % projects.length];
@@ -43,7 +45,10 @@ function WorkPage() {
 
   return (
     <>
-      <section className="px-4 pt-32 pb-16 sm:pt-40" aria-labelledby="work-title">
+      <section
+        className={installed ? "app-page app-work" : "px-4 pt-32 pb-16 sm:pt-40"}
+        aria-labelledby="work-title"
+      >
         <div className="mx-auto max-w-6xl">
           <Reveal immediate>
             <Link
@@ -86,7 +91,10 @@ function WorkPage() {
                   <img
                     src={project.image}
                     alt={project.title}
-                    className={cn("w-full object-contain", project.category === "Posters" ? "aspect-square" : "aspect-video")}
+                    className={cn(
+                      "w-full object-contain",
+                      project.category === "Posters" ? "aspect-square" : "aspect-video",
+                    )}
                   />
                 )}
               </div>
@@ -103,9 +111,16 @@ function WorkPage() {
                 >
                   {project.title}
                 </h1>
-                <p className="mt-4 text-base text-muted-foreground sm:text-lg">
-                  {project.description}
-                </p>
+                {installed ? (
+                  <details className="mt-3 text-sm text-muted-foreground">
+                    <summary>Project details</summary>
+                    <p className="pt-2">{project.description}</p>
+                  </details>
+                ) : (
+                  <p className="mt-4 text-base text-muted-foreground sm:text-lg">
+                    {project.description}
+                  </p>
+                )}
 
                 {project.tools.length > 0 ? (
                   <div className="mt-6 flex flex-wrap gap-2">
@@ -125,14 +140,17 @@ function WorkPage() {
                     to="/start"
                     search={{ service: categoryService[project.category] }}
                   >
-                    Want something like this? <ArrowRight className="size-4" />
+                    {installed ? "Start a project" : "Want something like this?"}{" "}
+                    <ArrowRight className="size-4" />
                   </MagneticButton>
-                  <MagneticButton
-                    href={`${site.whatsapp}?text=${encodeURIComponent(whatsappText)}`}
-                    variant="outline"
-                  >
-                    <MessageCircle className="size-4" /> WhatsApp
-                  </MagneticButton>
+                  {!installed && (
+                    <MagneticButton
+                      href={`${site.whatsapp}?text=${encodeURIComponent(whatsappText)}`}
+                      variant="outline"
+                    >
+                      <MessageCircle className="size-4" /> WhatsApp
+                    </MagneticButton>
+                  )}
                   <ShareButton url={url} title={project.title} />
                 </div>
 
@@ -163,7 +181,7 @@ function WorkPage() {
         </div>
       </section>
 
-      {related.length > 0 ? (
+      {!installed && related.length > 0 ? (
         <section className="px-4 pb-24" aria-labelledby="related-title">
           <div className="mx-auto max-w-6xl">
             <h2 id="related-title" className="text-2xl font-semibold sm:text-3xl">

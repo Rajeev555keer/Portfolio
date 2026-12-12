@@ -1,3 +1,5 @@
+import { useInstalled } from "@/lib/installed";
+import { AppContact } from "@/components/AppProfile";
 import { createFileRoute } from "@tanstack/react-router";
 import { pageMeta } from "@/data/site";
 import { Contact } from "@/components/Contact";
@@ -13,6 +15,7 @@ export const Route = createFileRoute("/contact")({
 });
 
 function ContactPage() {
+  if (useInstalled()) return <AppContact />;
   return (
     <div className="pt-24">
       <Contact immediate />

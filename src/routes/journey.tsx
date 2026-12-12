@@ -1,3 +1,5 @@
+import { useInstalled } from "@/lib/installed";
+import { AppJourney } from "@/components/AppProfile";
 import { createFileRoute } from "@tanstack/react-router";
 import { Youtube } from "lucide-react";
 import profile from "@/assets/profile.png";
@@ -20,6 +22,7 @@ export const Route = createFileRoute("/journey")({
 });
 
 function JourneyPage() {
+  if (useInstalled()) return <AppJourney />;
   return (
     <section aria-labelledby="journey-title" className="px-5 pt-32 pb-24 sm:px-8 sm:pt-40">
       <div className="mx-auto grid max-w-6xl items-start gap-14 lg:grid-cols-[0.9fr_1.1fr] lg:gap-20">

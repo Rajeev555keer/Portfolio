@@ -1,3 +1,5 @@
+import { useInstalled } from "@/lib/installed";
+import { AppPricing } from "@/components/AppPricing";
 import { createFileRoute } from "@tanstack/react-router";
 import { pageMeta } from "@/data/site";
 import { Reveal } from "@/components/Reveal";
@@ -16,6 +18,7 @@ export const Route = createFileRoute("/pricing")({
 });
 
 function PricingPage() {
+  if (useInstalled()) return <AppPricing />;
   return (
     <>
       <section className="px-4 pt-36 pb-4 text-center sm:pt-44" aria-labelledby="pricing-hero">

@@ -2,7 +2,16 @@ import { createFileRoute } from "@tanstack/react-router";
 import { projects } from "@/data/projects";
 import { site } from "@/data/site";
 
-const pages = ["/", "/portfolio", "/about", "/journey", "/pricing", "/contact", "/start"];
+const pages = [
+  "/",
+  "/portfolio",
+  "/about",
+  "/journey",
+  "/free-resources",
+  "/pricing",
+  "/contact",
+  "/start",
+];
 
 // Generated from the project data, so new portfolio pieces are listed automatically.
 export const Route = createFileRoute("/sitemap.xml")({

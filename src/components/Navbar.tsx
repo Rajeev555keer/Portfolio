@@ -90,7 +90,7 @@ export function Navbar() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.3 }}
-            className="fixed inset-0 z-40 flex flex-col justify-center bg-background/92 px-6 backdrop-blur-2xl lg:hidden"
+            className="fixed inset-0 z-40 flex flex-col justify-center-safe overflow-y-auto bg-background/92 px-6 pt-24 pb-8 backdrop-blur-2xl lg:hidden"
           >
             <ul className="space-y-1">
               {navLinks.map((l, i) => (
@@ -104,7 +104,7 @@ export function Navbar() {
                     to={l.to}
                     activeOptions={{ exact: l.to === "/" }}
                     onClick={() => setOpen(false)}
-                    className="font-display block border-b border-border py-4 text-3xl font-semibold tracking-tight data-[status=active]:text-primary"
+                    className="font-display block border-b border-border py-3 text-3xl font-semibold tracking-tight data-[status=active]:text-primary"
                   >
                     {l.label}
                   </Link>
@@ -114,7 +114,7 @@ export function Navbar() {
             <Link
               to="/start"
               onClick={() => setOpen(false)}
-              className="mt-8 inline-flex min-h-12 items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground"
+              className="mt-6 inline-flex min-h-12 shrink-0 items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground"
             >
               Start a project
             </Link>

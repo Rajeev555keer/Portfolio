@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import profile from "@/assets/profile.png";
 import { site } from "@/data/site";
 import { projects, projectFilters, type Project, type ProjectCategory } from "@/data/projects";
+import { ThemeButton } from "./AppSettings";
 import { EditingLab } from "./EditingLab";
 import { ShowcaseModal } from "./ShowcaseModal";
 import { ShortsCarousel } from "./ShortsCarousel";
@@ -13,11 +14,11 @@ import { ThumbnailBook } from "./ThumbnailBook";
 const picks = projects.filter((p) => p.featured && p.id !== "the-alarm");
 const categories = projectFilters.filter((c) => c !== "All");
 
-function Cover({ item }: { item: Project }) {
+function Cover({ item, eager }: { item: Project; eager?: boolean }) {
   return (
     <>
       <span className="app-cover" data-category={item.category}>
-        <img alt="" src={item.image} loading="lazy" />
+        <img alt="" src={item.image} loading={eager ? "eager" : "lazy"} />
         {item.video && (
           <span>
             <Play size={12} fill="currentColor" />
@@ -32,7 +33,7 @@ function Cover({ item }: { item: Project }) {
 export function AppHome() {
   return (
     <section className="app-page app-home">
-      <div className="flex items-center justify-between gap-2">
+      <div className="app-identity flex items-center justify-between gap-2">
         <Link
           to="/about"
           className="flex min-w-0 items-center gap-3"
@@ -49,13 +50,16 @@ export function AppHome() {
             <p className="text-xs text-muted-foreground">{site.role}</p>
           </div>
         </Link>
-        <Link
-          to="/contact"
-          aria-label="Contact Rajeev"
-          className="glass grid size-11 shrink-0 place-items-center rounded-full text-primary"
-        >
-          <Mail size={19} />
-        </Link>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <ThemeButton />
+          <Link
+            to="/contact"
+            aria-label="Contact Rajeev"
+            className="glass grid size-11 shrink-0 place-items-center rounded-full text-primary"
+          >
+            <Mail size={19} />
+          </Link>
+        </div>
       </div>
       <EditingLab />
       <div className="flex items-center justify-between gap-2">
@@ -68,14 +72,14 @@ export function AppHome() {
         </Link>
       </div>
       <div className="app-picks">
-        {picks.map((item) => (
+        {picks.map((item, i) => (
           <Link
             key={item.id}
             to="/work/$projectId"
             params={{ projectId: item.id }}
             className="app-tile"
           >
-            <Cover item={item} />
+            <Cover item={item} eager={i < 2} />
           </Link>
         ))}
       </div>

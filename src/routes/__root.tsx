@@ -15,6 +15,7 @@ import { Analytics } from "@vercel/analytics/react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { InstalledContext, useAppWindow, useInstalled } from "@/lib/installed";
+import { AppPreferences, useAppPreferences } from "@/lib/app-preferences";
 import { AppNavigation } from "@/components/PortfolioApp";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -165,23 +166,31 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   const installed = useAppWindow();
+  const preferences = useAppPreferences(installed);
   const viewport = "width=device-width, initial-scale=1";
   return (
-    <html lang="en">
+    <html
+      lang="en"
+      data-standalone={installed ? "true" : undefined}
+      data-app-theme={installed ? (preferences.dark ? "dark" : "light") : undefined}
+    >
       <head>
         <meta name="viewport" content={installed ? `${viewport}, viewport-fit=cover` : viewport} />
         <HeadContent />
         {!installed && (
-          <meta name="theme-color" media="not ((display-mode: standalone) or ((display-mode: fullscreen) and (any-pointer: coarse)))" content="#0b1117" />
+          <meta
+            name="theme-color"
+            media="not ((display-mode: standalone) or ((display-mode: fullscreen) and (any-pointer: coarse)))"
+            content="#0b1117"
+          />
         )}
-        <meta name="theme-color" content="#ffffff" />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: personJsonLd }}
-        />
+        <meta name="theme-color" content={installed && preferences.dark ? "#10101b" : "#ffffff"} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: personJsonLd }} />
       </head>
       <body>
-        <InstalledContext.Provider value={installed}>{children}</InstalledContext.Provider>
+        <InstalledContext.Provider value={installed}>
+          <AppPreferences.Provider value={preferences}>{children}</AppPreferences.Provider>
+        </InstalledContext.Provider>
         <Scripts />
       </body>
     </html>
@@ -199,14 +208,6 @@ function RootComponent() {
       });
     }
   }, []);
-
-  useEffect(() => {
-    if (!installed) return;
-    document.documentElement.dataset.standalone = "true";
-    return () => {
-      delete document.documentElement.dataset.standalone;
-    };
-  }, [installed]);
 
   return (
     <QueryClientProvider client={queryClient}>

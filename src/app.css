@@ -1,0 +1,251 @@
+/* Installed app only. Browser tabs retain the portfolio palette and motion. */
+:root[data-app-theme="dark"] {
+  color-scheme: dark;
+  --background: #10101b;
+  --foreground: #f6f5ff;
+  --card: #1c1b2e;
+  --popover: #24233a;
+  --primary: #b5a3ff;
+  --primary-foreground: #16102f;
+  --secondary: #2b2843;
+  --muted: #211f35;
+  --muted-foreground: #b9b8ce;
+  --accent: #bfb3ff;
+  --accent-foreground: #17122b;
+  --destructive: #ff9aab;
+  --border: #38364c;
+  --input: #4c4967;
+  --ring: var(--primary);
+  --glass-border: #ffffff19;
+  --gradient-surface: linear-gradient(145deg, #222139, #191927);
+  --gradient-cyan: linear-gradient(110deg, #c7bbff, #a4bbff);
+  --ambient-glow: radial-gradient(ellipse 60% 50% at 85% 55%, #704ac736, transparent);
+  --ribbon: #8a79ee;
+  --selection: #6654b5;
+  --glow-cyan: 0 8px 24px -12px #886cf375;
+  --shadow-elevated: 0 24px 60px -20px #05041192;
+  --book-cover: linear-gradient(135deg, #2c2848, #19172d);
+  --portrait-ring: #444060;
+}
+:root[data-app-theme="dark"] .app-home .studio-console {
+  background: var(--card);
+  border-color: var(--border);
+  box-shadow: var(--shadow-elevated);
+}
+[data-app-theme="dark"] .app-home .studio-monitor button,
+[data-app-theme="dark"] .app-home .studio-sequence :is(img, svg) {
+  color: var(--primary);
+  background: var(--secondary);
+}
+[data-app-theme="dark"] .app-home .studio-key {
+  border: 1px solid #8d7fee80;
+  background: linear-gradient(150deg, #473f93, #211955);
+  color: #e2dbff;
+}
+[data-app-theme="dark"] .app-options { background: #222138; }
+[data-app-theme="dark"] .app-choice { background: #3d3366; }
+[data-app-theme="dark"] .app-options button[aria-pressed=true] { color: #f2edff; }
+[data-app-theme="dark"] .app-plan-detail { color: var(--muted-foreground); }
+[data-app-theme] .app-primary { color: var(--primary-foreground); }
+[data-app-theme="dark"] .app-navigation { box-shadow: 0 -6px 26px #04031142; }
+[data-app-theme="dark"] .app-home .studio-playhead,
+[data-app-theme="dark"] .app-home .studio-playhead::before { background: #decbff; }
+
+/* The thumbnail book needs the full row, including in portrait on tall phones. */
+.app-gallery .app-category > #thumbnail-book { grid-template-columns: minmax(0, 1fr); }
+.app-gallery #thumbnail-book header { justify-content: space-between; }
+[data-app-theme="dark"] .thumbnail-book-page {
+  color: var(--foreground);
+  background: linear-gradient(90deg, #37324f, #24213a 12px, #211f32);
+}
+[data-app-theme="dark"] .thumbnail-book-pages::before { background: #494061; }
+[data-app-theme="dark"] .thumbnail-book-pages::after { background: #69599a; }
+[data-app-theme="dark"] .thumbnail-book-page .text-teal-800 { color: var(--muted-foreground); }
+[data-app-theme="dark"] .thumbnail-book-page button[aria-haspopup] {
+  background: var(--secondary);
+  border-color: var(--border);
+  color: var(--primary);
+}
+.app-home .app-identity { gap: .35rem; }
+.app-home .app-identity .glass { width: 2.8rem; min-height: 2.8rem; height: 2.8rem; }
+.app-home .app-identity .glass .lucide { width: 1.35rem; height: 1.35rem; }
+.app-home .app-identity h1 + p { font-size: clamp(.69rem, 3.05vw, .8rem); }
+.app-home .studio-stage .key-pr { left: -.56rem; bottom: -1.45rem; }
+.app-home .studio-stage .studio-channels { padding-left: .5rem; }
+.app-home .studio-stage .studio-console { animation: none; }
+@media (max-width: 23.5rem) {
+  .app-home .app-identity > a { gap: .55rem; }
+  .app-home .app-identity .studio-portrait { width: 2.6rem; height: 2.6rem; }
+  .app-home .app-identity h1 { font-size: 1.12rem; }
+  .app-home .app-identity h1 + p { max-width: 10rem; line-height: 1.25; }
+}
+.app-settings .app-options { margin-block: .8rem .35rem; }
+.app-switch {
+  display: flex;
+  align-items: center;
+  background: var(--muted-foreground);
+  border-radius: 2rem;
+  width: 2.9rem;
+  height: 1.65rem;
+  padding: .2rem;
+}
+.app-switch::before {
+  content: "";
+  width: 1.25rem;
+  height: 1.25rem;
+  background: var(--background);
+  border-radius: 50%;
+  box-shadow: 0 1px 4px #0003;
+}
+[aria-checked=true] .app-switch { background: var(--primary); }
+[aria-checked=true] .app-switch::before { transform: translateX(1.25rem); }
+
+.tracker-empty {
+  display: grid;
+  justify-items: center;
+  gap: .9rem;
+  margin: 12svh auto 2rem;
+  text-align: center;
+  max-width: 22rem;
+}
+.tracker-empty p { color: var(--muted-foreground); line-height: 1.55; margin: 0 .7rem .6rem; }
+.tracker-art {
+  width: 9rem;
+  display: grid;
+  justify-items: center;
+  gap: .8rem;
+  margin-bottom: .75rem;
+  padding: 1.35rem 1.1rem;
+  color: var(--primary);
+  border: 1px solid var(--glass-border);
+  border-radius: 1.55rem;
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-elevated), .65rem -.45rem 0 var(--secondary);
+  rotate: -6deg;
+}
+.tracker-art .lucide { width: 2.8rem; height: 2.8rem; stroke-width: 1.4; }
+.tracker-art > div, .tracker-rail { display: flex; width: 100%; gap: .275rem; }
+.tracker-rail { margin: .9rem 0; }
+.tracker-rail span, .tracker-art span {
+  flex: 1; height: .45rem; overflow: hidden; border-radius: 1rem; background: var(--secondary);
+}
+.tracker-art span:nth-child(-n+2) { background: var(--primary); }
+.tracker-rail span::after {
+  content: "";
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--stage-color);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.tracker-rail span[data-filled=true]::after { transform: scaleX(1); }
+.tracker-card {
+  --stage-color: var(--primary);
+  border-radius: 1.3rem;
+  padding: 1.15rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tracker-card[data-delivered=true] { --stage-color: #087452; }
+[data-app-theme="dark"] .tracker-card[data-delivered=true] { --stage-color: #56e5ba; }
+.tracker-card h2 { margin-top: .85rem; }
+.tracker-card .lucide, .app-tracker .app-primary .lucide { width: 1.05rem; height: 1.05rem; }
+.tracker-card strong { color: var(--stage-color); }
+.tracker-stage {
+  display: inline-flex;
+  align-items: center;
+  font-size: .8rem;
+  font-weight: 650;
+  gap: .4rem;
+  padding: .35rem .75rem;
+  background: color-mix(in srgb, var(--stage-color) 11%, transparent);
+  color: var(--stage-color);
+  border-radius: 3rem;
+}
+.tracker-footnote { color: var(--muted-foreground); font-size: .78rem; text-align: center; margin: 1.25rem .6rem; }
+.tracker-action, .stage-choices button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-height: 2.8rem;
+  padding: 0 .75rem;
+  border-radius: .85rem;
+  border: 1px solid var(--border);
+  font-weight: 600;
+  font-size: .875rem;
+}
+.tracker-card .tracker-action { padding-inline: .25rem; }
+.app-tracker .app-primary { font-size: .88rem; }
+[data-standalone] .project-sheet {
+  background: var(--card);
+  border-radius: 1.5rem;
+  width: min(94vw, 27rem);
+  max-height: calc(96dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: 1.4rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: var(--shadow-elevated);
+  grid-template-columns: minmax(0, 1fr);
+}
+.project-sheet h2 { font-size: 1.38rem; padding-right: 1.8rem; margin-bottom: .45rem; }
+.project-sheet > button:last-child { top: .5rem; right: .5rem; padding: .85rem; }
+.project-sheet label, .project-sheet legend, .project-sheet summary { font-weight: 600; font-size: .88rem; }
+.project-sheet label span { color: var(--muted-foreground); font-weight: 400; }
+.project-sheet :is(input,textarea) {
+  display: block;
+  font-size: 1rem;
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
+  font-weight: 400;
+  padding: .7rem .85rem;
+  margin-top: .4rem;
+  border: 1px solid var(--border);
+  background: var(--muted);
+  border-radius: .82rem;
+}
+.project-sheet summary { cursor: pointer; padding-block: .55rem; }
+.stage-choices { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; }
+.stage-choices button { flex: 1 0 auto; }
+.stage-choices button[aria-pressed=true] { color: var(--primary); background: var(--secondary); border-color: var(--primary); }
+@media (max-width: 22rem) {
+  .tracker-card { padding: .9rem; }
+  .tracker-card .tracker-action { font-size: .8rem; }
+}
+
+/* One short entrance per layer. The dock stays anchored as content changes. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-standalone]::view-transition-old(root) { animation: app-leave .14s ease-in both; }
+  :root[data-standalone]::view-transition-new(root) { animation: app-enter .3s var(--ease-out-studio) both; }
+  .app-main .app-page { animation: none; }
+  .app-main .app-category, .app-main .app-plan-detail, .tracker-card, .tracker-empty,
+  .app-identity, .app-home .studio-stage, .app-main .app-tile, .app-main #brief-extra:not([hidden]) {
+    animation: app-enter .38s var(--ease-out-studio) backwards;
+  }
+  .app-home .studio-stage { animation-delay: .05s; animation-duration: .48s; }
+  .app-main .app-tile:nth-child(2) { animation-delay: .055s; }
+  .app-main .app-tile:nth-child(3) { animation-delay: .095s; }
+  .app-main .app-tile:nth-child(n+4) { animation-delay: .13s; }
+  .app-main .app-picks .app-tile { animation-delay: .13s; }
+  .app-main .app-picks .app-tile:nth-child(n+2) { animation-delay: .19s; }
+  .app-main .app-theme-toggle svg { animation: app-rotate .36s var(--ease-out-studio); }
+  .app-switch::before, .tracker-rail span::after { transition: transform .38s var(--ease-out-studio); }
+  .tracker-rail span[data-filled=true]::after { animation: segment-in .4s var(--ease-out-studio) backwards; }
+  .tracker-rail span:nth-child(2)::after { animation-delay: .045s; }
+  .tracker-rail span:nth-child(3)::after { animation-delay: .09s; }
+  .tracker-rail span:nth-child(4)::after { animation-delay: .135s; }
+  [data-standalone] :is(body,.app-navigation,.app-switch,.app-options,.app-choice,.app-primary,.studio-console,.tracker-action,.stage-choices button) {
+    transition: background-color .24s, color .2s, border-color .2s, box-shadow .22s, scale .22s var(--ease-out-studio);
+  }
+  .app-identity .glass, .app-main .app-tile, .app-navigation > a { transition: scale .24s var(--ease-out-studio), color .2s; }
+  [data-standalone] :is(.app-primary,.tracker-action,.app-identity .glass,.app-navigation a,.app-tile,.stage-choices button):active { scale: .96; }
+}
+@keyframes app-enter {
+  from { opacity: 0; translate: 0 .65rem; scale: .984; }
+  to { opacity: 1; translate: none; scale: 1; }
+}
+@keyframes app-leave { to { opacity: 0; translate: 0 -.35rem; } }
+@keyframes segment-in { from { transform: scaleX(0); } }
+@keyframes app-rotate { from { opacity: .2; rotate: -50deg; scale: .65; } }

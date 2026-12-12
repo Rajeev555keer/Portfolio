@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { ArrowRight, Check, ChevronDown } from "lucide-react";
 import { plans, addOns, faqs } from "@/data/pricing";
 import { planService } from "@/data/brief";
 
 export function AppPricing() {
+  const reduced = useReducedMotion();
   const [monthly, setMonthly] = useState(false);
   const [selected, setSelected] = useState<string | null>(plans[0].id);
   return (
@@ -46,7 +47,13 @@ export function AppPricing() {
                   <ChevronDown size={16} aria-hidden="true" />
                 </button>
               </h2>
-              {open && (
+              <motion.div
+                inert={!open}
+                initial={false}
+                animate={{ height: open ? "auto" : 0, opacity: open ? 1 : 0 }}
+                transition={{ duration: reduced ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
+                className="overflow-hidden"
+              >
                 <div className="app-plan-detail">
                   {monthly && <p className="mb-2 font-semibold text-primary">{plan.monthlyNote}</p>}
                   <ul className="grid gap-1.5">
@@ -68,7 +75,7 @@ export function AppPricing() {
                     Start a project <ArrowRight size={16} />
                   </Link>
                 </div>
-              )}
+              </motion.div>
             </article>
           );
         })}

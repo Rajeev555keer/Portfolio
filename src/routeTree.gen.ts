@@ -16,6 +16,7 @@ import { Route as FreeResourcesRouteImport } from './routes/free-resources'
 import { Route as JourneyRouteImport } from './routes/journey'
 import { Route as PortfolioRouteImport } from './routes/portfolio'
 import { Route as PricingRouteImport } from './routes/pricing'
+import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as ShowcaseRouteImport } from './routes/showcase'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StartRouteImport } from './routes/start'
@@ -57,6 +58,11 @@ const PricingRoute = PricingRouteImport.update({
   path: '/pricing',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectsRoute = ProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ShowcaseRoute = ShowcaseRouteImport.update({
   id: '/showcase',
   path: '/showcase',
@@ -91,6 +97,7 @@ export interface FileRoutesByFullPath {
   '/journey': typeof JourneyRoute
   '/portfolio': typeof PortfolioRoute
   '/pricing': typeof PricingRoute
+  '/projects': typeof ProjectsRoute
   '/showcase': typeof ShowcaseRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
@@ -105,6 +112,7 @@ export interface FileRoutesByTo {
   '/journey': typeof JourneyRoute
   '/portfolio': typeof PortfolioRoute
   '/pricing': typeof PricingRoute
+  '/projects': typeof ProjectsRoute
   '/showcase': typeof ShowcaseRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
@@ -120,6 +128,7 @@ export interface FileRoutesById {
   '/journey': typeof JourneyRoute
   '/portfolio': typeof PortfolioRoute
   '/pricing': typeof PricingRoute
+  '/projects': typeof ProjectsRoute
   '/showcase': typeof ShowcaseRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
@@ -136,6 +145,7 @@ export interface FileRouteTypes {
     | '/journey'
     | '/portfolio'
     | '/pricing'
+    | '/projects'
     | '/showcase'
     | '/sitemap.xml'
     | '/start'
@@ -150,6 +160,7 @@ export interface FileRouteTypes {
     | '/journey'
     | '/portfolio'
     | '/pricing'
+    | '/projects'
     | '/showcase'
     | '/sitemap.xml'
     | '/start'
@@ -164,6 +175,7 @@ export interface FileRouteTypes {
     | '/journey'
     | '/portfolio'
     | '/pricing'
+    | '/projects'
     | '/showcase'
     | '/sitemap.xml'
     | '/start'
@@ -179,6 +191,7 @@ export interface RootRouteChildren {
   JourneyRoute: typeof JourneyRoute
   PortfolioRoute: typeof PortfolioRoute
   PricingRoute: typeof PricingRoute
+  ProjectsRoute: typeof ProjectsRoute
   ShowcaseRoute: typeof ShowcaseRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   StartRoute: typeof StartRoute
@@ -237,6 +250,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PricingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projects': {
+      id: '/projects'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof ProjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/showcase': {
       id: '/showcase'
       path: '/showcase'
@@ -283,6 +303,7 @@ const rootRouteChildren: RootRouteChildren = {
   JourneyRoute: JourneyRoute,
   PortfolioRoute: PortfolioRoute,
   PricingRoute: PricingRoute,
+  ProjectsRoute: ProjectsRoute,
   ShowcaseRoute: ShowcaseRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   StartRoute: StartRoute,

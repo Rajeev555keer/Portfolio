@@ -1,6 +1,7 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+@import "./app.css";
 
 @theme {
   --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
@@ -414,7 +415,7 @@
 
 :root[data-standalone] .app-navigation {
   display: grid;
-  grid-template-columns: 1fr 1.12fr minmax(max-content, 1.6fr) 1.12fr 1fr;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   padding-bottom: env(safe-area-inset-bottom);
   padding-inline: max(env(safe-area-inset-left), (100% - 42rem) / 2)
     max(env(safe-area-inset-right), (100% - 42rem) / 2);

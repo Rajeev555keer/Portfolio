@@ -11,6 +11,7 @@ import {
 import { site } from "@/data/site";
 import { software } from "@/data/pricing";
 import profile from "@/assets/profile.png";
+import { AppSettings } from "./AppSettings";
 import { Experience } from "./Experience";
 
 function Back({ journey = false }: { journey?: boolean }) {
@@ -44,6 +45,10 @@ export function AppProfile({ facts }: { facts: { label: string; value: string }[
           </div>
         ))}
       </dl>
+      <AppSettings />
+      <Link className="app-line" to="/free-resources">
+        Free Resources <ChevronRight size={16} />
+      </Link>
       <Link className="app-line" to="/journey">
         My journey <ChevronRight size={16} />
       </Link>

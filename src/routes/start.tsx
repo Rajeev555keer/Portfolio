@@ -1,5 +1,6 @@
 import { useInstalled } from "@/lib/installed";
-import { createFileRoute } from "@tanstack/react-router";
+import { ProjectEditor } from "@/components/ProjectEditor";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Check, Mail, MessageCircle } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Reveal } from "@/components/Reveal";
@@ -37,6 +38,7 @@ const label = "text-sm font-medium";
 function StartPage() {
   const installed = useInstalled();
   const search = Route.useSearch();
+  const [tracking, setTracking] = useState<"new" | "saved" | null>(null);
   const [extra, setExtra] = useState(false);
   const [name, setName] = useState("");
   const [services, setServices] = useState<BriefServiceId[]>(
@@ -303,6 +305,33 @@ function StartPage() {
               </button>
             </div>
           </form>
+          {installed && (
+            <div className="mt-3 text-center text-sm font-semibold text-primary">
+              {tracking === "saved" ? (
+                <Link to="/projects" className="inline-flex items-center">
+                  Saved · View in Projects →
+                </Link>
+              ) : (
+                <button type="button" onClick={() => setTracking("new")}>
+                  Track this project
+                </button>
+              )}
+              {tracking === "new" && (
+                <ProjectEditor
+                  initial={{
+                    name: briefServices
+                      .filter((s) => services.includes(s.id))
+                      .map((s) => s.label)
+                      .join(" + ")
+                      .slice(0, 80),
+                    deadline,
+                  }}
+                  onClose={() => setTracking(null)}
+                  onSaved={() => setTracking("saved")}
+                />
+              )}
+            </div>
+          )}
         </Reveal>
       </div>
     </section>

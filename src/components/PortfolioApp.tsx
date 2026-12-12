@@ -4,7 +4,7 @@ import { motion } from "motion/react";
 import {
   Download,
   Film,
-  FolderOpen,
+  FolderKanban,
   House,
   IndianRupee,
   Send,
@@ -22,7 +22,7 @@ type InstallEvent = Event & { prompt: () => Promise<unknown> };
 const tabs = [
   { to: "/", label: "Home", icon: House },
   { to: "/portfolio", label: "Portfolio", icon: Film },
-  { to: "/free-resources", label: "Free Resources", icon: FolderOpen },
+  { to: "/projects", label: "Projects", icon: FolderKanban },
   { to: "/pricing", label: "Pricing", icon: IndianRupee },
   { to: "/start", label: "Hire me", icon: Send },
 ] as const;
@@ -31,7 +31,7 @@ export function AppNavigation() {
   const path = useRouterState({ select: (state) => state.location.pathname });
   const active = path.startsWith("/work/")
     ? "/portfolio"
-    : ["/about", "/journey", "/contact"].includes(path)
+    : ["/about", "/journey", "/contact", "/free-resources"].includes(path)
       ? "/"
       : path;
   return (

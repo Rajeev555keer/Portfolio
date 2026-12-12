@@ -28,9 +28,14 @@ export function WhatsAppButton() {
       tabIndex={visible ? 0 : -1}
       className={cn(
         "fixed right-4 bottom-4 z-[45] grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-[var(--glow-cyan)] transition-all duration-500 hover:scale-105 sm:right-6 sm:bottom-6",
-        visible ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0",
+        visible
+          ? "translate-y-0 opacity-100"
+          : "pointer-events-none translate-y-4 opacity-0",
       )}
-      style={{ marginBottom: "env(safe-area-inset-bottom)" }}
+      style={{
+        marginBottom:
+          "calc(env(safe-area-inset-bottom) + var(--app-nav-height, 0px))",
+      }}
     >
       <MessageCircle className="size-6" />
     </a>

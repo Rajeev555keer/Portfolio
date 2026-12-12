@@ -2,6 +2,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { Menu, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { InstallApp } from "./PortfolioApp";
 import { navLinks } from "@/data/site";
 import { cn } from "@/lib/utils";
 
@@ -35,10 +36,15 @@ export function Navbar() {
           aria-label="Main"
           className={cn(
             "glass mt-4 flex w-full max-w-5xl items-center justify-between rounded-full transition-all duration-500",
-            scrolled ? "px-4 py-2 shadow-[var(--shadow-elevated)]" : "px-5 py-3",
+            scrolled
+              ? "px-4 py-2 shadow-[var(--shadow-elevated)]"
+              : "px-5 py-3",
           )}
         >
-          <Link to="/" className="font-display text-sm font-semibold tracking-tight sm:text-base">
+          <Link
+            to="/"
+            className="font-display text-sm font-semibold tracking-tight sm:text-base"
+          >
             Rajeev Keer
             <span className="text-primary">.</span>
           </Link>
@@ -59,6 +65,7 @@ export function Navbar() {
           </ul>
 
           <div className="flex items-center gap-2">
+            <InstallApp />
             <Link
               to="/start"
               className="hidden items-center gap-2 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-transform duration-300 hover:scale-[1.03] sm:inline-flex"

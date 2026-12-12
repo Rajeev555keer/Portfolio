@@ -13,6 +13,7 @@ import { Analytics } from "@vercel/analytics/react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { AppNavigation } from "@/components/PortfolioApp";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { Ambient } from "@/components/Ambient";
@@ -25,11 +26,15 @@ function NotFoundComponent() {
   return (
     <div className="flex min-h-[80vh] items-center justify-center px-4 pt-24">
       <div className="max-w-md text-center">
-        <p className="font-mono text-[11px] tracking-[0.28em] text-primary uppercase">Error 404</p>
+        <p className="font-mono text-[11px] tracking-[0.28em] text-primary uppercase">
+          Error 404
+        </p>
         <h1 className="mt-4 text-[clamp(4rem,18vw,8rem)] leading-none font-semibold">
           <span className="text-gradient">404</span>
         </h1>
-        <h2 className="mt-4 text-xl font-semibold">This cut didn't make the final edit.</h2>
+        <h2 className="mt-4 text-xl font-semibold">
+          This cut didn't make the final edit.
+        </h2>
         <p className="mt-2 text-sm text-muted-foreground">
           The page you're looking for doesn't exist or has been moved.
         </p>
@@ -64,7 +69,12 @@ const personJsonLd = JSON.stringify({
   telephone: site.phone.replace(/\s/g, ""),
   address: { "@type": "PostalAddress", addressCountry: "IN" },
   sameAs: [site.instagram, site.youtube],
-  knowsAbout: ["Video editing", "Reels and Shorts", "YouTube thumbnails", "Motion graphics"],
+  knowsAbout: [
+    "Video editing",
+    "Reels and Shorts",
+    "YouTube thumbnails",
+    "Motion graphics",
+  ],
 });
 
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
@@ -81,7 +91,8 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
           This page didn't load
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Something went wrong on our end. You can try refreshing or head back home.
+          Something went wrong on our end. You can try refreshing or head back
+          home.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
@@ -105,53 +116,62 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   );
 }
 
-export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({
-    meta: [
-      { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Rajeev Keer — Video Editor & Graphic Designer" },
-      {
-        name: "description",
-        content:
-          "Cinematic videos, viral reels, YouTube content and professional graphics by Rajeev Keer.",
-      },
-      { name: "author", content: "Rajeev Keer" },
-      { name: "theme-color", content: "#0b1117" },
-      { property: "og:site_name", content: "Rajeev Keer" },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-    links: [
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      {
-        rel: "preconnect",
-        href: "https://fonts.gstatic.com",
-        crossOrigin: "anonymous",
-      },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500&family=JetBrains+Mono:wght@400;500&display=swap",
-      },
-      {
-        rel: "stylesheet",
-        href: appCss,
-      },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
-    ],
-  }),
-  shellComponent: RootShell,
-  component: RootComponent,
-  notFoundComponent: NotFoundComponent,
-  errorComponent: ErrorComponent,
-});
+export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
+  {
+    head: () => ({
+      meta: [
+        { charSet: "utf-8" },
+        { name: "viewport", content: "width=device-width, initial-scale=1" },
+        { title: "Rajeev Keer — Video Editor & Graphic Designer" },
+        {
+          name: "description",
+          content:
+            "Cinematic videos, viral reels, YouTube content and professional graphics by Rajeev Keer.",
+        },
+        { name: "author", content: "Rajeev Keer" },
+        { name: "theme-color", content: "#0b1117" },
+        { name: "apple-mobile-web-app-title", content: site.name },
+        { name: "mobile-web-app-capable", content: "yes" },
+        { property: "og:site_name", content: "Rajeev Keer" },
+        { property: "og:type", content: "website" },
+        { name: "twitter:card", content: "summary_large_image" },
+      ],
+      links: [
+        { rel: "preconnect", href: "https://fonts.googleapis.com" },
+        {
+          rel: "preconnect",
+          href: "https://fonts.gstatic.com",
+          crossOrigin: "anonymous",
+        },
+        {
+          rel: "stylesheet",
+          href: "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500&family=JetBrains+Mono:wght@400;500&display=swap",
+        },
+        {
+          rel: "stylesheet",
+          href: appCss,
+        },
+        { rel: "manifest", href: "/manifest.webmanifest" },
+        { rel: "apple-touch-icon", href: "/app/rk-180.png", sizes: "180x180" },
+        { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      ],
+    }),
+    shellComponent: RootShell,
+    component: RootComponent,
+    notFoundComponent: NotFoundComponent,
+    errorComponent: ErrorComponent,
+  },
+);
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
         <HeadContent />
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: personJsonLd }} />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: personJsonLd }}
+        />
       </head>
       <body>
         {children}
@@ -181,6 +201,7 @@ function RootComponent() {
         <Outlet />
       </main>
       <Footer />
+      <AppNavigation />
       <WhatsAppButton />
       {/* Cookieless page-view stats; needs Web Analytics enabled on the Vercel project. */}
       <Analytics />

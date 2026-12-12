@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "Rajeev Keer — Video Editor & Graphic Designer",
+  "short_name": "Rajeev Keer",
+  "lang": "en",
+  "description": "Watch Rajeev’s edits, browse thumbnail designs, check pricing and start a project.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#0b1117",
+  "background_color": "#0b1117",
+  "icons": [
+    { "src": "/app/rk-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/app/rk-512.png", "sizes": "512x512", "type": "image/png" }
+  ],
+  "shortcuts": [
+    { "name": "View portfolio", "url": "/portfolio" },
+    { "name": "Check pricing", "url": "/pricing" },
+    { "name": "Start a project", "url": "/start" }
+  ]
+}

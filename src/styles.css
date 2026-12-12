@@ -367,3 +367,28 @@ body > header > nav {
     clip-path: polygon(0 0, calc(110% - 2px) 0, calc(102% - 2px) 100%, 0 100%);
   }
 }
+
+.app-navigation {
+  display: none;
+}
+
+@media (max-width: 63.99rem) {
+  :root[data-standalone] {
+    --app-nav-height: 4rem;
+    scroll-padding-bottom: calc(var(--app-nav-height) + env(safe-area-inset-bottom));
+  }
+
+  :root[data-standalone] body {
+    padding-bottom: calc(var(--app-nav-height) + env(safe-area-inset-bottom));
+  }
+
+  :root[data-standalone] .app-navigation {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .app-navigation [data-project="active"] {
+    color: var(--primary);
+  }
+}

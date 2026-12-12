@@ -76,7 +76,7 @@
       a { color: #f4fafb; }
     </style>
     <script>
-      if (navigator.standalone || matchMedia("(display-mode: standalone)").matches) {
+      if (navigator.standalone || matchMedia("(display-mode: standalone), (display-mode: fullscreen) and (any-pointer: coarse)").matches) {
         document.getElementById("browser-colors").remove();
         document.getElementById("browser-theme").remove();
       }

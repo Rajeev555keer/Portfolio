@@ -123,7 +123,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     head: () => ({
       meta: [
         { charSet: "utf-8" },
-        { name: "viewport", content: "width=device-width, initial-scale=1" },
         { title: "Rajeev Keer — Video Editor & Graphic Designer" },
         {
           name: "description",
@@ -166,12 +165,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   const installed = useAppWindow();
+  const viewport = "width=device-width, initial-scale=1";
   return (
     <html lang="en">
       <head>
+        <meta name="viewport" content={installed ? `${viewport}, viewport-fit=cover` : viewport} />
         <HeadContent />
         {!installed && (
-          <meta name="theme-color" media="not all and (display-mode: standalone)" content="#0b1117" />
+          <meta name="theme-color" media="not ((display-mode: standalone) or ((display-mode: fullscreen) and (any-pointer: coarse)))" content="#0b1117" />
         )}
         <meta name="theme-color" content="#ffffff" />
         <script

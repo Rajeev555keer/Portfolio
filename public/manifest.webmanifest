@@ -6,7 +6,7 @@
   "description": "Watch Rajeev’s edits, browse thumbnail designs, check pricing and start a project.",
   "start_url": "/",
   "scope": "/",
-  "display": "standalone",
+  "display": "fullscreen",
   "theme_color": "#ffffff",
   "background_color": "#ffffff",
   "icons": [

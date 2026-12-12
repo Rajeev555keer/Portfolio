@@ -5,8 +5,16 @@ export const useInstalled = () => useContext(InstalledContext);
 
 const displayMode = "(display-mode: standalone)";
 
+// Only check fullscreen at launch. Expanding a video in a browser tab must
+// not switch layouts, and an installed player should retain its app shell.
+const appAtLaunch =
+  typeof window !== "undefined" &&
+  (window.matchMedia(displayMode).matches ||
+    window.matchMedia("(display-mode: fullscreen) and (any-pointer: coarse)").matches);
+
 export function isInstalledWindow() {
   return (
+    appAtLaunch ||
     window.matchMedia(displayMode).matches ||
     ("standalone" in navigator && navigator.standalone === true)
   );

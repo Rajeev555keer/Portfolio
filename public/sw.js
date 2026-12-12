@@ -1,7 +1,7 @@
 // Only the connection fallback and its icon belong in this cache.
 // Leave portfolio updates, media range requests and project briefs to the browser.
 const prefix = "rk-portfolio-offline-";
-const version = prefix + "v3";
+const version = prefix + "v4";
 const fallback = "/app/offline.html";
 
 self.addEventListener("install", (event) => {

@@ -42,7 +42,9 @@ export function StudioForm({ sheet, data, close, error, busy, run, progress, set
   const { kind } = sheet;
   const current = data.jobs.find((j) => j.id === sheet.jobId);
   const client = data.clients.find((c) => c.id === sheet.clientId);
-  const clients = data.clients.filter((c) => c.enabled || c.id === current?.client);
+  const clients = data.clients.filter(
+    (c) => (kind !== "project" || !c.shopper) && (c.enabled || c.id === current?.client),
+  );
   const unpaid = data.jobs.filter((j) => j.fee > j.paid);
   const available = data.products.filter((p) => p.active);
   const needsClient = ["project", "order"].includes(kind) && !clients.length;

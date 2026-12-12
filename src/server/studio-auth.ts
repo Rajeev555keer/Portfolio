@@ -52,7 +52,7 @@ export function authorize(db: DB, req: Request) {
   return user;
 }
 
-export async function authenticate(db: DB, req: Request, input: unknown) {
+export async function authenticate(db: DB, req: Request, input: unknown, register = false) {
   const data = authSchema.parse(input);
   const ip = (
     req.headers.get("x-vercel-forwarded-for") ||
@@ -66,6 +66,29 @@ export async function authenticate(db: DB, req: Request, input: unknown) {
       .prepare("SELECT 1 FROM attempts WHERE bucket=? AND until>? AND hits>=?")
       .get(key, now, key === buckets[0] ? 30 : 10);
     if (limited) throw new StudioError("Too many attempts. Try again in 15 minutes.", 429);
+  }
+  if (register) {
+    const name = z.object({ name: z.string().trim().min(1).max(90) }).parse(input).name;
+    const bucket = digest("buyer-" + ip);
+    if (
+      db.prepare("SELECT 1 FROM attempts WHERE bucket=? AND hits>=6 AND until>?").get(bucket, now)
+    )
+      throw new StudioError("Try again later.", 429);
+    if (db.prepare("SELECT 1 FROM users WHERE email=?").get(data.email))
+      throw new StudioError(
+        "Account unavailable. Sign in or use your invitation in Projects.",
+        409,
+      );
+    db.prepare("DELETE FROM attempts WHERE until<=?").run(now);
+    db.prepare(
+      "INSERT INTO attempts VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1",
+    ).run(bucket, now + 3600000);
+    const buyer = randomUUID();
+    data.code = code();
+    db.prepare(
+      "INSERT INTO users(id,email,name,role,invite,inviteUntil) VALUES(?,?,?,'client',?,?)",
+    ).run(buyer, data.email, name, digest(data.code), now + 60000);
+    db.prepare("INSERT INTO shoppers(person) VALUES(?)").run(buyer);
   }
   const row = db.prepare("SELECT * FROM users WHERE email=?").get(data.email);
   const [salt, stored] = String(row?.password || "").split(".");
@@ -93,7 +116,10 @@ export async function authenticate(db: DB, req: Request, input: unknown) {
           data.email,
         );
       db.prepare("INSERT INTO claims VALUES(?)").run(proof);
-    } else if (invite) id = String(row.id);
+    } else if (invite) {
+      id = String(row.id);
+      if (!register) db.prepare("DELETE FROM shoppers WHERE person=?").run(id);
+    }
     if (id) {
       const randomSalt = code();
       const password = randomSalt + "." + (await derive(data.password, randomSalt)).toString("hex");

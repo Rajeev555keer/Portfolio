@@ -139,3 +139,20 @@
 .hub-dialog-coupon input {min-width:0;flex:1;font-size:1rem;padding:.68rem .84rem;border-radius:.8rem;border:1px solid var(--input);}
 .hub-dialog-coupon button {background:var(--secondary);color:var(--primary);font-weight:600;border-radius:.8rem;padding:.6rem .88rem;}
 .hub-pack-tag {font-size:.65rem;letter-spacing:.02em;color:var(--primary);display:block;font-weight:650;}
+
+/* Online payments */
+.pay-config h3,.pay-actions,.pay-item {display:flex;gap:.55rem;}
+.pay-config h3 {align-items:center;}
+.pay-actions,.pay-item {flex-direction:column;}
+.pay-config [data-live=true] {color:var(--good);background:color-mix(in srgb,var(--good) 9%,var(--background));}
+.pay-line {margin-top:.75rem;font-size:.92rem;}
+.pay-line b,.pay-total b {white-space:nowrap;}
+.pay-total {padding-top:.92rem;margin-top:.92rem;border-top:1px solid #ffffff4d;font-size:1.2rem;}
+.pay-item {padding-top:.82rem;margin-top:.82rem;border-top:1px solid var(--border);}
+.pay-pending {display:block;}
+.pay-pending summary {cursor:pointer;color:var(--primary);font-weight:600;}
+.pay-item b:last-child {white-space:nowrap;}
+.pay-info {background:var(--secondary);padding:.65rem;border-radius:.72rem;}
+.pay-complete {text-align:center;margin-top:12vh;padding-block:2rem;}
+.pay-complete>.lucide {height:4.6rem;width:4.6rem;margin:auto;color:var(--good);stroke-width:1.45;}
+@media (prefers-reduced-motion:no-preference){.pay-complete>.lucide {animation:store-pop .65s both;}}

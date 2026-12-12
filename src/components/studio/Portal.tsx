@@ -21,6 +21,9 @@ import { Dashboard } from "./Dashboard";
 import { StudioForm, type Sheet } from "./StudioForm";
 import profile from "@/assets/profile.png";
 
+const landing = () =>
+  typeof window !== "undefined" && window.location.hash === "#payments" ? "Payments" : "Overview";
+
 export function Portal({ local }: { local: ReactNode }) {
   const installed = useInstalled();
   const [device, setDevice] = useState(false);
@@ -39,7 +42,7 @@ export function Portal({ local }: { local: ReactNode }) {
   const [show, setShow] = useState(false);
   const [progress, setProgress] = useState("");
   const owner = workspace?.user.role === "admin";
-  const [screen, setScreen] = useState("Overview");
+  const [screen, setScreen] = useState(landing);
 
   function open(next: Sheet | null) {
     setError("");
@@ -61,7 +64,7 @@ export function Portal({ local }: { local: ReactNode }) {
       setWorkspace(reply.workspace ?? null);
       if (body || !reply.workspace) setSheet(null);
       if (body?.action === "login" || body?.action === "logout") {
-        setScreen("Overview");
+        setScreen(landing());
         setActivation(false);
         setShow(false);
         try {
@@ -100,12 +103,17 @@ export function Portal({ local }: { local: ReactNode }) {
       setBusy(false);
       setSheet(null);
       setWorkspace(null);
-      setScreen("Overview");
+      setScreen(landing());
       void run();
     }
+    function routeSection() {
+      if (window.location.hash === "#payments") setScreen(landing());
+    }
+    window.addEventListener("hashchange", routeSection);
     window.addEventListener("storage", reset);
     return () => {
       invalidate();
+      window.removeEventListener("hashchange", routeSection);
       window.removeEventListener("storage", reset);
     };
   }, []);

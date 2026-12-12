@@ -1,0 +1,370 @@
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { database, StudioError, type DB } from "./studio-db.ts";
+import type { User } from "./studio-auth.ts";
+import { credentials, provider, signature, type Credentials } from "./gateway.ts";
+import { dayIST } from "../lib/studio.ts";
+
+const id = z.string().uuid();
+const oid = z.string().regex(/^order_[a-zA-Z0-9]{4,64}$/);
+const pid = z.string().regex(/^pay_[a-zA-Z0-9]{4,64}$/);
+type Line = {
+  fee: number;
+  title: string;
+  job: string;
+  product: string;
+  original: number;
+  coupon: string;
+  file: string;
+};
+type Order = {
+  id: string;
+  client: string;
+  provider: string;
+  amount: number;
+  summary: string;
+  lines: string;
+  state: string;
+  payment: string | null;
+  created: number;
+};
+const pending = "('pending','authorized','review')";
+function check(v: unknown, reason: string, status = 400): asserts v {
+  if (!v) throw new StudioError(reason, status);
+}
+function currentJob(db: DB, job: string, client: string) {
+  return db
+    .prepare(
+      "SELECT j.id,j.product,j.title,j.fee-COALESCE((SELECT SUM(amount) FROM payments WHERE job=j.id AND voided=0),0) AS due FROM jobs j WHERE j.id=? AND j.client=?",
+    )
+    .get(job, client);
+}
+export function outstanding(db: DB, user: User) {
+  return db
+    .prepare(
+      "SELECT id,client,summary,amount,created,state FROM pay_orders WHERE state IN ('pending','authorized','review')" +
+        (user.role === "admin" ? "" : " AND client=?") +
+        " ORDER BY created DESC",
+    )
+    .all(...(user.role === "admin" ? [] : [user.id]));
+}
+export function couponPercent(db: DB, input: unknown) {
+  const coupon = db
+    .prepare("SELECT percent FROM coupons WHERE code=? AND active=1 AND expires>=?")
+    .get(couponCode.parse(input), dayIST());
+  check(coupon, "Coupon is invalid or expired.");
+  return Number(coupon.percent);
+}
+export const couponCode = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9_-]{3,24}$/);
+
+function quote(db: DB, user: User, input: Record<string, unknown>) {
+  if (input.job) {
+    check(!input.products, "Select one payment type.");
+    const job = currentJob(db, id.parse(input.job), user.id);
+    check(job, "Project or order unavailable.", 404);
+    check(Number(job.due) > 0, "This bill is already paid.", 409);
+    return [
+      {
+        job: String(job.id),
+        fee: Number(job.due),
+        title: String(job.title),
+        product: String(job.product),
+        original: 0,
+        coupon: "",
+        file: "",
+      },
+    ];
+  }
+  const list = z.array(id).nonempty().max(30).parse(input.products);
+  check(new Set(list).size === list.length, "Remove duplicate products.");
+  const coupon = input.coupon ? couponCode.parse(input.coupon) : "";
+  const rate = coupon ? couponPercent(db, coupon) : 0;
+  return [...list].sort().map((product) => {
+    const item = db.prepare("SELECT * FROM products WHERE id=? AND active=1").get(product);
+    check(item, "A selected product is unavailable. Refresh your cart.", 409);
+    const existing = db
+      .prepare("SELECT stage FROM jobs WHERE client=? AND product=? ORDER BY stage DESC LIMIT 1")
+      .get(user.id, product);
+    check(
+      !existing,
+      existing?.stage === 4
+        ? "Already purchased. Open Projects to download " + item.name + "."
+        : "An order already exists for " + item.name + ". Open Projects to pay.",
+      409,
+    );
+    return {
+      job: "",
+      product,
+      original: Number(item.price),
+      fee: Math.max(1, Math.round((Number(item.price) * (100 - rate)) / 100)),
+      title: String(item.name),
+      file: String(item.file),
+      coupon,
+    };
+  });
+}
+
+export async function startPayment(db: DB, user: User, input: Record<string, unknown>) {
+  check(user.role === "client", "Use a customer account to pay.", 403);
+  const keys = credentials(db);
+  const lines = quote(db, user, input);
+  const amount = lines.reduce((n, l) => n + l.fee, 0);
+  check(
+    input.amount === amount && amount >= 1,
+    "Price or balance changed. Refresh before paying.",
+    409,
+  );
+  const now = Date.now(),
+    json = JSON.stringify(lines);
+  const open = db
+    .prepare(
+      "SELECT * FROM pay_orders WHERE client=? AND state IN " + pending + " ORDER BY created DESC",
+    )
+    .all(user.id) as unknown as Order[];
+  function reply(order: Order) {
+    return {
+      checkout: {
+        id: order.id,
+        order: order.provider,
+        amount: order.amount * 100,
+        key: keys.key,
+        name: user.name,
+        email: user.email,
+        description: order.summary,
+      },
+    };
+  }
+  for (const order of open) {
+    const intersects = (JSON.parse(order.lines) as Line[]).some((l) =>
+      lines.some((v) => (l.job && l.job === v.job) || (l.product && l.product === v.product)),
+    );
+    if (!intersects) continue;
+    if (order.state === "review")
+      return { status: "review", id: order.id, previous: order.lines !== json };
+    // Never issue a second charge while a previous attempt is captured or awaiting capture.
+    const status = await reconcile(db, keys, order);
+    if (status !== "pending") return { status, id: order.id, previous: order.lines !== json };
+    if (order.lines === json) return reply(order);
+    check(
+      order.created < now - 15 * 60000,
+      "A recent checkout includes this item. Check its status in Projects or wait 15 minutes.",
+      409,
+    );
+  }
+  check(
+    open.filter((o) => o.created > now - 3600000).length < 12,
+    "Too many checkouts. Try again later.",
+    429,
+  );
+  const local = randomUUID();
+  const summary =
+    lines.length === 1
+      ? lines[0].title
+      : lines.length +
+        " products · " +
+        lines
+          .map((l) => l.title)
+          .join(", ")
+          .slice(0, 82);
+  const response = await provider(keys, "orders", {
+    amount: amount * 100,
+    currency: "INR",
+    receipt: local,
+    partial_payment: false,
+  });
+  const result = await response.json();
+  check(
+    oid.safeParse(result?.id).success &&
+      result?.currency === "INR" &&
+      result?.amount === amount * 100 &&
+      result.receipt === local &&
+      result.status === "created",
+    "Could not validate the payment order.",
+    502,
+  );
+  db.prepare(
+    "INSERT INTO pay_orders(id,client,provider,summary,amount,lines,created,updated) VALUES(?,?,?,?,?,?,?,?)",
+  ).run(local, user.id, result.id, summary, amount, json, now, now);
+  return reply({
+    id: local,
+    client: user.id,
+    provider: result.id,
+    amount,
+    summary,
+    lines: json,
+    created: now,
+    state: "pending",
+    payment: null,
+  });
+}
+
+function mark(db: DB, o: Order, state: string, payment: string | null) {
+  if (o.state !== state || o.payment !== payment)
+    db.prepare("UPDATE pay_orders SET state=?,payment=?,updated=? WHERE id=?").run(
+      state,
+      payment,
+      Date.now(),
+      o.id,
+    );
+  return state;
+}
+function refund(db: DB, o: Order) {
+  const now = Date.now();
+  const rows = db
+    .prepare(
+      "SELECT p.job,p.id FROM payments p JOIN pay_lines l ON l.receipt=p.id WHERE l.checkout=? AND p.voided=0",
+    )
+    .all(o.id);
+  for (const p of rows) {
+    db.prepare("UPDATE payments SET voided=? WHERE id=?").run(now, p.id);
+    db.prepare(
+      "UPDATE jobs SET stage=CASE WHEN product!='' THEN 0 ELSE stage END,updated=?,version=version+1 WHERE id=?",
+    ).run(now, p.job);
+  }
+}
+
+function credit(db: DB, o: Order, payment: string, when: number) {
+  const lines = JSON.parse(o.lines) as Line[];
+  const now = Date.now();
+  check(
+    lines.length && lines.reduce((n, l) => n + l.fee, 0) === o.amount,
+    "Invalid order details.",
+    409,
+  );
+  // A simultaneous manual payment or a changed bill must not double-credit a client.
+  for (const line of lines) {
+    if (line.job) {
+      if (currentJob(db, line.job, o.client)?.due !== line.fee)
+        return mark(db, o, "review", payment);
+    } else if (
+      db.prepare("SELECT 1 FROM jobs WHERE client=? AND product=?").get(o.client, line.product)
+    )
+      return mark(db, o, "review", payment);
+  }
+  for (const l of lines) {
+    const receipt = randomUUID(),
+      job = l.job || randomUUID();
+    if (!l.job)
+      db.prepare(
+        "INSERT INTO jobs(id,client,title,stage,fee,original,product,coupon,finalFile,created,updated) VALUES(?,?,?,4,?,?,?,?,?,?,?)",
+      ).run(job, o.client, l.title, l.fee, l.original, l.product, l.coupon, l.file, now, now);
+    else
+      db.prepare(
+        "UPDATE jobs SET stage=CASE WHEN product!='' THEN 4 ELSE stage END,updated=?,version=version+1 WHERE id=?",
+      ).run(now, job);
+    db.prepare(
+      "INSERT INTO payments(id,job,amount,day,method,reference,created) VALUES(?,?,?,?,'Razorpay',?,?)",
+    ).run(receipt, job, l.fee, dayIST(when), payment, now);
+    db.prepare("INSERT INTO pay_lines(receipt,checkout) VALUES(?,?)").run(receipt, o.id);
+  }
+  return mark(db, o, "paid", payment);
+}
+
+async function reconcile(db: DB, keys: Credentials, o: Order, paymentId?: string) {
+  if (o.state === "refunded") return o.state;
+  if (o.payment && paymentId && o.payment !== paymentId)
+    throw new StudioError("Payment does not match this order.", 409);
+  let p;
+  if (paymentId || o.payment) {
+    const ref = pid.parse(paymentId || o.payment);
+    p = await (await provider(keys, "payments/" + ref)).json();
+    check(p?.id === ref, "Payment ID mismatch.", 409);
+  } else {
+    const list = await (
+      await provider(keys, "orders/" + oid.parse(o.provider) + "/payments")
+    ).json();
+    check(Array.isArray(list?.items), "Cannot check the order yet.", 502);
+    const entries = list.items as Record<string, unknown>[];
+    p =
+      entries.find((i) => i.status === "captured" || i.status === "refunded") ??
+      entries.find((i) => i.status === "authorized");
+    if (!p) return o.state;
+  }
+  check(
+    pid.safeParse(p.id).success &&
+      p.order_id === o.provider &&
+      p.currency === "INR" &&
+      p.amount === o.amount * 100,
+    "The payment details do not match this order.",
+    409,
+  );
+  if (p.status === "refunded" && p.amount_refunded === p.amount) {
+    refund(db, o);
+    return mark(db, o, "refunded", p.id);
+  }
+  if (p.status === "authorized")
+    return o.state === "pending" ? mark(db, o, "authorized", null) : o.state;
+  if (p.status !== "captured" || p.captured !== true) return o.state;
+  if (p.amount_refunded !== 0) return mark(db, o, "review", p.id);
+  if (o.state === "paid" || o.state === "review") return o.state;
+  check(
+    Number.isSafeInteger(p.created_at) && p.created_at > 0,
+    "Cannot confirm the payment date.",
+    502,
+  );
+  return credit(db, o, p.id, p.created_at * 1000);
+}
+
+export async function checkPayment(db: DB, user: User, input: Record<string, unknown>) {
+  const o = db.prepare("SELECT * FROM pay_orders WHERE id=?").get(id.parse(input.id)) as unknown as
+    Order | undefined;
+  check(o && (user.role === "admin" || user.id === o.client), "Order not found.", 404);
+  const keys = credentials(db, true);
+  let ref: string | undefined;
+  if (input.action === "confirm") {
+    ref = pid.parse(input.razorpay_payment_id);
+    check(
+      input.razorpay_order_id === o.provider &&
+        signature(keys.secret, o.provider + "|" + ref, input.razorpay_signature),
+      "Payment signature could not be verified.",
+      403,
+    );
+  }
+  return { id: o.id, status: await reconcile(db, keys, o, ref) };
+}
+
+export async function receiveWebhook(req: Request) {
+  const ack = (status: number) =>
+    new Response(null, { status, headers: { "Cache-Control": "no-store" } });
+  try {
+    const header = req.headers.get("x-razorpay-signature");
+    if (!header || !/^[a-f0-9]{64}$/i.test(header)) return ack(403);
+    if (Number(req.headers.get("content-length")) > 262144) return ack(413);
+    const raw = Buffer.from(await req.arrayBuffer());
+    if (raw.length > 262144) return ack(413);
+    return await database(async (db) => {
+      const keys = credentials(db, true);
+      if (!signature(keys.webhook, raw, header)) return ack(403);
+      const event = JSON.parse(raw.toString("utf8"));
+      if (!["order.paid", "payment.captured", "refund.processed"].includes(event.event))
+        return ack(204);
+      const refundEvent = event.event === "refund.processed";
+      const pay = event.payload?.payment?.entity;
+      const ref = pid.parse(refundEvent ? event.payload?.refund?.entity?.payment_id : pay?.id);
+      const lookup = refundEvent ? "payment" : "provider";
+      let order = db
+        .prepare("SELECT * FROM pay_orders WHERE " + lookup + "=?")
+        .get(refundEvent ? ref : oid.parse(pay.order_id)) as unknown as Order | undefined;
+      if (!order && refundEvent) {
+        const p = await (await provider(keys, "payments/" + ref)).json();
+        if (p?.id === ref && oid.safeParse(p.order_id).success)
+          order = db
+            .prepare("SELECT * FROM pay_orders WHERE provider=?")
+            .get(p.order_id) as unknown as Order | undefined;
+      }
+      if (!order) return ack(204);
+      if (!refundEvent && order.payment === ref && order.state === "paid") return ack(204);
+      const result = await reconcile(db, keys, order, ref);
+      // Let Razorpay retry after a race with capture, a refund or another database writer.
+      if (["pending", "authorized"].includes(result) || (refundEvent && result === "paid"))
+        throw new StudioError("Retry later.", 503);
+      return ack(204);
+    });
+  } catch (e) {
+    return ack(e instanceof z.ZodError || e instanceof SyntaxError ? 400 : 503);
+  }
+}

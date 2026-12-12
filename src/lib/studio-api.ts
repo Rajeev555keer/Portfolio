@@ -1,7 +1,12 @@
-import type { Workspace, Listing } from "./studio";
+import type { Workspace, Listing, Checkout, PaymentState } from "./studio";
 
 type Reply = {
   workspace?: Workspace | null;
+  checkout?: Checkout;
+  status?: PaymentState;
+  previous?: boolean;
+  id?: string;
+  paymentsOnline?: boolean;
   invite?: string;
   order?: string;
   products?: Listing[];

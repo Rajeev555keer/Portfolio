@@ -4,6 +4,7 @@ export type Person = {
   id: string;
   name: string;
   email: string;
+  shopper?: number;
   enabled: number;
   joined: number;
   inviteUntil: number;
@@ -36,6 +37,7 @@ export type Revision = {
   resolved: number;
 };
 export type Receipt = {
+  checkout?: string;
   id: string;
   job: string;
   amount: number;
@@ -56,7 +58,27 @@ export type Listing = {
   created: number;
 };
 export type Discount = { code: string; percent: number; expires: string; active: number };
+export type Checkout = {
+  id: string;
+  order: string;
+  key: string;
+  amount: number;
+  name: string;
+  email: string;
+  description: string;
+};
+export type PaymentState = "pending" | "authorized" | "paid" | "refunded" | "review";
 export type Workspace = {
+  paymentsOnline: boolean;
+  gateway?: { enabled: boolean; hint: string; webhook: boolean };
+  openOrders: {
+    id: string;
+    client: string;
+    amount: number;
+    created: number;
+    summary: string;
+    state: PaymentState;
+  }[];
   user: { id: string; role: "admin" | "client"; name: string; email: string };
   clients: Person[];
   jobs: Job[];

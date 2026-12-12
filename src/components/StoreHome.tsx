@@ -1,3 +1,4 @@
+import { CartCheckout } from "./studio/Payments";
 import { requestStudio } from "@/lib/studio-api";
 import { useMemo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -140,6 +141,12 @@ function loadCart(extra: Pack[] = []) {
 
 export default function StoreHome() {
   const [cart, setCart] = useState(() => loadCart());
+  const [online, setOnline] = useState(false);
+  const [checkout, setCheckout] = useState<{
+    packs: Pack[];
+    amount: number;
+    coupon?: string;
+  } | null>(null);
   const [published, setPublished] = useState<Pack[] | null>(null);
   const [promotion, setPromotion] = useState<{ code: string; percent: number } | null>(null);
   const [couponText, setCouponText] = useState("");
@@ -194,6 +201,7 @@ export default function StoreHome() {
         }));
         const stored = loadCart(packs);
         setCart((current) => [...current, ...stored.filter((p) => p.published)]);
+        setOnline(!!reply.paymentsOnline);
         setPublished(packs);
       })
       .catch(() => {
@@ -318,7 +326,9 @@ export default function StoreHome() {
         </div>
         <p className="store-note">
           {group === live
-            ? "Original plugins and presets · Order via WhatsApp"
+            ? online
+              ? "Original plugins and presets · Pay online"
+              : "Original plugins and presets · Order via WhatsApp"
             : group === best
               ? "Store preview · Sample picks & prices"
               : group === deals
@@ -332,6 +342,24 @@ export default function StoreHome() {
     );
   }
 
+  if (checkout)
+    return (
+      <CartCheckout
+        {...checkout}
+        onBack={() => {
+          setCheckout(null);
+          setShowCart(cart.some((p) => p.published));
+        }}
+        onPaid={() => {
+          setCart((previous) =>
+            previous.filter((item) => !checkout.packs.some((p) => p.id === item.id)),
+          );
+          setPromotion(null);
+          setCouponText("");
+          setCouponError("");
+        }}
+      />
+    );
   return (
     <div className="app-page store-home">
       <header className="app-identity store-header">
@@ -438,11 +466,15 @@ export default function StoreHome() {
               <DialogDescription>
                 {showCart
                   ? hasPublished
-                    ? "Order published products via WhatsApp. Samples are for preview only."
+                    ? online
+                      ? "Only available products will be charged. Samples are excluded."
+                      : "Order published products via WhatsApp. Samples are for preview only."
                     : "Preview cart · Confirm pricing and availability with Rajeev."
                   : detail
                     ? detail.published
-                      ? "Available to order · Confirm with Rajeev"
+                      ? online
+                        ? "Available now · Digital download"
+                        : "Available to order · Confirm with Rajeev"
                       : "Product concept · Estimated price"
                     : shelf === best
                       ? "Store preview · Sample picks & prices"
@@ -536,8 +568,26 @@ export default function StoreHome() {
                           ₹{total(cart.filter((p) => !hasPublished || p.published)) - saving}
                         </strong>
                       </div>
+                      {hasPublished && online && (
+                        <button
+                          type="button"
+                          className="shop-primary"
+                          disabled={applying}
+                          onClick={() => {
+                            const packs = cart.filter((p) => p.published);
+                            setCheckout({
+                              packs,
+                              amount: total(packs) - saving,
+                              coupon: promotion?.code,
+                            });
+                            close();
+                          }}
+                        >
+                          Continue to payment <ArrowRight />
+                        </button>
+                      )}
                       <a
-                        className="shop-primary"
+                        className={hasPublished && online ? "continue-shopping" : "shop-primary"}
                         href={whatsapp(
                           "Hi Rajeev, please confirm availability and pricing for " +
                             cart
@@ -552,17 +602,19 @@ export default function StoreHome() {
                       >
                         Enquire on WhatsApp <ArrowUpRight />
                       </a>
-                      <button
-                        type="button"
-                        className="preview-purchase"
-                        data-celebrate
-                        onClick={() => {
-                          setTransfer(null);
-                          setPreviewSuccess(true);
-                        }}
-                      >
-                        <Sparkles /> Preview purchase animation
-                      </button>
+                      {!hasPublished && (
+                        <button
+                          type="button"
+                          className="preview-purchase"
+                          data-celebrate
+                          onClick={() => {
+                            setTransfer(null);
+                            setPreviewSuccess(true);
+                          }}
+                        >
+                          <Sparkles /> Preview purchase animation
+                        </button>
+                      )}
                       <button type="button" className="continue-shopping" onClick={close}>
                         Continue browsing
                       </button>

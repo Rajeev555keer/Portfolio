@@ -1,7 +1,7 @@
 import test from "node:test";
 import { registerHooks } from "node:module";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes, createHmac } from "node:crypto";
 import { revenue, dayIST } from "../src/lib/studio.ts";
 
 // Isolate the storage service. Run the real SQLite snapshot logic, passwords,
@@ -9,6 +9,8 @@ import { revenue, dayIST } from "../src/lib/studio.ts";
 const fake = `
 let bytes;
 let version=0;
+export function resetStore(){bytes=undefined;version=0;}
+export const snapshot=()=>bytes;
 export class BlobPreconditionFailedError extends Error{}
 export async function get(path,options){
   if(!path.endsWith(".sqlite") || options.access!=="private" || options.useCache!==false)throw Error("unsafe database read");
@@ -40,6 +42,8 @@ const hooks = registerHooks({
   },
 });
 const { studio } = await import("../src/server/studio.ts");
+const { resetStore, snapshot } = await import("@vercel/blob");
+const { receiveWebhook } = await import("../src/server/checkout.ts");
 hooks.deregister();
 const startCode = randomUUID(),
   password = randomUUID();
@@ -204,4 +208,223 @@ test("one-use owner and invitations, private projects, delivery, receipts, order
 test("IST sales boundaries include the correct local midnight", () => {
   assert.equal(dayIST(Date.parse("2026-12-12T18:29:59Z")), "2026-12-12");
   assert.equal(dayIST(Date.parse("2026-12-12T18:30:00Z")), "2026-12-13");
+});
+
+test("Razorpay checkout, retries, signed capture, private delivery, refunds and project payment", async (t) => {
+  resetStore();
+  process.env.RK_PAYMENT_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+  const owner = await login("manager@example.org", startCode);
+  let admin = owner.cookie;
+  const guest = {
+    action: "register",
+    name: "New buyer",
+    email: "newbuyer@example.org",
+    password: randomUUID(),
+  };
+  await request("", guest, "", 403);
+  const key = "rzp_live_" + randomBytes(8).toString("hex"),
+    secret = randomUUID(),
+    webhook = randomUUID();
+  const config = { action: "gateway", key, secret, webhook, password };
+  const mac = (s, m) => createHmac("sha256", s).update(m).digest("hex");
+  const orders = [];
+  const payments = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(
+      options.headers.Authorization,
+      "Basic " + Buffer.from(key + ":" + secret).toString("base64"),
+    );
+    const path = url.replace("https://api.razorpay.com/v1/", "");
+    if (path === "orders?count=1") return Response.json({ entity: "collection", items: [] });
+    if (path === "orders") {
+      const o = JSON.parse(options.body);
+      assert.equal(o.currency, "INR");
+      assert.equal(o.partial_payment, false);
+      const result = { ...o, id: "order_demo" + orders.length, status: "created" };
+      orders.push(result);
+      return Response.json(result);
+    }
+    if (path.startsWith("orders/"))
+      return Response.json({ items: payments.filter((p) => p.order_id === path.split("/")[1]) });
+    if (path.startsWith("payments/"))
+      return Response.json(payments.find((p) => p.id === path.split("/")[1]));
+    throw new Error("Unexpected provider request");
+  });
+  await request(admin, { ...config, password: randomUUID() }, "", 403);
+  await request(admin, { ...config, key: "rzp_test_example123456" }, "", 400);
+  const connected = await request(admin, config);
+  admin = connected.cookie;
+  assert.equal(connected.workspace.paymentsOnline, true);
+  for (const value of [secret, webhook, key]) {
+    assert.ok(!snapshot().includes(value));
+    assert.ok(!JSON.stringify(connected).includes(value));
+  }
+  const file = (await request(admin, { action: "upload", name: "download.zip" })).path;
+  for (const price of [200, 300])
+    await request(admin, {
+      action: "product",
+      name: "Preset " + price,
+      price,
+      kind: "Presets",
+      tool: "pr",
+      description: "Test",
+      file,
+    });
+  const catalog = await request("", null, "?catalog=1");
+  assert.equal(catalog.paymentsOnline, true);
+  assert.equal(catalog.gateway, undefined);
+  await request(admin, { action: "coupon", code: "DEMO20", percent: 20, expires: dayIST() });
+  const customer = await request("", guest),
+    buyer = customer.cookie;
+  await request("", guest, "", 409);
+  assert.equal(customer.workspace.user.role, "client");
+  assert.equal(customer.workspace.gateway, undefined);
+  await request(buyer, config, "", 403);
+  const purchase = {
+    action: "checkout",
+    amount: 400,
+    products: catalog.products.map((p) => p.id),
+    coupon: "demo20",
+  };
+  await request("", purchase, "", 401);
+  await request(admin, purchase, "", 403);
+  await request(buyer, { ...purchase, amount: 1 }, "", 409);
+  await request(
+    buyer,
+    { ...purchase, products: [purchase.products[0], purchase.products[0]] },
+    "",
+    400,
+  );
+  await request(buyer, { ...purchase, coupon: "EXPIRED" }, "", 400);
+  const checkout = (await request(buyer, purchase)).checkout;
+  assert.equal(checkout.amount, 40000);
+  assert.equal((await request(buyer, purchase)).checkout.order, checkout.order);
+  assert.equal(orders.length, 1);
+  const payment = {
+    id: "pay_demo0001",
+    order_id: checkout.order,
+    amount: 40000,
+    currency: "INR",
+    amount_refunded: 0,
+    status: "authorized",
+    captured: false,
+    created_at: Math.floor(Date.now() / 1000),
+  };
+  payments.push(payment);
+  const confirm = {
+    action: "confirm",
+    id: checkout.id,
+    razorpay_order_id: checkout.order,
+    razorpay_payment_id: payment.id,
+    razorpay_signature: mac(secret, checkout.order + "|" + payment.id),
+  };
+  await request(buyer, { ...confirm, razorpay_signature: "0".repeat(64) }, "", 403);
+  await request(buyer, { ...confirm, razorpay_order_id: "order_other" }, "", 403);
+  assert.equal((await request(buyer, confirm)).status, "authorized");
+  assert.equal((await request(buyer)).workspace.jobs.length, 0);
+  payment.captured = true;
+  payment.status = "captured";
+  payment.amount = 1;
+  await request(buyer, confirm, "", 409);
+  payment.amount = 40000;
+  payment.currency = "USD";
+  await request(buyer, confirm, "", 409);
+  payment.currency = "INR";
+  const hook = async (pay, event = "payment.captured", tamper = false) => {
+    const body = JSON.stringify({
+      event,
+      payload: { payment: { entity: pay }, refund: { entity: { payment_id: pay.id } } },
+    });
+    return (
+      await receiveWebhook(
+        new Request(origin + "/api/razorpay", {
+          method: "POST",
+          headers: { "x-razorpay-signature": mac(webhook, body) },
+          body: body + (tamper ? " " : ""),
+        }),
+      )
+    ).status;
+  };
+  assert.equal(await hook(payment, "payment.captured", true), 403);
+  assert.equal((await request(buyer)).workspace.payments.length, 0);
+  assert.equal(await hook(payment), 204);
+  assert.equal(await hook(payment, "order.paid"), 204);
+  assert.equal((await request(buyer, confirm)).status, "paid");
+  const full = (await request(buyer)).workspace;
+  assert.equal(full.payments.length, 2);
+  assert.equal(revenue(full, 7).today, 400);
+  assert.equal(full.openOrders.length, 0);
+  assert.ok(full.jobs.every((j) => j.stage === 4 && j.paid === j.fee));
+  await request(buyer, purchase, "", 409);
+  const fileQuery = "?job=" + full.jobs[0].id;
+  await request(buyer, null, fileQuery, 302);
+  await request(
+    admin,
+    { action: "void", job: full.payments[0].job, id: full.payments[0].id },
+    "",
+    409,
+  );
+  const project = {
+    action: "project",
+    stage: 1,
+    fee: 6500,
+    title: "Client film",
+    due: "",
+    notes: "",
+    client: customer.workspace.user.id,
+  };
+  await request(admin, project, "", 400);
+  const invite = await request(admin, {
+    action: "invite",
+    name: "Other",
+    email: "other@example.org",
+  });
+  const other = await login("other@example.org", invite.invite);
+  await request(other.cookie, { action: "checkPayment", id: checkout.id }, "", 404);
+  await request(other.cookie, null, fileQuery, 404);
+  const task = (
+    await request(admin, { ...project, client: other.workspace.user.id })
+  ).workspace.jobs.find((j) => !j.product);
+  await request(admin, {
+    action: "payment",
+    id: randomUUID(),
+    job: task.id,
+    amount: 500,
+    day: dayIST(),
+    method: "UPI",
+    reference: "",
+  });
+  const balance = { action: "checkout", job: task.id, amount: 6000 };
+  await request(buyer, balance, "", 404);
+  const work = (await request(other.cookie, balance)).checkout;
+  assert.equal(work.amount, 600000);
+  const p2 = { ...payment, order_id: work.order, id: "pay_demo0002", amount: work.amount };
+  payments.push(p2);
+  const done = {
+    action: "confirm",
+    id: work.id,
+    razorpay_order_id: work.order,
+    razorpay_payment_id: p2.id,
+    razorpay_signature: mac(secret, work.order + "|" + p2.id),
+  };
+  assert.equal((await request(other.cookie, done)).status, "paid");
+  assert.equal(
+    (await request(other.cookie, { action: "checkPayment", id: work.id })).status,
+    "paid",
+  );
+  assert.equal((await request(other.cookie)).workspace.jobs[0].stage, 1);
+  assert.equal(revenue((await request(admin)).workspace, 7).total, 6900);
+  admin = (await request(admin, { action: "gateway", enabled: false, password })).cookie;
+  assert.equal((await request("", null, "?catalog=1")).paymentsOnline, false);
+  await request(other.cookie, balance, "", 503);
+  payment.status = "refunded";
+  payment.amount_refunded = payment.amount;
+  assert.equal(await hook(payment, "refund.processed"), 204);
+  assert.equal(await hook(payment), 204);
+  await request(buyer, null, fileQuery, 404);
+  assert.equal(revenue((await request(admin)).workspace, 7).total, 6500);
+  assert.equal(
+    (await request(admin, { action: "gateway", enabled: true, password })).workspace.paymentsOnline,
+    true,
+  );
 });

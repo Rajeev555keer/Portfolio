@@ -32,6 +32,7 @@ import {
   type Job,
   type Workspace,
 } from "@/lib/studio";
+import { GatewaySettings, PayButton, PendingPayments } from "./Payments";
 import { mediaUrl } from "@/lib/studio-api";
 import { software } from "@/lib/store";
 import type { Sheet } from "./StudioForm";
@@ -40,7 +41,7 @@ type Controls = {
   data: Workspace;
   open: (s: Sheet) => void;
   busy: boolean;
-  run: (body: Record<string, unknown>, message: string) => Promise<void>;
+  run: (body?: Record<string, unknown>, message?: string) => Promise<void>;
 };
 type Props = Controls & { screen: string; change: (s: string) => void };
 const menus = [
@@ -315,6 +316,9 @@ function WorkCard({ data, job, open, busy, run }: Controls & { job: Job }) {
         </button>
         {pdfError && <div role="alert">Invoice unavailable. Try again.</div>}
       </div>
+      {!admin && !settled && data.paymentsOnline && (
+        <PayButton amount={job.fee - job.paid} job={job.id} done={() => void run()} />
+      )}
       {job.delivery ? (
         <a className="hub-primary" href={mediaUrl(job.id, "delivery")}>
           <Download />
@@ -368,6 +372,7 @@ export function Dashboard(props: Props) {
           <h2>Your projects &amp; orders</h2>
           <span className="hub-badge">{jobs.length}</span>
         </div>
+        <PendingPayments data={data} run={run} />
         {!jobs.length && (
           <div className="hub-card hub-empty">
             <Files />
@@ -416,7 +421,9 @@ export function Dashboard(props: Props) {
               const description = !person.enabled
                 ? "Suspended"
                 : person.joined
-                  ? "Active"
+                  ? person.shopper
+                    ? "Store buyer"
+                    : "Active"
                   : person.inviteUntil > Date.now()
                     ? "Invited"
                     : "Invite expired";
@@ -427,6 +434,12 @@ export function Dashboard(props: Props) {
                     <small className="hub-badge">{description}</small>
                   </div>
                   <p>{person.email}</p>
+                  {!!person.shopper && (
+                    <p>
+                      For private projects, verify this buyer via Manage → Reset access and share
+                      the invitation directly.
+                    </p>
+                  )}
                   <div className="hub-metrics">
                     <div>
                       Projects &amp; orders<b>{list.length}</b>
@@ -442,7 +455,7 @@ export function Dashboard(props: Props) {
                     >
                       Manage
                     </button>
-                    {!!person.enabled && (
+                    {!!person.enabled && !person.shopper && (
                       <button
                         className="hub-primary"
                         onClick={() => open({ kind: "project", clientId: person.id })}
@@ -570,10 +583,9 @@ export function Dashboard(props: Props) {
                 Log payment
               </button>
             </div>
-            <p>
-              Record confirmed payments manually. Product downloads unlock when the balance reaches
-              zero.
-            </p>
+            <GatewaySettings data={data} run={run} busy={busy} />
+            <PendingPayments data={data} run={run} />
+            <p>Log offline payments manually. Verified online receipts appear automatically.</p>
             <h3>Product orders</h3>
             {!data.jobs.some((j) => j.product) && <p>No product orders yet.</p>}
             {data.jobs
@@ -596,6 +608,12 @@ export function Dashboard(props: Props) {
                     {customer?.name} · {p.method} · {when(p.day)}
                   </p>
                   {p.reference && <p>{p.reference}</p>}
+                  {!p.voided && p.checkout && (
+                    <details className="pay-pending">
+                      <summary>Check refund status</summary>
+                      <PayButton amount={p.amount} checkId={p.checkout} done={() => void run()} />
+                    </details>
+                  )}
                   {p.voided ? (
                     <small>Reversed</small>
                   ) : (
@@ -604,12 +622,16 @@ export function Dashboard(props: Props) {
                         <CircleCheck />
                         Received
                       </span>
-                      <button
-                        className="hub-plain"
-                        onClick={() => open({ kind: "void", jobId: p.job, paymentId: p.id })}
-                      >
-                        Reverse entry
-                      </button>
+                      {p.method === "Razorpay" ? (
+                        <small>Online payment</small>
+                      ) : (
+                        <button
+                          className="hub-plain"
+                          onClick={() => open({ kind: "void", jobId: p.job, paymentId: p.id })}
+                        >
+                          Reverse entry
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>

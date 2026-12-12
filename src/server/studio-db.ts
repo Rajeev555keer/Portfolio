@@ -36,6 +36,19 @@ CREATE TABLE IF NOT EXISTS payments(
  id TEXT PRIMARY KEY, job TEXT NOT NULL REFERENCES jobs(id), amount INTEGER NOT NULL CHECK(amount>0),
  day TEXT NOT NULL, method TEXT NOT NULL, reference TEXT NOT NULL, created INTEGER NOT NULL, voided INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS gateway(
+ id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL, hint TEXT NOT NULL, hooked INTEGER NOT NULL, sealed TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS shoppers(person TEXT PRIMARY KEY REFERENCES users(id));
+CREATE TABLE IF NOT EXISTS pay_orders(
+ id TEXT PRIMARY KEY, client TEXT NOT NULL REFERENCES users(id), provider TEXT NOT NULL UNIQUE,
+ summary TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount>0), lines TEXT NOT NULL, created INTEGER NOT NULL,
+ state TEXT NOT NULL DEFAULT 'pending', payment TEXT UNIQUE, updated INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pay_client ON pay_orders(client,state,created);
+CREATE TABLE IF NOT EXISTS pay_lines(
+ receipt TEXT PRIMARY KEY REFERENCES payments(id), checkout TEXT NOT NULL REFERENCES pay_orders(id)
+);
 CREATE INDEX IF NOT EXISTS by_client ON jobs(client);
 CREATE INDEX IF NOT EXISTS by_job ON payments(job);
 `;

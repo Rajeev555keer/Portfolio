@@ -13,6 +13,14 @@ import {
   session,
   type User,
 } from "./studio-auth.ts";
+import { configure, gateway } from "./gateway.ts";
+import {
+  startPayment,
+  checkPayment,
+  outstanding,
+  couponCode as discount,
+  couponPercent as percent,
+} from "./checkout.ts";
 import { dayIST } from "../lib/studio.ts";
 
 const id = z.string().uuid();
@@ -20,11 +28,6 @@ const title = z.string().trim().min(1).max(100);
 const text = z.string().trim().max(1000);
 const day = z.string().date();
 const amount = z.number().int().min(0).max(100000000);
-const discount = z
-  .string()
-  .trim()
-  .toUpperCase()
-  .regex(/^[A-Z0-9_-]{3,24}$/);
 const base = {
   "Cache-Control": "private, no-store",
   "X-Content-Type-Options": "nosniff",
@@ -72,13 +75,17 @@ function state(db: DB, user: User) {
      ${admin ? ",j.notes,j.imported,j.finalFile!='' AS attached" : ""} FROM jobs j${scope} ORDER BY j.updated DESC`,
     )
     .all(...params);
+  const connection = gateway(db);
   return {
     user,
+    paymentsOnline: connection.enabled,
+    ...(admin ? { gateway: connection } : {}),
+    openOrders: outstanding(db, user),
     jobs,
     clients: admin
       ? db
           .prepare(
-            "SELECT id,email,name,enabled,joined,inviteUntil FROM users WHERE role='client' ORDER BY name COLLATE NOCASE",
+            "SELECT id,email,name,enabled,joined,inviteUntil,EXISTS(SELECT 1 FROM shoppers WHERE person=users.id) AS shopper FROM users WHERE role='client' ORDER BY name COLLATE NOCASE",
           )
           .all()
       : [],
@@ -89,7 +96,9 @@ function state(db: DB, user: User) {
     payments: db
       .prepare(
         "SELECT p.id,p.job,p.amount,p.day,p.method,p.created,p.voided," +
-          (admin ? "p.reference" : "'' AS reference") +
+          (admin
+            ? "(SELECT checkout FROM pay_lines WHERE receipt=p.id) AS checkout,p.reference"
+            : "'' AS reference") +
           " FROM payments p JOIN jobs j ON p.job=j.id" +
           scope +
           " ORDER BY p.day DESC,p.created DESC",
@@ -108,13 +117,6 @@ function owned(db: DB, user: User, key: unknown) {
   const job = db.prepare("SELECT * FROM jobs WHERE id=?").get(id.parse(key));
   check(job && (user.role === "admin" || job.client === user.id), "Project not found.", 404);
   return job;
-}
-function percent(db: DB, input: unknown) {
-  const coupon = db
-    .prepare("SELECT percent FROM coupons WHERE code=? AND active=1 AND expires>=?")
-    .get(discount.parse(input), dayIST());
-  check(coupon, "Coupon is invalid or expired.");
-  return Number(coupon.percent);
 }
 async function verifyFile(path: string, preview = false) {
   file.parse(path);
@@ -221,6 +223,10 @@ async function manage(db: DB, body: Record<string, unknown>) {
     }
     case "project": {
       const v = projectData.parse(body);
+      check(
+        !db.prepare("SELECT 1 FROM shoppers WHERE person=?").get(v.client),
+        "Send a private invitation and have the buyer activate it before sharing a client project.",
+      );
       const current = v.id
         ? db
             .prepare("SELECT * FROM jobs WHERE id=? AND product='' AND client=?")
@@ -375,6 +381,11 @@ async function manage(db: DB, body: Record<string, unknown>) {
       check(entry, "Project not found.");
       if (body.action === "void") {
         check(
+          !db.prepare("SELECT 1 FROM pay_lines WHERE receipt=?").get(id.parse(body.id)),
+          "Manage gateway refunds in Razorpay.",
+          409,
+        );
+        check(
           db
             .prepare("UPDATE payments SET voided=? WHERE job=? AND id=? AND voided=0")
             .run(now, job, id.parse(body.id)).changes,
@@ -455,6 +466,7 @@ export async function studio(req: Request) {
     return await database(async (db) => {
       if (!post && url.searchParams.has("catalog")) {
         return json({
+          paymentsOnline: gateway(db).enabled,
           products: db
             .prepare(
               "SELECT " + listColumns + " FROM products WHERE active=1 ORDER BY created DESC",
@@ -462,8 +474,22 @@ export async function studio(req: Request) {
             .all(),
         });
       }
-      if (body.action === "login") {
-        const auth = await authenticate(db, req, body);
+      if (body.action === "login" || body.action === "register") {
+        if (body.action === "register") {
+          check(
+            gateway(db).enabled && db.prepare("SELECT 1 FROM products WHERE active=1").get(),
+            "Store checkout is not available.",
+            403,
+          );
+          check(
+            !db
+              .prepare("SELECT 1 FROM sessions WHERE token=? AND expires>?")
+              .get(session(req), Date.now()),
+            "Sign out before creating another account.",
+            409,
+          );
+        }
+        const auth = await authenticate(db, req, body, body.action === "register");
         if (!auth) return json({ error: "Check your email, password and activation code." }, 401);
         const user = db
           .prepare("SELECT id,email,name,role FROM users WHERE id=?")
@@ -479,6 +505,17 @@ export async function studio(req: Request) {
       if (!post && url.searchParams.has("job")) return download(db, user, url);
       let extra = {};
       if (post) {
+        if (body.action === "gateway") {
+          if (user.role !== "admin") return forbid();
+          const auth = await authenticate(db, req, { email: user.email, password: body.password });
+          if (!auth || auth.id !== user.id)
+            return json({ error: "Check your admin password." }, 403);
+          await configure(db, body);
+          return json({ workspace: state(db, user) }, 200, cookie(req, auth.token));
+        }
+        if (body.action === "checkout") return json(await startPayment(db, user, body));
+        if (body.action === "confirm" || body.action === "checkPayment")
+          return json(await checkPayment(db, user, body));
         if (body.action === "revision") {
           if (user.role !== "client") return forbid();
           const job = owned(db, user, body.job);

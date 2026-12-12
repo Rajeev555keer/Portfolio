@@ -4,6 +4,7 @@ import { useState } from "react";
 import { plans, addOns, comparison } from "@/data/pricing";
 import { planService } from "@/data/brief";
 import { MagneticButton } from "./MagneticButton";
+import { TiltCard } from "./TiltCard";
 import { Reveal } from "./Reveal";
 import { SectionHeading } from "./SectionHeading";
 import { cn } from "@/lib/utils";
@@ -74,61 +75,63 @@ export function Pricing() {
         <div className="mt-12 grid items-start gap-5 lg:grid-cols-3">
           {plans.map((p, i) => (
             <Reveal key={p.id} delay={i * 0.08}>
-              <article
-                className={cn(
-                  "glass relative flex h-full flex-col rounded-3xl p-7 transition-all duration-500 hover:-translate-y-1.5",
-                  p.popular && "border-primary/45 shadow-[var(--glow-cyan)]",
-                )}
-              >
-                {p.popular ? (
-                  <span className="absolute -top-3 left-7 rounded-full bg-primary px-3 py-1 text-[10px] font-semibold tracking-widest text-primary-foreground uppercase">
-                    Most popular
-                  </span>
-                ) : null}
-                <h3 className="text-lg font-semibold">{p.name}</h3>
-                <p className="mt-2 text-sm text-muted-foreground">{p.blurb}</p>
+              <TiltCard angle={4} className="rounded-3xl">
+                <article
+                  className={cn(
+                    "glass relative flex h-full flex-col rounded-3xl p-7 transition-all duration-500",
+                    p.popular && "border-primary/45 shadow-[var(--glow-cyan)]",
+                  )}
+                >
+                  {p.popular ? (
+                    <span className="absolute -top-3 left-7 rounded-full bg-primary px-3 py-1 text-[10px] font-semibold tracking-widest text-primary-foreground uppercase">
+                      Most popular
+                    </span>
+                  ) : null}
+                  <h3 className="text-lg font-semibold">{p.name}</h3>
+                  <p className="mt-2 text-sm text-muted-foreground">{p.blurb}</p>
 
-                <div className="mt-6 flex items-end gap-2">
-                  <AnimatePresence mode="popLayout" initial={false}>
-                    <motion.span
-                      key={mode + p.id}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -10 }}
-                      transition={{ duration: 0.25 }}
-                      className="font-display text-4xl font-semibold"
+                  <div className="mt-6 flex items-end gap-2">
+                    <AnimatePresence mode="popLayout" initial={false}>
+                      <motion.span
+                        key={mode + p.id}
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -10 }}
+                        transition={{ duration: 0.25 }}
+                        className="font-display text-4xl font-semibold"
+                      >
+                        {mode === "video" ? p.perVideo : p.monthly}
+                      </motion.span>
+                    </AnimatePresence>
+                    <span className="pb-1.5 text-xs text-muted-foreground">
+                      {mode === "video" ? "/ video" : `/ month · ${p.monthlyNote}`}
+                    </span>
+                  </div>
+
+                  <ul className="mt-6 flex-1 space-y-2.5">
+                    {p.features.map((f) => (
+                      <li key={f} className="flex gap-2.5 text-sm text-muted-foreground">
+                        <Check className="mt-0.5 size-4 shrink-0 text-primary" />
+                        {f}
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="mt-7">
+                    <MagneticButton
+                      to="/start"
+                      search={{
+                        service: planService[p.id],
+                        ...(mode === "monthly" ? { monthly: "true" } : {}),
+                      }}
+                      variant={p.popular ? "primary" : "outline"}
+                      className="w-full"
                     >
-                      {mode === "video" ? p.perVideo : p.monthly}
-                    </motion.span>
-                  </AnimatePresence>
-                  <span className="pb-1.5 text-xs text-muted-foreground">
-                    {mode === "video" ? "/ video" : `/ month · ${p.monthlyNote}`}
-                  </span>
-                </div>
-
-                <ul className="mt-6 flex-1 space-y-2.5">
-                  {p.features.map((f) => (
-                    <li key={f} className="flex gap-2.5 text-sm text-muted-foreground">
-                      <Check className="mt-0.5 size-4 shrink-0 text-primary" />
-                      {f}
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="mt-7">
-                  <MagneticButton
-                    to="/start"
-                    search={{
-                      service: planService[p.id],
-                      ...(mode === "monthly" ? { monthly: "true" } : {}),
-                    }}
-                    variant={p.popular ? "primary" : "outline"}
-                    className="w-full"
-                  >
-                    Order Now
-                  </MagneticButton>
-                </div>
-              </article>
+                      Order Now
+                    </MagneticButton>
+                  </div>
+                </article>
+              </TiltCard>
             </Reveal>
           ))}
         </div>

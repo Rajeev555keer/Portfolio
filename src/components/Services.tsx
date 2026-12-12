@@ -1,5 +1,6 @@
 import { Film, Smartphone, Image, Sparkles, PenTool, Handshake } from "lucide-react";
 import { services } from "@/data/pricing";
+import { TiltCard } from "./TiltCard";
 import { Reveal } from "./Reveal";
 import { SectionHeading } from "./SectionHeading";
 
@@ -22,12 +23,14 @@ export function Services() {
             const Icon = icons[s.icon];
             return (
               <Reveal key={s.title} delay={i * 0.06}>
-                <article className="group glass relative h-full overflow-hidden rounded-2xl p-7 transition-all duration-500 hover:-translate-y-1.5 hover:border-primary/40">
-                  <div className="absolute inset-x-0 -top-24 h-40 bg-primary/10 opacity-0 blur-3xl transition-opacity duration-500 group-hover:opacity-100" />
-                  <Icon className="size-6 text-primary transition-transform duration-500 group-hover:scale-110" />
-                  <h3 className="mt-5 text-lg font-semibold">{s.title}</h3>
-                  <p className="mt-2 text-sm text-muted-foreground">{s.description}</p>
-                </article>
+                <TiltCard angle={4}>
+                  <article className="group glass relative h-full overflow-hidden rounded-2xl p-7 transition-all duration-500 hover:border-primary/40">
+                    <div className="absolute inset-x-0 -top-24 h-40 bg-primary/10 opacity-0 blur-3xl transition-opacity duration-500 group-hover:opacity-100" />
+                    <Icon className="size-6 text-primary transition-transform duration-500 group-hover:scale-110" />
+                    <h3 className="mt-5 text-lg font-semibold">{s.title}</h3>
+                    <p className="mt-2 text-sm text-muted-foreground">{s.description}</p>
+                  </article>
+                </TiltCard>
               </Reveal>
             );
           })}

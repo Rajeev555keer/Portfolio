@@ -307,3 +307,59 @@
     filter: brightness(1);
   }
 }
+
+/* The two clips expose a narrow strip of light between the outgoing and incoming views. */
+@media (prefers-reduced-motion: no-preference) {
+  body > header {
+    view-transition-name: site-header;
+  }
+
+  :root:active-view-transition-type(page) {
+    --page-wipe: 540ms cubic-bezier(0.65, 0, 0.25, 1) both;
+  }
+
+  ::view-transition {
+    pointer-events: none;
+  }
+
+  ::view-transition-image-pair(root) {
+    background: linear-gradient(180deg, #126176, var(--primary) 36%, #daffff 55%, #13938e);
+  }
+
+  ::view-transition-old(root) {
+    animation: wipe-out var(--page-wipe);
+    mix-blend-mode: normal;
+  }
+
+  ::view-transition-new(root) {
+    animation: wipe-in var(--page-wipe);
+    mix-blend-mode: normal;
+  }
+
+  ::view-transition-old(site-header) {
+    display: none;
+  }
+
+  ::view-transition-new(site-header) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+}
+
+@keyframes wipe-out {
+  from {
+    clip-path: polygon(-2% 0, 110% 0, 110% 100%, -10% 100%);
+  }
+  to {
+    clip-path: polygon(110% 0, 110% 0, 110% 100%, 102% 100%);
+  }
+}
+
+@keyframes wipe-in {
+  from {
+    clip-path: polygon(0 0, calc(-2% - 2px) 0, calc(-10% - 2px) 100%, 0 100%);
+  }
+  to {
+    clip-path: polygon(0 0, calc(110% - 2px) 0, calc(102% - 2px) 100%, 0 100%);
+  }
+}

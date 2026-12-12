@@ -1,5 +1,6 @@
 import { BookOpen, ChevronLeft, ChevronRight, Maximize2 } from "lucide-react";
 import { useId, useState } from "react";
+import { TiltCard } from "./TiltCard";
 import { HorrorLayerReveal } from "./HorrorLayerReveal";
 import type { Project } from "@/data/projects";
 
@@ -93,20 +94,22 @@ export function ThumbnailBook({
           data-turn={page.direction}
           className="thumbnail-book-page rounded-l-sm rounded-r-2xl p-3 pl-5 text-slate-950 sm:p-5 sm:pl-8"
         >
-          <button
-            type="button"
-            aria-label={`View full-size thumbnail: ${project.title}`}
-            onClick={() => onOpen(index)}
-            className="group relative block aspect-video w-full overflow-hidden rounded-lg bg-slate-950 focus-visible:outline-teal-800"
-          >
-            <img src={project.image} alt={project.title} className="size-full object-contain" />
-            <span
-              className="absolute right-2 bottom-2 grid size-10 place-items-center rounded-full border border-white/20 bg-slate-950/85 text-white transition-colors group-hover:bg-teal-900 sm:right-3 sm:bottom-3"
-              aria-hidden="true"
+          <TiltCard angle={4} className="rounded-lg">
+            <button
+              type="button"
+              aria-label={`View full-size thumbnail: ${project.title}`}
+              onClick={() => onOpen(index)}
+              className="group relative block aspect-video w-full overflow-hidden rounded-lg bg-slate-950 focus-visible:outline-teal-800"
             >
-              <Maximize2 className="size-4" />
-            </span>
-          </button>
+              <img src={project.image} alt={project.title} className="size-full object-contain" />
+              <span
+                className="absolute right-2 bottom-2 grid size-10 place-items-center rounded-full border border-white/20 bg-slate-950/85 text-white transition-colors group-hover:bg-teal-900 sm:right-3 sm:bottom-3"
+                aria-hidden="true"
+              >
+                <Maximize2 className="size-4" />
+              </span>
+            </button>
+          </TiltCard>
           <div className="px-1 pt-3 pb-1 sm:pt-5 sm:pb-2">
             <p className="font-mono text-xs text-teal-800">{project.format}</p>
             <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">

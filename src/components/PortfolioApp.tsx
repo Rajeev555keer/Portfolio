@@ -1,6 +1,13 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { motion } from "motion/react";
-import { Download, Film, House, IndianRupee, Send } from "lucide-react";
+import {
+  Download,
+  Film,
+  FolderOpen,
+  House,
+  IndianRupee,
+  Send,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   Dialog,
@@ -14,6 +21,7 @@ type InstallEvent = Event & { prompt: () => Promise<unknown> };
 const tabs = [
   { to: "/", label: "Home", icon: House },
   { to: "/portfolio", label: "Portfolio", icon: Film },
+  { to: "/free-resources", label: "Free Resources", icon: FolderOpen },
   { to: "/pricing", label: "Pricing", icon: IndianRupee },
   { to: "/start", label: "Hire me", icon: Send },
 ] as const;
@@ -30,7 +38,7 @@ export function AppNavigation() {
           key={to}
           to={to}
           activeOptions={{ exact: true }}
-          className="relative isolate flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground data-[status=active]:text-primary"
+          className="relative isolate flex h-16 flex-col items-center justify-center gap-1 text-center text-xs leading-tight font-medium text-muted-foreground data-[status=active]:text-primary"
           data-project={
             to === "/portfolio" && path.startsWith("/work/")
               ? "active"

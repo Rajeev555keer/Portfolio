@@ -2,6 +2,8 @@ import { LookFrame } from "./ColorPresets";
 import { useId } from "react";
 import { LayoutGrid } from "lucide-react";
 import type { Pack, Tool } from "@/lib/store";
+import capcut from "@/assets/capcut.webp";
+import davinciResolve from "@/assets/davinci-resolve.png";
 
 export function SoftwareMark({ tool }: { tool?: Tool }) {
   return (
@@ -12,27 +14,8 @@ export function SoftwareMark({ tool }: { tool?: Tool }) {
         "Pr"
       ) : tool === "ae" ? (
         "Ae"
-      ) : tool === "cc" ? (
-        <svg
-          viewBox="0 0 40 40"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3.5"
-          strokeLinejoin="round"
-        >
-          <path d="M4 5 36 29H7V11H36L4 35" />
-        </svg>
       ) : (
-        <svg viewBox="0 0 40 40">
-          {["#38c5f4", "#f54355", "#f8d044"].map((fill, i) => (
-            <path
-              key={fill}
-              fill={fill}
-              transform={"rotate(" + 120 * i + " 20 21)"}
-              d="M20 20C15 20 12 13 12 9A8 8 0 0 1 28 9C28 13 25 20 20 20"
-            />
-          ))}
-        </svg>
+        <img src={tool === "cc" ? capcut : davinciResolve} alt="" draggable={false} />
       )}
     </span>
   );

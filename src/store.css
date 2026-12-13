@@ -99,10 +99,13 @@
   box-shadow: inset 0 0 0 1px #8080b023, 0 .35rem .8rem -.55rem #0e0a4066;
 }
 .software-mark svg { width: 70%; height: 70%; }
+.software-mark img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .software-mark[data-tool="pr"] { background: #090749; color: #aba6ff; }
 .software-mark[data-tool="ae"] { background: #17104d; color: #c09cff; }
-.software-mark[data-tool="dr"] { background: linear-gradient(#172841,#131a23); }
-.software-mark[data-tool="cc"] { background: #fff; color: #0a0910; }
+.software-mark[data-tool="dr"] { background: transparent; }
+.software-mark[data-tool="dr"] img { scale: 1.035; }
+.software-mark[data-tool="cc"] { background: #fff; }
+.software-mark[data-tool="cc"] img { border-radius: inherit; }
 
 /* Cards and cover graphics */
 .store-heading { justify-content: space-between; gap: .35rem; }

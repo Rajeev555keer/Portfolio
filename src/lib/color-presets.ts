@@ -26,6 +26,16 @@ export const grades = [
     detail: "Black and white",
     matrix: Array.from({ length: 3 }, () => [0.25, 0.79, 0.09, -0.05]),
   },
+  {
+    id: "rose-dusk",
+    name: "Rose Dusk",
+    detail: "Soft pink highlights",
+    matrix: [
+      [1.015, 0.06, -0.035, 0.02],
+      [0.03, 0.9, 0.015, 0.004],
+      [0.09, -0.05, 0.915, 0.046],
+    ],
+  },
 ];
 export type Grade = (typeof grades)[number];
 

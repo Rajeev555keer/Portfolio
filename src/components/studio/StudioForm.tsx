@@ -29,6 +29,8 @@ export type Sheet = {
   email?: string;
   paymentId?: string;
   productId?: string;
+  collection?: boolean;
+  useDraft?: boolean;
 };
 type Props = {
   sheet: Sheet;
@@ -44,7 +46,10 @@ type Props = {
 export function StudioForm({ sheet, data, close, error, busy, run, progress, setProgress }: Props) {
   const { kind } = sheet;
   const product = data.products.find((p) => p.id === sheet.productId);
-  const [productKind, setProductKind] = useState<string>(product?.kind ?? "Plugin");
+  const collection = sheet.collection;
+  const [productKind, setProductKind] = useState<string>(
+    product?.kind ?? (collection ? "LUTs" : "Plugin"),
+  );
   const [licensing, setLicensing] = useState<string>(product?.licensing ?? "none");
   const [replaceFile, setReplaceFile] = useState(false);
   const current = data.jobs.find((j) => j.id === sheet.jobId);
@@ -124,7 +129,7 @@ export function StudioForm({ sheet, data, close, error, busy, run, progress, set
       if (!(part instanceof File) || !part.name) return undefined;
       setUploading(true);
       setProgress("Uploading " + label + "…");
-      return uploadAsset(part, (n) => setProgress(label + " · " + n + "%"));
+      return uploadAsset(part, (n) => setProgress(label + " · " + n + "%"), key === "demo");
     };
     sending.current = true;
     try {
@@ -182,7 +187,11 @@ export function StudioForm({ sheet, data, close, error, busy, run, progress, set
             return;
           }
           const file = await readFile("file", "Product");
+          const demo = await readFile("demo", "Public video");
           const library = {
+            demo: demo ?? (get("removeDemo") ? "" : undefined),
+            compatibility: get("compatibility"),
+            contents: get("contents"),
             version: get("version") || product?.version,
             guide: get("guide"),
             notes: get("notes"),
@@ -202,6 +211,7 @@ export function StudioForm({ sheet, data, close, error, busy, run, progress, set
               name: get("name"),
               description: get("description"),
               price: Number(get("price")),
+              useDraft: sheet.useDraft,
               tool: get("tool"),
               kind: get("kind"),
               ...library,
@@ -488,11 +498,26 @@ export function StudioForm({ sheet, data, close, error, busy, run, progress, set
               <>
                 <label>
                   Product name
-                  <input required name="name" maxLength={100} />
+                  <input
+                    required
+                    name="name"
+                    maxLength={100}
+                    defaultValue={collection ? "RK Color Studio" : ""}
+                  />
                 </label>
                 <label>
                   Description
-                  <textarea name="description" required maxLength={1000} rows={3} />
+                  <textarea
+                    name="description"
+                    required
+                    maxLength={1000}
+                    rows={3}
+                    defaultValue={
+                      collection
+                        ? "Six creative looks for recaps, reels and short films. Shift from sunlit gold and soft pastels to cool coastal tones and crisp monochrome."
+                        : ""
+                    }
+                  />
                 </label>
                 <label>
                   Software
@@ -527,16 +552,29 @@ export function StudioForm({ sheet, data, close, error, busy, run, progress, set
                     max="100000000"
                   />
                 </label>
-                <label>
-                  Product file
-                  <input
-                    name="file"
-                    type="file"
-                    required
-                    accept=".zip,.rar,.7z,.mogrt,.ffx,.cube,.prfpset,.drfx"
-                  />
-                </label>
-                <p>Use a ZIP for multi-file products. Up to 512 MB. Only the listing is public.</p>
+                {sheet.useDraft ? (
+                  <p>
+                    Private ZIP attached · RK Color Studio with six .cube files and a quick-start
+                    guide.
+                  </p>
+                ) : (
+                  <>
+                    <label>
+                      Product file
+                      <input
+                        name="file"
+                        type="file"
+                        required
+                        accept=".zip,.rar,.7z,.mogrt,.ffx,.cube,.prfpset,.drfx"
+                      />
+                    </label>
+                    <p>
+                      {collection
+                        ? "Select RK-Color-Studio.zip as the product and the matching MP4 as the public demo below."
+                        : "Use a ZIP for multi-file products. Up to 512 MB. Buyers receive the product file after payment."}
+                    </p>
+                  </>
+                )}
               </>
             )}
             {kind === "release" && product && (
@@ -571,6 +609,60 @@ export function StudioForm({ sheet, data, close, error, busy, run, progress, set
             )}
             {(kind === "product" || kind === "release") && (
               <>
+                <h3>Public product page</h3>
+                <label>
+                  Software versions &amp; operating systems
+                  <input
+                    name="compatibility"
+                    maxLength={180}
+                    placeholder="Supported versions, Windows or macOS"
+                    defaultValue={
+                      product?.compatibility ??
+                      (collection
+                        ? "Desktop editors with 33-point .cube LUT support on Windows or macOS. Use standard SDR footage."
+                        : "")
+                    }
+                  />
+                </label>
+                <label>
+                  What’s included
+                  <textarea
+                    name="contents"
+                    maxLength={600}
+                    rows={3}
+                    placeholder="One item per line"
+                    defaultValue={
+                      product?.contents ??
+                      (collection
+                        ? "6 original .cube LUTs · 33 × 33 × 33\nHoney Light, Blue Hour, Mist, Coast, Bordeaux and Ink\nQuick-start guide"
+                        : "")
+                    }
+                  />
+                </label>
+                {sheet.useDraft ? (
+                  <p>
+                    Attached public demo · 18-second comparison of all six looks. It will appear
+                    with your listing.
+                  </p>
+                ) : (
+                  <>
+                    <label>
+                      {product?.demo ? "Replace public demo video" : "Public demo video"}
+                      <input type="file" name="demo" accept="video/mp4,video/webm,.mp4,.webm" />
+                    </label>
+                    <p>
+                      Anyone can watch this MP4 or WebM while the listing is active. Use a separate
+                      demo with permission to share it.
+                    </p>
+                    {!!product?.demo && (
+                      <label className="hub-check">
+                        <input type="checkbox" name="removeDemo" />
+                        Remove current demo
+                      </label>
+                    )}
+                  </>
+                )}
+                <h3>Buyer downloads</h3>
                 {(kind === "product" || replaceFile) && (
                   <label>
                     Version number
@@ -599,7 +691,12 @@ export function StudioForm({ sheet, data, close, error, busy, run, progress, set
                   Installation guide
                   <textarea
                     name="guide"
-                    defaultValue={product?.guide}
+                    defaultValue={
+                      product?.guide ??
+                      (collection
+                        ? "Extract the ZIP. Correct white balance and exposure first. Load one .cube file as a creative LUT in your editor, then adjust intensity to taste. See the enclosed quick-start guide."
+                        : "")
+                    }
                     maxLength={4000}
                     rows={4}
                     placeholder="Add compatibility, setup and activation steps. Leave blank for basic instructions."

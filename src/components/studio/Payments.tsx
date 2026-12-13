@@ -307,6 +307,28 @@ export function GatewaySettings({ data, run, busy }: { data: Workspace; run: Run
             (g.webhook ? "Webhook secret saved" : "Webhook not configured")
           : "Connect your merchant account to accept online payments for published products and outstanding bills."}
       </p>
+      {g.hint && !mode && (
+        <>
+          <button
+            className="hub-secondary"
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void run(
+                { action: "verifyGateway" },
+                "Razorpay accepted the live keys. No charge was made.",
+              )
+            }
+          >
+            <RefreshCw /> Check live connection
+          </button>
+          <p>
+            {g.lastCapture
+              ? "Last confirmed app payment · " + when(g.lastCapture)
+              : "No confirmed live app payments yet."}
+          </p>
+        </>
+      )}
       {!mode ? (
         <div className="hub-pair">
           <button
@@ -549,6 +571,14 @@ export function CartCheckout({
           <b>To pay</b>
           <b>{money(amount)}</b>
         </div>
+      </div>
+      <div className="hub-line">
+        <Link className="hub-plain" target="_blank" rel="noopener" to="/refunds">
+          Refund policy <ExternalLink />
+        </Link>
+        <Link className="hub-plain" target="_blank" rel="noopener" to="/support">
+          Support <ExternalLink />
+        </Link>
       </div>
       {account === undefined ? (
         <p>Checking your account…</p>

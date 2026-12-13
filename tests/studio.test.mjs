@@ -30,7 +30,7 @@ export const presignUrl=async (token,opts)=>{
 };
 export const getDownloadUrl=url=>url+"?download=1";
 export const generateClientTokenFromReadWriteToken=async opts=>{
- if(opts.allowOverwrite||!opts.pathname.startsWith("assets/"))throw Error();
+ if(opts.allowOverwrite||!(opts.pathname.startsWith("assets/")||opts.pathname.startsWith("demos/")))throw Error();
  return "scoped-to-"+opts.pathname;
 };
 `;
@@ -100,6 +100,7 @@ test("one-use owner and invitations, private projects, delivery, receipts, order
     "release",
     "assignLicence",
     "upload",
+    "verifyGateway",
     "invite",
     "order",
     "coupon",
@@ -258,6 +259,9 @@ test("Razorpay checkout, retries, signed capture, private delivery, refunds and 
   const connected = await request(admin, config);
   admin = connected.cookie;
   assert.equal(connected.workspace.paymentsOnline, true);
+  const verified = await request(admin, { action: "verifyGateway" });
+  assert.equal(verified.workspace.gateway.lastCapture, null);
+  assert.equal(orders.length, 0);
   for (const value of [secret, webhook, key]) {
     assert.ok(!snapshot().includes(value));
     assert.ok(!JSON.stringify(connected).includes(value));
@@ -598,4 +602,105 @@ test("Library follows the buyer across devices, including releases, guides, keys
   await request(pc.cookie, { action: "logout" });
   await request(pc.cookie, { action: "licence", job: order }, "", 401);
   assert.equal((await request(mobile.cookie, { action: "licence", job: order })).licence, key);
+});
+
+test("public listing has a separate video, data stays private, wishlist follows the account", async () => {
+  resetStore();
+  const owner = await login("shop@example.org", startCode);
+  const admin = owner.cookie;
+  const invite = await request(admin, {
+    action: "invite",
+    name: "Client",
+    email: "buyer@example.org",
+  });
+  const user = (await login("buyer@example.org", invite.invite)).cookie;
+  const guestList = await request("", null, "?catalog=1");
+  assert.equal(guestList.wishlist, undefined);
+  const save = { action: "wishlist", ids: ["amber-film"], save: true };
+  await request("", save, "", 401);
+  await request(user, save);
+  await request(user, save);
+  const otherDevice = (await login("buyer@example.org")).cookie;
+  assert.deepEqual((await request(otherDevice, null, "?catalog=1")).wishlist, save.ids);
+  assert.deepEqual((await request(admin, null, "?catalog=1")).wishlist, []);
+  assert.deepEqual((await request(otherDevice, { ...save, save: false })).wishlist, []);
+  const file = (await request(admin, { action: "upload", name: "private.zip" })).path;
+  const video = (await request(admin, { action: "upload", name: "secret.mp4" })).path;
+  await request(admin, { action: "upload", demo: true, name: "leak.zip" }, "", 400);
+  const demo = (await request(admin, { action: "upload", demo: true, name: "preview.mp4" })).path;
+  const listing = {
+    action: "product",
+    name: "Color",
+    description: "Six looks",
+    price: 149,
+    kind: "LUTs",
+    tool: "pr",
+    contents: "6 LUTs",
+    compatibility: "33-point cube",
+    guide: "Buyer content",
+    file,
+    demo,
+  };
+  await request(admin, { ...listing, demo: video }, "", 400);
+  await request(admin, { ...listing, file: demo }, "", 400);
+  const published = (await request(admin, listing)).workspace.products[0];
+  const path = "?demo=" + published.id;
+  const pub = await request("", null, "?catalog=1");
+  assert.equal(pub.products.length, 1);
+  assert.equal(pub.products[0].bytes, 150);
+  assert.equal(pub.products[0].format, "ZIP");
+  assert.equal(pub.products[0].demo, 1);
+  assert.equal(pub.products[0].contents, "6 LUTs");
+  for (const part of [file, video, demo, "Buyer content"])
+    assert.ok(!JSON.stringify(pub).includes(part));
+  assert.equal(await request("", null, path, 302), "https://example.org/" + demo);
+  await request(admin, { action: "toggle", kind: "product", id: published.id, active: false });
+  await request("", null, path, 404);
+  await request(admin, { action: "toggle", kind: "product", id: published.id, active: true });
+  await request(admin, {
+    action: "release",
+    product: published.id,
+    revision: published.revision,
+    demo: "",
+    version: "1.0",
+  });
+  await request("", null, path, 404);
+  assert.equal((await request("", null, "?catalog=1")).products[0].bytes, 150);
+});
+
+test("a private draft can only be reviewed and published by the owner", async () => {
+  resetStore();
+  const owner = await login("creator@example.org", startCode);
+  const admin = owner.cookie;
+  const invite = await request(admin, {
+    action: "invite",
+    name: "Jane",
+    email: "jane@example.org",
+  });
+  const user = (await login("jane@example.org", invite.invite)).cookie;
+  process.env.RK_COLOR_STUDIO_V1 = "mock";
+  for (const part of ["status", "demo", "file"]) {
+    await request("", null, "?draft=" + part, 401);
+    await request(user, null, "?draft=" + part, 403);
+  }
+  assert.equal((await request(admin, null, "?draft=status")).ready, true);
+  assert.match(await request(admin, null, "?draft=demo", 302), /demos\//);
+  assert.match(await request(admin, null, "?draft=file", 302), /assets\//);
+  const listing = {
+    action: "product",
+    name: "RK Color Studio",
+    description: "Looks",
+    price: 149,
+    kind: "LUTs",
+    tool: "pr",
+    useDraft: true,
+  };
+  await request(user, listing, "", 403);
+  await request(admin, { ...listing, price: 0 }, "", 400);
+  assert.deepEqual((await request("", null, "?catalog=1")).products, []);
+  const product = (await request(admin, listing)).workspace.products[0];
+  assert.equal(product.demo, 1);
+  assert.equal((await request(admin, null, "?draft=status")).ready, false);
+  await request(admin, listing, "", 409);
+  delete process.env.RK_COLOR_STUDIO_V1;
 });

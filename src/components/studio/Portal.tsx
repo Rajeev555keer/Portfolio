@@ -23,7 +23,13 @@ import { StudioForm, type Sheet } from "./StudioForm";
 import profile from "@/assets/profile.png";
 
 const landing = () =>
-  typeof window !== "undefined" && window.location.hash === "#payments" ? "Payments" : "Overview";
+  typeof window === "undefined"
+    ? "Overview"
+    : window.location.hash === "#payments"
+      ? "Payments"
+      : window.location.hash === "#store"
+        ? "Store"
+        : "Overview";
 
 export function Portal({ local }: { local: ReactNode }) {
   const installed = useInstalled();
@@ -117,7 +123,7 @@ export function Portal({ local }: { local: ReactNode }) {
       void run();
     }
     function routeSection() {
-      if (window.location.hash === "#payments") setScreen(landing());
+      if (["#payments", "#store"].includes(window.location.hash)) setScreen(landing());
     }
     window.addEventListener("hashchange", routeSection);
     window.addEventListener("storage", reset);

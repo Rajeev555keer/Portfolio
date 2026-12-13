@@ -1,3 +1,4 @@
+import { colorMatrix } from "@/lib/color-presets";
 import { useId } from "react";
 import { LayoutGrid } from "lucide-react";
 import type { Pack, Tool } from "@/lib/store";
@@ -141,13 +142,30 @@ function Pattern({ id }: { id: string }) {
 }
 
 export function PackArt({ pack, box = false }: { pack: Pack; box?: boolean }) {
+  const filterId = "cover" + useId().replace(/[^A-Za-z0-9]/g, "");
   return (
     <span
       className={box ? "pack-art box-front" : "pack-art"}
       data-pack={pack.id}
       aria-hidden="true"
     >
-      <Pattern id={pack.id} />
+      {pack.grade && !box ? (
+        <>
+          <svg width="0" height="0" className="absolute">
+            <filter id={filterId} colorInterpolationFilters="sRGB">
+              <feColorMatrix type="matrix" values={colorMatrix(pack.grade)} />
+            </filter>
+          </svg>
+          <img
+            className="grade-thumb"
+            src="/videos/rk-poolside.jpg"
+            alt=""
+            style={{ filter: "url(#" + filterId + ")" }}
+          />
+        </>
+      ) : (
+        <Pattern id={pack.id} />
+      )}
       <b>{pack.artwork}</b>
       {box ? (
         <>

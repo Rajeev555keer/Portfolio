@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Pause, Play, Sparkles } from "lucide-react";
 import { useReducedMotion } from "motion/react";
-import { featured, software, type Pack } from "@/lib/store";
+import { software, type Pack } from "@/lib/store";
 import { PackArt } from "./PackArt";
 
 export function FeaturedPacks({
   open,
   busy,
+  featured,
 }: {
   open: (pack: Pack, source: HTMLElement) => void;
   busy: boolean;
+  featured: Pack[];
 }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -17,7 +19,7 @@ export function FeaturedPacks({
   const ref = useRef<HTMLElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const reduced = useReducedMotion();
-  const pack = featured[index];
+  const pack = featured[index % featured.length];
 
   useEffect(() => {
     if (!ref.current || !("IntersectionObserver" in window)) return;
@@ -31,7 +33,7 @@ export function FeaturedPacks({
       if (!document.hidden) setIndex((prev) => (prev + 1) % featured.length);
     }, 6500);
     return () => window.clearInterval(timer);
-  }, [paused, busy, reduced, visible]);
+  }, [paused, busy, reduced, visible, featured.length]);
 
   function select(next: number) {
     setPaused(true);
@@ -69,16 +71,23 @@ export function FeaturedPacks({
       >
         <span key={pack.id} className="banner-body">
           <span className="banner-label">
-            <Sparkles /> Featured {pack.kind === "Plugin" ? "plugin" : "pack"}
+            <Sparkles />{" "}
+            {pack.grade
+              ? "Free color preset"
+              : pack.kind === "Plugin"
+                ? "Featured plugin"
+                : "Featured pack"}
           </span>
           <strong>
             {pack.name.split(" ")[0]}
             <br />
             {pack.name.split(" ").slice(1).join(" ")}
           </strong>
-          <span className="banner-tool">{software[pack.tools[0]]}</span>
+          <span className="banner-tool">
+            {pack.grade ? "33-point .cube LUT" : software[pack.tools[0]]}
+          </span>
           <span className="banner-action">
-            Explore pack <ArrowUpRight />
+            {pack.grade ? "Watch demo" : "Explore pack"} <ArrowUpRight />
           </span>
           <span className="box-wrap">
             <PackArt pack={pack} box />

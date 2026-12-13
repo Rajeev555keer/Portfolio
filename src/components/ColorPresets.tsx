@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { Check, ChevronsLeftRight, Download, RefreshCw } from "lucide-react";
 import { grades, type Grade, cubePlanes, cubeSize, colorMatrix } from "@/lib/color-presets";
@@ -25,7 +26,7 @@ async function download(grade: Grade, report: (percent: number) => void) {
   }
 }
 
-export function DownloadPreset({ grade }: { grade: Grade }) {
+export function DownloadPreset({ grade, cta = false }: { grade: Grade; cta?: boolean }) {
   const [progress, setProgress] = useState<number | null>(null);
   const { notifyReady } = usePreferences();
   const feedback = useRef(notifyReady);
@@ -72,7 +73,7 @@ export function DownloadPreset({ grade }: { grade: Grade }) {
       >
         <span data-grade={grade.id} aria-hidden="true" />
         <span className="grow">
-          <strong>{grade.name}</strong>
+          <strong>{cta ? "Download free" : grade.name}</strong>
           <small>
             {busy
               ? "Preparing .cube"
@@ -80,7 +81,9 @@ export function DownloadPreset({ grade }: { grade: Grade }) {
                 ? "File ready · .cube"
                 : failed
                   ? "Couldn’t prepare file · Retry"
-                  : grade.detail + " · .cube"}
+                  : cta
+                    ? grade.name + " · .cube"
+                    : grade.detail + " · .cube"}
           </small>
         </span>
         {busy ? (
@@ -123,17 +126,27 @@ export function FreePresets() {
     <section className="lut-list" aria-label="Free Presets">
       <h2>Free Presets</h2>
       {grades.map((g) => (
-        <DownloadPreset key={g.id} grade={g} />
+        <div className="free-download" key={g.id}>
+          <DownloadPreset grade={g} />
+          <Link
+            to="/product/$productId"
+            params={{ productId: g.id }}
+            aria-label={"Watch " + g.name + " demo"}
+          >
+            Demo
+          </Link>
+        </div>
       ))}
     </section>
   );
 }
 
-export function CompareGrades() {
+export function CompareGrades({ preset }: { preset?: Grade }) {
   const id = useId().replace(/:/g, "");
   const [split, setSplit] = useState(60);
   const [loading, setLoading] = useState(true);
-  const [grade, setGrade] = useState(grades[0]);
+  const [selected, setGrade] = useState(grades[0]);
+  const grade = preset ?? selected;
   return (
     <section className="lut-demo">
       <h2>Before &amp; After Preview</h2>
@@ -148,14 +161,14 @@ export function CompareGrades() {
           </filter>
         </svg>
         <img
-          src="/videos/food-order-promo.jpg"
+          src={preset ? "/videos/rk-poolside.jpg" : "/videos/food-order-promo.jpg"}
           loading="lazy"
-          alt="Original frame from Food Order Promo"
+          alt={preset ? "Original poolside frame" : "Original frame from Food Order Promo"}
           onLoad={() => setLoading(false)}
           onError={() => setLoading(false)}
         />
         <img
-          src="/videos/food-order-promo.jpg"
+          src={preset ? "/videos/rk-poolside.jpg" : "/videos/food-order-promo.jpg"}
           loading="lazy"
           alt=""
           style={{ filter: "url(#" + id + ")" }}
@@ -175,18 +188,20 @@ export function CompareGrades() {
           aria-valuetext={split + "% original, " + (100 - split) + "% graded"}
         />
       </div>
-      <div className="lut-options" role="group" aria-label="Preview a color preset">
-        {grades.map((g) => (
-          <button
-            key={g.id}
-            type="button"
-            aria-pressed={grade.id === g.id}
-            onClick={() => setGrade(g)}
-          >
-            {g.name}
-          </button>
-        ))}
-      </div>
+      {!preset && (
+        <div className="lut-options" role="group" aria-label="Preview a color preset">
+          {grades.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              aria-pressed={grade.id === g.id}
+              onClick={() => setGrade(g)}
+            >
+              {g.name}
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

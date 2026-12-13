@@ -2,6 +2,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight,
   ChevronRight,
+  Heart,
+  LifeBuoy,
+  ReceiptText,
   FolderKanban,
   IndianRupee,
   Mail,
@@ -23,6 +26,9 @@ export const Route = createFileRoute("/profile")({
 const links = [
   { to: "/projects", label: "Projects", icon: FolderKanban },
   { to: "/library", label: "My Library", icon: Package },
+  { to: "/wishlist", label: "Wishlist", icon: Heart },
+  { to: "/support", label: "Order support", icon: LifeBuoy },
+  { to: "/refunds", label: "Refund policy", icon: ReceiptText },
   { to: "/pricing", label: "Pricing", icon: IndianRupee },
   { to: "/start", label: "Hire me", icon: Send },
   { to: "/about", label: "About Rajeev", icon: Video },

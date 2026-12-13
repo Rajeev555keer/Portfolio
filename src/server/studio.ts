@@ -1,3 +1,4 @@
+import { launchFiles } from "./launch-files.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { head, issueSignedToken, presignUrl, getDownloadUrl } from "@vercel/blob";
@@ -13,7 +14,8 @@ import {
   session,
   type User,
 } from "./studio-auth.ts";
-import { configure, gateway } from "./gateway.ts";
+import { demoPath, saveDetails, listings, savedItems, updateWishlist } from "./merchandise.ts";
+import { configure, gateway, verifyConnection } from "./gateway.ts";
 import {
   startPayment,
   checkPayment,
@@ -72,7 +74,7 @@ const projectData = z.object({
   client: id,
   imported: id.optional(),
 });
-const listColumns = "id,name,price,tool,kind,description,active,created";
+
 function state(db: DB, user: User) {
   const admin = user.role === "admin";
   const scope = admin ? "" : " WHERE j.client=?";
@@ -134,6 +136,7 @@ async function verifyFile(path: string, preview = false) {
   check(uploaded.pathname === path && uploaded.size > 0, "Upload has not finished.");
   if (preview)
     check(["video/mp4", "video/webm"].includes(uploaded.contentType), "Invalid video format.");
+  return uploaded.size;
 }
 async function download(db: DB, user: User, url: URL) {
   const job = owned(db, user, url.searchParams.get("job"));
@@ -147,8 +150,8 @@ async function download(db: DB, user: User, url: URL) {
   const location = await signedFile(path, preview);
   return new Response(null, { status: 302, headers: { ...base, Location: location } });
 }
-async function signedFile(path: unknown, preview = false) {
-  const pathname = file.parse(path);
+async function signedFile(path: unknown, preview = false, demo = false) {
+  const pathname = demo ? demoPath.parse(path) : file.parse(path);
   const token = await issueSignedToken({
     pathname,
     operations: ["get"],
@@ -166,6 +169,10 @@ async function manage(db: DB, body: Record<string, unknown>) {
   const now = Date.now();
   const key = randomUUID();
   switch (body.action) {
+    case "verifyGateway": {
+      await verifyConnection(db);
+      break;
+    }
     case "upload": {
       const name = z.string().max(230).parse(body.name);
       const dot = name.lastIndexOf(".");
@@ -174,9 +181,10 @@ async function manage(db: DB, body: Record<string, unknown>) {
           .slice(0, dot)
           .replace(/[^a-zA-Z0-9_-]+/g, "-")
           .slice(0, 72) || "file";
-      const path = "assets/" + key + "/" + safe + name.slice(dot).toLowerCase();
+      const demo = body.demo === true;
+      const path = (demo ? "demos/" : "assets/") + key + "/" + safe + name.slice(dot).toLowerCase();
       check(
-        filePattern.test(path),
+        demo ? demoPath.safeParse(path).success : filePattern.test(path),
         "Choose an MP4, WebM, MOV, PDF, ZIP, RAR, 7z or supported preset.",
       );
       const type = path.endsWith(".mp4")
@@ -314,6 +322,15 @@ async function manage(db: DB, body: Record<string, unknown>) {
       break;
     }
     case "product": {
+      if (body.useDraft === true) {
+        check(body.kind === "LUTs", "The prepared product is a LUT pack.");
+        check(
+          !db.prepare("SELECT 1 FROM products WHERE file=?").get(launchFiles.file),
+          "This pack has already been published.",
+          409,
+        );
+        body = { ...body, file: launchFiles.file, demo: launchFiles.demo };
+      }
       const v = z
         .object({
           name: title,
@@ -324,17 +341,20 @@ async function manage(db: DB, body: Record<string, unknown>) {
           file,
         })
         .parse(body);
-      await verifyFile(v.file);
+      const bytes = await verifyFile(v.file);
       db.prepare(
         "INSERT INTO products(id,name,price,tool,kind,description,file,created) VALUES(?,?,?,?,?,?,?,?)",
       ).run(key, v.name, v.price, v.tool, v.kind, v.description, v.file, now);
       publishRelease(db, key, body, undefined, true);
+      await saveDetails(db, key, body, bytes);
       break;
     }
     case "release": {
       const path = file.optional().parse(body.file);
-      if (path) await verifyFile(path);
-      publishRelease(db, id.parse(body.product), body, path);
+      const bytes = path ? await verifyFile(path) : undefined;
+      const product = id.parse(body.product);
+      publishRelease(db, product, body, path);
+      await saveDetails(db, product, body, bytes);
       break;
     }
     case "assignLicence": {
@@ -483,22 +503,58 @@ export async function studio(req: Request) {
     if (
       !post &&
       !url.searchParams.has("catalog") &&
+      !url.searchParams.has("demo") &&
       !req.headers.get("cookie")?.includes("rk_sid=")
     ) {
-      if (url.searchParams.has("job"))
+      if (url.searchParams.has("job") || url.searchParams.has("draft"))
         throw new StudioError("Please sign in to open this file.", 401);
       return json({ workspace: null });
     }
     return await database(async (db) => {
-      if (!post && url.searchParams.has("catalog")) {
-        return json({
-          paymentsOnline: gateway(db).enabled,
-          products: db
-            .prepare(
-              "SELECT " + listColumns + " FROM products WHERE active=1 ORDER BY created DESC",
-            )
-            .all(),
+      if (!post && url.searchParams.has("demo")) {
+        const row = db
+          .prepare(
+            "SELECT d.demo FROM product_details d JOIN products p ON p.id=d.product WHERE p.id=? AND p.active=1",
+          )
+          .get(id.parse(url.searchParams.get("demo")));
+        check(row?.demo, "Demo unavailable.", 404);
+        return new Response(null, {
+          status: 302,
+          headers: { ...base, Location: await signedFile(row.demo, true, true) },
         });
+      }
+      if (!post && url.searchParams.has("catalog")) {
+        let wishlist: string[] | undefined;
+        if (req.headers.has("cookie")) {
+          try {
+            wishlist = savedItems(db, authorize(db, req));
+          } catch (err) {
+            if (!(err instanceof StudioError && err.status === 401)) throw err;
+          }
+        }
+        return json({ paymentsOnline: gateway(db).enabled, products: listings(db), wishlist });
+      }
+      if (!post && url.searchParams.has("draft")) {
+        if (authorize(db, req).role !== "admin") return forbid();
+        const part = url.searchParams.get("draft");
+        if (part === "status") {
+          if (
+            !process.env.RK_COLOR_STUDIO_V1 ||
+            db.prepare("SELECT 1 FROM products WHERE file=?").get(launchFiles.file)
+          )
+            return json({ ready: false });
+          const [zip, clip] = await Promise.all([head(launchFiles.file), head(launchFiles.demo)]);
+          return json({
+            ready:
+              zip.pathname === launchFiles.file &&
+              zip.size > 0 &&
+              clip.pathname === launchFiles.demo &&
+              clip.size > 0,
+          });
+        }
+        check(part === "demo" || part === "file", "Unknown preview.", 404);
+        const location = await signedFile(launchFiles[part], part === "demo", part === "demo");
+        return new Response(null, { status: 302, headers: { ...base, Location: location } });
       }
       if (body.action === "login" || body.action === "register") {
         if (body.action === "register") {
@@ -531,6 +587,7 @@ export async function studio(req: Request) {
       if (!post && url.searchParams.has("job")) return download(db, user, url);
       let extra = {};
       if (post) {
+        if (body.action === "wishlist") return json(updateWishlist(db, user, body));
         if (body.action === "gateway") {
           if (user.role !== "admin") return forbid();
           const auth = await authenticate(db, req, { email: user.email, password: body.password });

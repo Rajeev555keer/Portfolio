@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { useState, useEffect } from "react";
 import { InvoiceButton } from "./InvoiceButton";
 import {
   ArrowUpRight,
@@ -508,6 +509,9 @@ export function Dashboard(props: Props) {
             {!products.length && (
               <p>Publish your first plugin, preset pack or LUT to the app store.</p>
             )}
+            {!data.products.some((p) => p.name === "RK Color Studio") && (
+              <LaunchDraft open={open} />
+            )}
             {products.map((p) => (
               <div className="hub-card" key={p.id}>
                 <div className="hub-line">
@@ -516,7 +520,13 @@ export function Dashboard(props: Props) {
                 </div>
                 <p>
                   {software[p.tool]} · {p.kind} · v{p.version}
+                  {p.demo ? " · Demo attached" : ""}
                 </p>
+                {!!p.active && (
+                  <Link className="hub-plain" to="/product/$productId" params={{ productId: p.id }}>
+                    View public page <ArrowUpRight />
+                  </Link>
+                )}
                 <button
                   className="hub-secondary"
                   disabled={busy}
@@ -669,5 +679,61 @@ export function Dashboard(props: Props) {
         )}
       </div>
     </>
+  );
+}
+
+function LaunchDraft({ open }: Pick<Controls, "open">) {
+  const [ready, setReady] = useState<boolean>();
+  useEffect(() => {
+    const abort = new AbortController();
+    fetch("/api/studio?draft=status", {
+      signal: abort.signal,
+      cache: "no-store",
+      credentials: "same-origin",
+    })
+      .then((r) => r.json())
+      .then((result) => setReady(result.ready === true))
+      .catch(() => {
+        if (!abort.signal.aborted) setReady(false);
+      });
+    return () => abort.abort();
+  }, []);
+  return (
+    <div className="hub-card">
+      <h3>RK Color Studio · 6 LUTs</h3>
+      {ready === undefined ? (
+        <p>Checking private files…</p>
+      ) : (
+        <>
+          {ready ? (
+            <>
+              <span className="hub-badge">Private draft</span>
+              <video
+                className="w-full rounded-xl"
+                controls
+                playsInline
+                muted
+                preload="none"
+                src="/api/studio?draft=demo"
+                aria-label="Preview RK Color Studio"
+              />
+              <p>The ZIP and video are ready. Review the pack and set a price to publish it.</p>
+              <a className="hub-plain" href="/api/studio?draft=file">
+                <Download />
+                Download draft ZIP
+              </a>
+            </>
+          ) : (
+            <p>Listing template. Choose your ZIP, preview video and price before publishing.</p>
+          )}
+          <button
+            className="hub-secondary"
+            onClick={() => open({ kind: "product", collection: true, useDraft: ready })}
+          >
+            {ready ? "Review & set price" : "Use LUT pack template"} <ArrowUpRight />
+          </button>
+        </>
+      )}
+    </div>
   );
 }

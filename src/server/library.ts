@@ -22,10 +22,12 @@ export function managedProducts(db: DB) {
     .prepare(
       `
     SELECT p.id,p.name,p.price,p.tool,p.kind,p.description,p.active,p.created,
+      COALESCE(d.compatibility,'') compatibility,COALESCE(d.contents,'') contents,
+      COALESCE(d.demo,'')!='' demo,COALESCE(d.bytes,0) bytes,
       COALESCE(s.guide,'') guide,COALESCE(s.licensing,'none') licensing,
       COALESCE(s.revision,0) revision,COALESCE((SELECT version FROM product_releases
         WHERE product=p.id ORDER BY id DESC LIMIT 1),'1.0') version
-    FROM products p LEFT JOIN library_settings s ON s.product=p.id ORDER BY p.created DESC
+    FROM products p LEFT JOIN library_settings s ON s.product=p.id LEFT JOIN product_details d ON d.product=p.id ORDER BY p.created DESC
   `,
     )
     .all();

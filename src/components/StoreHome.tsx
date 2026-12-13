@@ -1,12 +1,19 @@
 import { CartCheckout } from "./studio/Payments";
 import { requestStudio } from "@/lib/studio-api";
 import { useMemo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { WishButton } from "./Wishlist";
+import { WishContext, useWishlist } from "@/lib/wishlist";
+import { freePacks } from "@/lib/free-packs";
+import { ProductPage, ShopLinks } from "./ProductPage";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   Check,
+  Heart,
+  Bookmark,
+  Play,
   ChevronRight,
   MessageSquareQuote,
   Search,
@@ -71,6 +78,7 @@ function Products({
     const inCart = cart.some((item) => covers(item, pack));
     return (
       <article key={pack.id} className="pack-card" {...tiltEvents}>
+        <WishButton pack={pack} />
         <button
           type="button"
           className="pack-link"
@@ -83,21 +91,35 @@ function Products({
             {pack.published && <small className="hub-pack-tag">Available</small>}
           </strong>
           <span>
-            {pack.includes ? pack.description : software[pack.tools[0]] + " · " + pack.kind}
+            {pack.grade
+              ? pack.grade.detail + " · .cube"
+              : pack.includes
+                ? pack.description
+                : software[pack.tools[0]] + " · " + pack.kind}
           </span>
         </button>
         <div className="pack-price">
-          <strong>₹{pack.price}</strong>
+          <strong>{pack.grade ? "Free" : "₹" + pack.price}</strong>
           {pack.includes && <s>₹{total(pack.includes)}</s>}
-          <button
-            type="button"
-            aria-label={inCart ? "View cart with " + pack.name : "Add " + pack.name + " to cart"}
-            data-added={inCart}
-            data-confirm={inCart ? undefined : ""}
-            onClick={(event) => add(pack, event.currentTarget)}
-          >
-            {inCart ? <Check /> : <Plus />}
-          </button>
+          {pack.grade ? (
+            <button
+              type="button"
+              aria-label={"Watch " + pack.name + " demo"}
+              onClick={(e) => open(pack, e.currentTarget)}
+            >
+              <Play />
+            </button>
+          ) : (
+            <button
+              type="button"
+              aria-label={inCart ? "View cart with " + pack.name : "Add " + pack.name + " to cart"}
+              data-added={inCart}
+              data-confirm={inCart ? undefined : ""}
+              onClick={(event) => add(pack, event.currentTarget)}
+            >
+              {inCart ? <Check /> : <Plus />}
+            </button>
+          )}
         </div>
       </article>
     );
@@ -174,7 +196,7 @@ function ProductCatalogue({ items, ...actions }: Parameters<typeof Products>[0])
   const matches = searchCatalog(items, query, filter);
   const available = matches.filter((item) => item.published);
   const samples = matches.filter((item) => !item.published);
-  const presets = filter ? [] : searchPresets(query);
+  const presets = searchCatalog(freePacks, query, filter);
   return (
     <>
       <label className="store-search">
@@ -196,6 +218,17 @@ function ProductCatalogue({ items, ...actions }: Parameters<typeof Products>[0])
           </div>
         </section>
       )}
+      {presets.length > 0 && (
+        <section className="catalog-group">
+          <div className="store-heading">
+            <h2>Free Presets</h2>
+            <span className="shop-tag">Video demos</span>
+          </div>
+          <div className="store-grid">
+            <Products items={presets} {...actions} />
+          </div>
+        </section>
+      )}
       {samples.length > 0 && (
         <section className="catalog-group">
           <div>
@@ -205,14 +238,6 @@ function ProductCatalogue({ items, ...actions }: Parameters<typeof Products>[0])
           <div className="store-grid">
             <Products items={samples} {...actions} />
           </div>
-        </section>
-      )}
-      {presets.length > 0 && (
-        <section className="lut-list">
-          <h2>Free Presets</h2>
-          {presets.map((g) => (
-            <DownloadPreset grade={g} key={g.id} />
-          ))}
         </section>
       )}
       {!matches.length && !presets.length && (
@@ -242,7 +267,19 @@ function searchPresets(query: string) {
   );
 }
 
-export default function StoreHome({ catalogue = false }: { catalogue?: boolean }) {
+export default function StoreHome({
+  catalogue = false,
+  productId,
+  saved = false,
+}: {
+  catalogue?: boolean;
+  productId?: string;
+  saved?: boolean;
+}) {
+  const navigate = useNavigate();
+  const wishes = useWishlist();
+  const initWishes = wishes.init;
+  const [failed, setFailed] = useState(false);
   const [cart, setCart] = useState<Pack[]>([]);
   const [online, setOnline] = useState(false);
   const [checkout, setCheckout] = useState<{
@@ -293,6 +330,7 @@ export default function StoreHome({ catalogue = false }: { catalogue?: boolean }
     requestStudio(undefined, true)
       .then((reply) => {
         if (cancelled) return;
+        initWishes(reply.wishlist);
         const packs = (reply.products ?? []).map<Pack>((p) => ({
           id: p.id,
           name: p.name,
@@ -302,6 +340,7 @@ export default function StoreHome({ catalogue = false }: { catalogue?: boolean }
           artwork: p.name.split(" ")[0].toUpperCase().slice(0, 5),
           description: p.description,
           published: true,
+          page: p,
         }));
         const stored = loadCart(packs);
         setCart((current) => [...current, ...stored.filter((p) => p.published)]);
@@ -309,12 +348,15 @@ export default function StoreHome({ catalogue = false }: { catalogue?: boolean }
         setPublished(packs);
       })
       .catch(() => {
-        if (!cancelled) setPublished(null);
+        if (!cancelled) {
+          setFailed(true);
+          initWishes();
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initWishes]);
   const [shelf, setShelf] = useState<Shelf | null>(null);
   const [detail, setDetail] = useState<Pack | null>(null);
   const [showCart, setShowCart] = useState(false);
@@ -354,6 +396,11 @@ export default function StoreHome({ catalogue = false }: { catalogue?: boolean }
   }, [busy, detail, shelf, showCart, previewSuccess]);
 
   function openPack(pack: Pack, source: HTMLElement) {
+    if (pack.published || pack.grade) {
+      close();
+      void navigate({ to: "/product/$productId", params: { productId: pack.id } });
+      return;
+    }
     origin.current = shelf ? "shelf" : source.matches(".pack-banner") ? "banner" : "home";
     if (shelf) shelfScroll.current = dialog.current?.scrollTop ?? 0;
     setTransfer(measureTransfer(pack, source.querySelector(".pack-art"), "preview"));
@@ -398,7 +445,9 @@ export default function StoreHome({ catalogue = false }: { catalogue?: boolean }
     setShelf(group);
   }
   function add(pack: Pack, source: HTMLElement) {
-    const cover = source.closest(".pack-card, .store-dialog")?.querySelector(".pack-art");
+    const cover = source
+      .closest(".pack-card, .store-dialog, .shop-product")
+      ?.querySelector(".pack-art");
     if (shelf && !detail) shelfScroll.current = dialog.current?.scrollTop ?? 0;
     setTransfer(
       cart.some((item) => covers(item, pack)) ? null : measureTransfer(pack, cover ?? null, "cart"),
@@ -457,329 +506,462 @@ export default function StoreHome({ catalogue = false }: { catalogue?: boolean }
         }}
       />
     );
+  const products = [...live.items, ...freePacks];
+  const selected = products.find((p) => p.id === productId);
+  const savedPacks = wishes.items.flatMap((id) =>
+    [...products, ...catalog].filter((p) => p.id === id),
+  );
   return (
-    <div className="app-page store-home">
-      <header className="app-identity store-header">
-        {catalogue ? (
-          <div className="catalog-title">
-            <h1>Store</h1>
-            <p>Editing plugins &amp; presets</p>
-          </div>
-        ) : (
-          <>
-            <Link to="/about" aria-label="About Rajeev Keer">
-              <img src={profile} alt="" className="studio-portrait" />
-              <div>
-                <h1>
-                  {site.name}
-                  <ChevronRight />
-                </h1>
-                <p>Plugins &amp; presets</p>
-              </div>
+    <WishContext.Provider value={wishes}>
+      <div className="app-page store-home">
+        <header className="app-identity store-header">
+          {productId || saved ? (
+            <Link to="/store" className="shop-back">
+              <ArrowLeft /> Store
             </Link>
-            <button
-              type="button"
-              className="glass"
-              aria-label="Search products"
-              onClick={() => {
-                focusSearch.current = true;
-                browse(all);
-              }}
-            >
-              <Search />
-            </button>
-          </>
-        )}
-        <button
-          type="button"
-          className="glass"
-          aria-label={"Open cart, " + cart.length + " items"}
-          onClick={() => setShowCart(true)}
-        >
-          <ShoppingCart />
-          {cart.length > 0 && (
-            <span key={cart.length} className="cart-count">
-              {cart.length}
-            </span>
-          )}
-        </button>
-        <ThemeButton />
-      </header>
-
-      {catalogue ? (
-        <ProductCatalogue items={all.items} cart={cart} open={openPack} add={add} />
-      ) : (
-        <>
-          <FeaturedPacks open={openPack} busy={busy} />
-          <SoftwareFilters
-            select={(tool) => browse(tool ? { ...all, tool, title: software[tool] } : all)}
-          />
-          {live.items.length > 0 && section(live)}
-          {section(best)}
-          {section(latest)}
-          <CompareGrades />
-          {section(deals)}
-          <FreePresets />
-          <Reviews />
-          <FeaturedPortfolio />
-        </>
-      )}
-
-      {transfer && <SharedCover transfer={transfer} finish={finishTransfer} />}
-      <Dialog
-        open={busy}
-        onOpenChange={(open) => {
-          if (!open) close();
-        }}
-      >
-        <DialogContent
-          className="store-dialog"
-          ref={dialog}
-          tabIndex={-1}
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            trigger.current = document.activeElement as HTMLElement;
-            const target = focusSearch.current
-              ? dialog.current?.querySelector("input")
-              : dialog.current;
-            target?.focus({ preventScroll: true });
-            focusSearch.current = false;
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            trigger.current?.focus({ preventScroll: true });
-          }}
-        >
-          {previewSuccess ? (
-            <PurchasePreview cart={cart} back={() => setPreviewSuccess(false)} />
+          ) : catalogue ? (
+            <div className="catalog-title">
+              <h1>Store</h1>
+              <p>Editing plugins &amp; presets</p>
+            </div>
           ) : (
             <>
-              {((showCart && (detail || shelf)) || (!showCart && detail && shelf)) && (
-                <button type="button" className="store-back" onClick={back}>
-                  <ArrowLeft />
-                  Back
-                </button>
-              )}
-              <DialogTitle aria-live="polite">{viewing}</DialogTitle>
-              <DialogDescription>
-                {showCart
-                  ? hasPublished
-                    ? online
-                      ? "Only available products will be charged. Samples are excluded."
-                      : "Order published products via WhatsApp. Samples are for preview only."
-                    : "Preview cart · Confirm pricing and availability with Rajeev."
-                  : detail
-                    ? detail.published
-                      ? online
-                        ? "Available now · Digital download"
-                        : "Available to order · Confirm with Rajeev"
-                      : "Product concept · Estimated price"
-                    : shelf === best
-                      ? "Store preview · Sample picks & prices"
-                      : published?.length
-                        ? "Only packs marked Available can be ordered."
-                        : "Paid packs and prices are previews."}
-              </DialogDescription>
-              {showCart ? (
-                <>
-                  {cart.length === 0 ? (
-                    <div className="empty-cart">
-                      <ShoppingBag />
-                      <p>Your cart is empty.</p>
-                      <button type="button" className="shop-primary" onClick={() => browse(all)}>
-                        Browse products
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      {cart.map((pack) => (
-                        <div
-                          className="cart-line"
-                          key={pack.id}
-                          data-arriving={transfer?.to === "cart" && transfer.pack.id === pack.id}
-                        >
-                          <PackArt pack={pack} />
-                          <span className="grow">
-                            <strong>
-                              {pack.name}
-                              {pack.published && <small className="hub-pack-tag">Available</small>}
-                            </strong>
-                            <small>
-                              {pack.includes ? pack.description : software[pack.tools[0]]}
-                              {hasPublished && (pack.published ? " · Available" : " · Sample")}
-                            </small>
-                          </span>
-                          <b>₹{pack.price}</b>
-                          <button
-                            type="button"
-                            aria-label={"Remove " + pack.name}
-                            onClick={() => setCart((prev) => prev.filter((p) => p.id !== pack.id))}
-                          >
-                            <Trash2 />
-                          </button>
-                        </div>
-                      ))}
-                      {hasPublished && (
-                        <>
-                          {promotion ? (
-                            <div className="hub-dialog-coupon">
-                              <button
-                                onClick={() => {
-                                  setPromotion(null);
-                                  setCouponText("");
-                                }}
-                              >
-                                Remove {promotion.code}
-                              </button>
-                              <span>− ₹{saving}</span>
-                            </div>
-                          ) : (
-                            <form
-                              className="hub-dialog-coupon"
-                              onSubmit={(e) => {
-                                e.preventDefault();
-                                void applyCode();
-                              }}
-                            >
-                              <input
-                                required
-                                minLength={3}
-                                maxLength={24}
-                                aria-label="Coupon code"
-                                placeholder="Coupon code"
-                                value={couponText}
-                                onChange={(e) => setCouponText(e.target.value)}
-                              />
-                              <button disabled={applying}>Apply</button>
-                            </form>
-                          )}
-                          {couponError && (
-                            <p role="alert" className="hub-error">
-                              {couponError}
-                            </p>
-                          )}
-                        </>
-                      )}
-                      <div className="flex items-center justify-between">
-                        <strong>{hasPublished ? "Order total" : "Estimated total"}</strong>
-                        <strong>
-                          ₹{total(cart.filter((p) => !hasPublished || p.published)) - saving}
-                        </strong>
-                      </div>
-                      {hasPublished && online && (
-                        <button
-                          type="button"
-                          className="shop-primary"
-                          disabled={applying}
-                          onClick={() => {
-                            const packs = cart.filter((p) => p.published);
-                            setCheckout({
-                              packs,
-                              amount: total(packs) - saving,
-                              coupon: promotion?.code,
-                            });
-                            close();
-                          }}
-                        >
-                          Continue to payment <ArrowRight />
-                        </button>
-                      )}
-                      <a
-                        className={hasPublished && online ? "continue-shopping" : "shop-primary"}
-                        href={whatsapp(
-                          "Hi Rajeev, please confirm availability and pricing for " +
-                            cart
-                              .filter((p) => !hasPublished || p.published)
-                              .map((p) => p.name)
-                              .join(", ") +
-                            (hasPublished && promotion ? " with coupon " + promotion.code : "") +
-                            ".",
-                        )}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Enquire on WhatsApp <ArrowUpRight />
-                      </a>
-                      {!hasPublished && (
-                        <button
-                          type="button"
-                          className="preview-purchase"
-                          data-celebrate
-                          onClick={() => {
-                            setTransfer(null);
-                            setPreviewSuccess(true);
-                          }}
-                        >
-                          <Sparkles /> Preview purchase animation
-                        </button>
-                      )}
-                      <button type="button" className="continue-shopping" onClick={close}>
-                        Continue browsing
-                      </button>
-                    </>
-                  )}
-                </>
-              ) : detail ? (
-                <>
-                  <FloatingPreview pack={detail} />
-                  <div className="detail-tools">
-                    {detail.tools.map((t) => software[t]).join(" / ")} · {detail.kind}
-                  </div>
-                  <p>{detail.description}</p>
-                  {detail.includes && (
-                    <p className="text-sm text-primary">
-                      Save ₹{total(detail.includes) - detail.price} compared with individual packs.
-                    </p>
-                  )}
-                  <button
-                    type="button"
-                    className="shop-primary"
-                    data-confirm={inCart ? undefined : ""}
-                    onClick={(event) => add(detail, event.currentTarget)}
-                  >
-                    <ShoppingCart />
-                    {inCart ? "View cart" : "Add to cart · ₹" + detail.price}
-                  </button>
-                </>
-              ) : shelf ? (
-                <>
-                  <label className="store-search">
-                    <Search />
-                    <input
-                      type="search"
-                      aria-label="Search packs"
-                      placeholder="Search packs and presets"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                    />
-                  </label>
-                  {matches.length > 0 && (
-                    <div className="store-grid">
-                      <Products items={matches} cart={cart} open={openPack} add={add} />
-                    </div>
-                  )}
-                  {freeMatches.length > 0 && (
-                    <div className="lut-list">
-                      <h3>Free Presets</h3>
-                      {freeMatches.map((g) => (
-                        <DownloadPreset grade={g} key={g.id} />
-                      ))}
-                    </div>
-                  )}
-                  {!matches.length && !freeMatches.length && (
-                    <div className="empty-cart">
-                      <p>No matches found.</p>
-                      <button className="shop-primary" type="button" onClick={() => browse(all)}>
-                        Show all products
-                      </button>
-                    </div>
-                  )}
-                </>
-              ) : null}
+              <Link to="/about" aria-label="About Rajeev Keer">
+                <img src={profile} alt="" className="studio-portrait" />
+                <div>
+                  <h1>
+                    {site.name}
+                    <ChevronRight />
+                  </h1>
+                  <p>Plugins &amp; presets</p>
+                </div>
+              </Link>
+              <button
+                type="button"
+                className="glass"
+                aria-label="Search products"
+                onClick={() => {
+                  focusSearch.current = true;
+                  browse(all);
+                }}
+              >
+                <Search />
+              </button>
             </>
           )}
-        </DialogContent>
-      </Dialog>
-    </div>
+          {(catalogue || productId) && (
+            <Link
+              to="/wishlist"
+              className="glass shop-wishes"
+              aria-label={"Wishlist, " + wishes.items.length + " items"}
+            >
+              {catalogue ? <Heart /> : <Bookmark />}
+              {!!wishes.items.length && <span className="cart-count">{wishes.items.length}</span>}
+            </Link>
+          )}
+          <button
+            type="button"
+            className="glass"
+            aria-label={"Open cart, " + cart.length + " items"}
+            onClick={() => setShowCart(true)}
+          >
+            <ShoppingCart />
+            {cart.length > 0 && (
+              <span key={cart.length} className="cart-count">
+                {cart.length}
+              </span>
+            )}
+          </button>
+          <ThemeButton />
+        </header>
+
+        {failed && (
+          <p className="store-note" role="alert">
+            Online listings are unavailable.{" "}
+            <button type="button" onClick={() => window.location.reload()}>
+              Try again
+            </button>
+          </p>
+        )}
+        {wishes.error && (
+          <p role="alert" className="shop-notice">
+            {wishes.error}
+          </p>
+        )}
+        {productId ? (
+          selected ? (
+            <ProductPage
+              pack={selected}
+              inCart={cart.some((p) => covers(p, selected))}
+              online={online}
+              add={add}
+              buy={() => setCheckout({ packs: [selected], amount: selected.price })}
+              related={products.filter((p) => p.id !== selected.id).slice(0, 3)}
+            />
+          ) : published === null && !failed ? (
+            <div role="status" className="store-skeleton">
+              <i className="skeleton-banner" />
+              Loading product…
+            </div>
+          ) : (
+            <div className="rk-hub hub-card">
+              <h1>Product unavailable</h1>
+              <Link to="/store" className="hub-primary">
+                Browse store
+              </Link>
+            </div>
+          )
+        ) : saved ? (
+          <>
+            <div>
+              <h1>Wishlist</h1>
+              <p className="store-note">
+                {wishes.account === undefined
+                  ? "Loading your wishlist…"
+                  : wishes.account
+                    ? "Saved to your account"
+                    : "Saved on this device"}
+              </p>
+            </div>
+            {!!wishes.guest.length && (
+              <div className="rk-hub">
+                <button
+                  type="button"
+                  disabled={wishes.pending}
+                  className="hub-secondary"
+                  onClick={() => void wishes.change(wishes.guest, true, true)}
+                >
+                  Add {wishes.guest.length} device saves to my account
+                </button>
+              </div>
+            )}
+            {savedPacks.length > 0 ? (
+              <div className="store-grid">
+                <Products items={savedPacks} cart={cart} open={openPack} add={add} />
+              </div>
+            ) : (
+              wishes.account !== undefined &&
+              !wishes.items.length && (
+                <div className="rk-hub hub-card">
+                  <Heart />
+                  <h2>Save your favourites</h2>
+                  <p>Tap the heart on a pack to find it here.</p>
+                  <Link to="/store" className="hub-primary">
+                    Browse products <ArrowRight />
+                  </Link>
+                </div>
+              )
+            )}
+            {wishes.items
+              .filter((id) => !savedPacks.some((p) => p.id === id))
+              .map((id) => (
+                <div className="rk-hub hub-card" key={id}>
+                  <p>This listing is unavailable.</p>
+                  <button
+                    className="hub-plain"
+                    type="button"
+                    onClick={() => void wishes.change([id], false)}
+                  >
+                    Remove from wishlist
+                  </button>
+                </div>
+              ))}
+          </>
+        ) : catalogue ? (
+          <ProductCatalogue items={all.items} cart={cart} open={openPack} add={add} />
+        ) : (
+          <>
+            <FeaturedPacks open={openPack} busy={busy} featured={products.slice(0, 3)} />
+            <SoftwareFilters
+              select={(tool) => browse(tool ? { ...all, tool, title: software[tool] } : all)}
+            />
+            {live.items.length > 0 && section(live)}
+            {section(best)}
+            {section(latest)}
+            <CompareGrades />
+            {section(deals)}
+            <FreePresets />
+            <Reviews />
+            <FeaturedPortfolio />
+          </>
+        )}
+
+        {!productId && <ShopLinks />}
+        {transfer && <SharedCover transfer={transfer} finish={finishTransfer} />}
+        <Dialog
+          open={busy}
+          onOpenChange={(open) => {
+            if (!open) close();
+          }}
+        >
+          <DialogContent
+            className="store-dialog"
+            ref={dialog}
+            tabIndex={-1}
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              trigger.current = document.activeElement as HTMLElement;
+              const target = focusSearch.current
+                ? dialog.current?.querySelector("input")
+                : dialog.current;
+              target?.focus({ preventScroll: true });
+              focusSearch.current = false;
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              trigger.current?.focus({ preventScroll: true });
+            }}
+          >
+            {previewSuccess ? (
+              <PurchasePreview cart={cart} back={() => setPreviewSuccess(false)} />
+            ) : (
+              <>
+                {((showCart && (detail || shelf)) || (!showCart && detail && shelf)) && (
+                  <button type="button" className="store-back" onClick={back}>
+                    <ArrowLeft />
+                    Back
+                  </button>
+                )}
+                <DialogTitle aria-live="polite">{viewing}</DialogTitle>
+                <DialogDescription>
+                  {showCart
+                    ? hasPublished
+                      ? online
+                        ? "Only available products will be charged. Samples are excluded."
+                        : "Order published products via WhatsApp. Samples are for preview only."
+                      : "Preview cart · Confirm pricing and availability with Rajeev."
+                    : detail
+                      ? detail.published
+                        ? online
+                          ? "Available now · Digital download"
+                          : "Available to order · Confirm with Rajeev"
+                        : "Product concept · Estimated price"
+                      : shelf === best
+                        ? "Store preview · Sample picks & prices"
+                        : published?.length
+                          ? "Only packs marked Available can be ordered."
+                          : "Paid packs and prices are previews."}
+                </DialogDescription>
+                {showCart ? (
+                  <>
+                    {cart.length === 0 ? (
+                      <div className="empty-cart">
+                        <ShoppingBag />
+                        <p>Your cart is empty.</p>
+                        <button type="button" className="shop-primary" onClick={() => browse(all)}>
+                          Browse products
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        {cart.map((pack) => (
+                          <div
+                            className="cart-line"
+                            key={pack.id}
+                            data-arriving={transfer?.to === "cart" && transfer.pack.id === pack.id}
+                          >
+                            <PackArt pack={pack} />
+                            <span className="grow">
+                              <strong>
+                                {pack.name}
+                                {pack.published && (
+                                  <small className="hub-pack-tag">Available</small>
+                                )}
+                              </strong>
+                              <small>
+                                {pack.includes ? pack.description : software[pack.tools[0]]}
+                                {hasPublished && (pack.published ? " · Available" : " · Sample")}
+                              </small>
+                            </span>
+                            <b>₹{pack.price}</b>
+                            <button
+                              type="button"
+                              aria-label={"Remove " + pack.name}
+                              onClick={() =>
+                                setCart((prev) => prev.filter((p) => p.id !== pack.id))
+                              }
+                            >
+                              <Trash2 />
+                            </button>
+                          </div>
+                        ))}
+                        {hasPublished && (
+                          <>
+                            {promotion ? (
+                              <div className="hub-dialog-coupon">
+                                <button
+                                  onClick={() => {
+                                    setPromotion(null);
+                                    setCouponText("");
+                                  }}
+                                >
+                                  Remove {promotion.code}
+                                </button>
+                                <span>− ₹{saving}</span>
+                              </div>
+                            ) : (
+                              <form
+                                className="hub-dialog-coupon"
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  void applyCode();
+                                }}
+                              >
+                                <input
+                                  required
+                                  minLength={3}
+                                  maxLength={24}
+                                  aria-label="Coupon code"
+                                  placeholder="Coupon code"
+                                  value={couponText}
+                                  onChange={(e) => setCouponText(e.target.value)}
+                                />
+                                <button disabled={applying}>Apply</button>
+                              </form>
+                            )}
+                            {couponError && (
+                              <p role="alert" className="hub-error">
+                                {couponError}
+                              </p>
+                            )}
+                          </>
+                        )}
+                        <div className="flex items-center justify-between">
+                          <strong>{hasPublished ? "Order total" : "Estimated total"}</strong>
+                          <strong>
+                            ₹{total(cart.filter((p) => !hasPublished || p.published)) - saving}
+                          </strong>
+                        </div>
+                        <ShopLinks />
+                        {hasPublished && online && (
+                          <button
+                            type="button"
+                            className="shop-primary"
+                            disabled={applying}
+                            onClick={() => {
+                              const packs = cart.filter((p) => p.published);
+                              setCheckout({
+                                packs,
+                                amount: total(packs) - saving,
+                                coupon: promotion?.code,
+                              });
+                              close();
+                            }}
+                          >
+                            Continue to payment <ArrowRight />
+                          </button>
+                        )}
+                        <a
+                          className={hasPublished && online ? "continue-shopping" : "shop-primary"}
+                          href={whatsapp(
+                            "Hi Rajeev, please confirm availability and pricing for " +
+                              cart
+                                .filter((p) => !hasPublished || p.published)
+                                .map((p) => p.name)
+                                .join(", ") +
+                              (hasPublished && promotion ? " with coupon " + promotion.code : "") +
+                              ".",
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Enquire on WhatsApp <ArrowUpRight />
+                        </a>
+                        {!hasPublished && (
+                          <button
+                            type="button"
+                            className="preview-purchase"
+                            data-celebrate
+                            onClick={() => {
+                              setTransfer(null);
+                              setPreviewSuccess(true);
+                            }}
+                          >
+                            <Sparkles /> Preview purchase animation
+                          </button>
+                        )}
+                        <button type="button" className="continue-shopping" onClick={close}>
+                          Continue browsing
+                        </button>
+                      </>
+                    )}
+                  </>
+                ) : detail ? (
+                  <>
+                    <FloatingPreview pack={detail} />
+                    <div className="detail-tools">
+                      {detail.tools.map((t) => software[t]).join(" / ")} · {detail.kind}
+                    </div>
+                    <p>{detail.description}</p>
+                    {detail.includes && (
+                      <p className="text-sm text-primary">
+                        Save ₹{total(detail.includes) - detail.price} compared with individual
+                        packs.
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      className="shop-primary"
+                      data-confirm={inCart ? undefined : ""}
+                      onClick={(event) => add(detail, event.currentTarget)}
+                    >
+                      <ShoppingCart />
+                      {inCart ? "View cart" : "Add to cart · ₹" + detail.price}
+                    </button>
+                  </>
+                ) : shelf ? (
+                  <>
+                    <label className="store-search">
+                      <Search />
+                      <input
+                        type="search"
+                        aria-label="Search packs"
+                        placeholder="Search packs and presets"
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                      />
+                    </label>
+                    {matches.length > 0 && (
+                      <div className="store-grid">
+                        <Products items={matches} cart={cart} open={openPack} add={add} />
+                      </div>
+                    )}
+                    {freeMatches.length > 0 && (
+                      <div className="lut-list">
+                        <h3>Free Presets</h3>
+                        {freeMatches.map((g) => (
+                          <div className="free-download" key={g.id}>
+                            <DownloadPreset grade={g} />
+                            <button
+                              type="button"
+                              onClick={(e) =>
+                                openPack(
+                                  freePacks.find((p) => p.id === g.id)!,
+                                  e.currentTarget,
+                                )
+                              }
+                            >
+                              Demo
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {!matches.length && !freeMatches.length && (
+                      <div className="empty-cart">
+                        <p>No matches found.</p>
+                        <button className="shop-primary" type="button" onClick={() => browse(all)}>
+                          Show all products
+                        </button>
+                      </div>
+                    )}
+                  </>
+                ) : null}
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
+      </div>
+    </WishContext.Provider>
   );
 }

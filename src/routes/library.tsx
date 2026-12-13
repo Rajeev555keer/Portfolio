@@ -125,6 +125,13 @@ function History({ data, orders }: { data: Workspace; orders: Job[] }) {
                 </Link>
               )}
             </div>
+            <Link
+              to="/support"
+              className="hub-plain"
+              search={{ order: "RK-" + job.id.slice(0, 12).toUpperCase() }}
+            >
+              Get help with this order <ArrowRight />
+            </Link>
           </article>
         );
       })}

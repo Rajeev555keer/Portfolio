@@ -19,13 +19,15 @@ export function AppNavigation() {
   const standalone = useAppWindow();
   const path = useRouterState({ select: (state) => state.location.pathname });
   const active =
-    path.startsWith("/work/") || path === "/showcase"
-      ? "/portfolio"
-      : path === "/free-resources"
-        ? "/library"
-        : tabs.some((tab) => tab.to === path)
-          ? path
-          : "/profile";
+    path.startsWith("/product/") || path === "/wishlist"
+      ? "/store"
+      : path.startsWith("/work/") || path === "/showcase"
+        ? "/portfolio"
+        : path === "/free-resources"
+          ? "/library"
+          : tabs.some((tab) => tab.to === path)
+            ? path
+            : "/profile";
   return (
     <nav
       aria-label="App navigation"
@@ -73,10 +75,7 @@ export function InstallApp() {
 
     function ready(event: Event) {
       // Leave the browser's own desktop install UI intact.
-      if (
-        !/android/i.test(navigator.userAgent) ||
-        window.matchMedia("(min-width: 64rem)").matches
-      )
+      if (!/android/i.test(navigator.userAgent) || window.matchMedia("(min-width: 64rem)").matches)
         return;
       event.preventDefault();
       setPrompt(event as InstallEvent);
@@ -121,19 +120,11 @@ export function InstallApp() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm gap-5 overflow-y-auto rounded-3xl bg-card p-6 sm:rounded-3xl">
           <div className="flex items-center gap-3 pr-5">
-            <img
-              src="/app/rk-192.png"
-              width={48}
-              height={48}
-              className="rounded-xl"
-              alt=""
-            />
+            <img src="/app/rk-192.png" width={48} height={48} className="rounded-xl" alt="" />
             <div>
               <DialogTitle>Install Rajeev Keer</DialogTitle>
               <DialogDescription className="mt-1">
-                {platform === "ios"
-                  ? "Safari on iPhone or iPad"
-                  : "Chrome on Android"}
+                {platform === "ios" ? "Safari on iPhone or iPad" : "Chrome on Android"}
               </DialogDescription>
             </div>
           </div>
@@ -141,15 +132,14 @@ export function InstallApp() {
             {platform === "ios" ? (
               <>
                 <li>
-                  Open this page in Safari and tap <strong>Share</strong>. It
-                  may be under <strong>More (…)</strong>.
+                  Open this page in Safari and tap <strong>Share</strong>. It may be under{" "}
+                  <strong>More (…)</strong>.
                 </li>
                 <li>
                   Choose <strong>Add to Home Screen</strong>.
                 </li>
                 <li>
-                  Turn on <strong>Open as Web App</strong> if shown, then tap{" "}
-                  <strong>Add</strong>.
+                  Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.
                 </li>
               </>
             ) : (

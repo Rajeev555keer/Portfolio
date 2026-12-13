@@ -30,6 +30,12 @@ export function gateway(db: DB) {
     enabled: Boolean(row?.enabled),
     hint: String(row?.hint || ""),
     webhook: Boolean(row?.hooked),
+    lastCapture:
+      db
+        .prepare(
+          "SELECT MAX(updated) time FROM pay_orders WHERE state='paid' AND payment IS NOT NULL",
+        )
+        .get()?.time ?? null,
   };
 }
 
@@ -105,6 +111,10 @@ export async function configure(db: DB, input: Record<string, unknown>) {
     Number(!!keys.webhook),
     sealed,
   );
+}
+
+export async function verifyConnection(db: DB) {
+  await validate(credentials(db, true));
 }
 
 async function validate(keys: Credentials) {

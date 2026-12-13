@@ -10,6 +10,7 @@ type Reply = {
   invite?: string;
   order?: string;
   products?: Listing[];
+  wishlist?: string[];
   percent?: number;
   downloadUrl?: string;
   licence?: string;
@@ -52,11 +53,11 @@ export function mediaUrl(job: string, part: "preview" | "delivery") {
   return "/api/studio?job=" + encodeURIComponent(job) + "&part=" + part;
 }
 
-export async function uploadAsset(file: File, notify: (progress: number) => void) {
+export async function uploadAsset(file: File, notify: (progress: number) => void, demo = false) {
   if (!file.size || file.size > 512 * 1024 ** 2)
     throw new Error("Choose a nonempty file up to 512 MB.");
   const { put } = await import("@vercel/blob/client");
-  const { token, path, type } = await requestStudio({ action: "upload", name: file.name });
+  const { token, path, type } = await requestStudio({ action: "upload", name: file.name, demo });
   if (!token || !path) throw new Error("Upload unavailable");
   try {
     const item = await put(path, file, {

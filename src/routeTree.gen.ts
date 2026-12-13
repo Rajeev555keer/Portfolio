@@ -19,14 +19,18 @@ import { Route as PortfolioRouteImport } from './routes/portfolio'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ProjectsRouteImport } from './routes/projects'
+import { Route as RefundsRouteImport } from './routes/refunds'
 import { Route as ShowcaseRouteImport } from './routes/showcase'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StartRouteImport } from './routes/start'
 import { Route as StoreRouteImport } from './routes/store'
+import { Route as SupportRouteImport } from './routes/support'
 import { Route as TestimonialsRouteImport } from './routes/testimonials'
+import { Route as WishlistRouteImport } from './routes/wishlist'
 import { Route as ApiLicenceRouteImport } from './routes/api.licence'
 import { Route as ApiRazorpayRouteImport } from './routes/api.razorpay'
 import { Route as ApiStudioRouteImport } from './routes/api.studio'
+import { Route as ProductProductIdRouteImport } from './routes/product.$productId'
 import { Route as WorkProjectIdRouteImport } from './routes/work.$projectId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -79,6 +83,11 @@ const ProjectsRoute = ProjectsRouteImport.update({
   path: '/projects',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RefundsRoute = RefundsRouteImport.update({
+  id: '/refunds',
+  path: '/refunds',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ShowcaseRoute = ShowcaseRouteImport.update({
   id: '/showcase',
   path: '/showcase',
@@ -99,9 +108,19 @@ const StoreRoute = StoreRouteImport.update({
   path: '/store',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SupportRoute = SupportRouteImport.update({
+  id: '/support',
+  path: '/support',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TestimonialsRoute = TestimonialsRouteImport.update({
   id: '/testimonials',
   path: '/testimonials',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WishlistRoute = WishlistRouteImport.update({
+  id: '/wishlist',
+  path: '/wishlist',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiLicenceRoute = ApiLicenceRouteImport.update({
@@ -117,6 +136,11 @@ const ApiRazorpayRoute = ApiRazorpayRouteImport.update({
 const ApiStudioRoute = ApiStudioRouteImport.update({
   id: '/api/studio',
   path: '/api/studio',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProductProductIdRoute = ProductProductIdRouteImport.update({
+  id: '/product/$productId',
+  path: '/product/$productId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WorkProjectIdRoute = WorkProjectIdRouteImport.update({
@@ -136,14 +160,18 @@ export interface FileRoutesByFullPath {
   '/pricing': typeof PricingRoute
   '/profile': typeof ProfileRoute
   '/projects': typeof ProjectsRoute
+  '/refunds': typeof RefundsRoute
   '/showcase': typeof ShowcaseRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
   '/store': typeof StoreRoute
+  '/support': typeof SupportRoute
   '/testimonials': typeof TestimonialsRoute
+  '/wishlist': typeof WishlistRoute
   '/api/licence': typeof ApiLicenceRoute
   '/api/razorpay': typeof ApiRazorpayRoute
   '/api/studio': typeof ApiStudioRoute
+  '/product/$productId': typeof ProductProductIdRoute
   '/work/$projectId': typeof WorkProjectIdRoute
 }
 export interface FileRoutesByTo {
@@ -157,14 +185,18 @@ export interface FileRoutesByTo {
   '/pricing': typeof PricingRoute
   '/profile': typeof ProfileRoute
   '/projects': typeof ProjectsRoute
+  '/refunds': typeof RefundsRoute
   '/showcase': typeof ShowcaseRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
   '/store': typeof StoreRoute
+  '/support': typeof SupportRoute
   '/testimonials': typeof TestimonialsRoute
+  '/wishlist': typeof WishlistRoute
   '/api/licence': typeof ApiLicenceRoute
   '/api/razorpay': typeof ApiRazorpayRoute
   '/api/studio': typeof ApiStudioRoute
+  '/product/$productId': typeof ProductProductIdRoute
   '/work/$projectId': typeof WorkProjectIdRoute
 }
 export interface FileRoutesById {
@@ -179,14 +211,18 @@ export interface FileRoutesById {
   '/pricing': typeof PricingRoute
   '/profile': typeof ProfileRoute
   '/projects': typeof ProjectsRoute
+  '/refunds': typeof RefundsRoute
   '/showcase': typeof ShowcaseRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
   '/store': typeof StoreRoute
+  '/support': typeof SupportRoute
   '/testimonials': typeof TestimonialsRoute
+  '/wishlist': typeof WishlistRoute
   '/api/licence': typeof ApiLicenceRoute
   '/api/razorpay': typeof ApiRazorpayRoute
   '/api/studio': typeof ApiStudioRoute
+  '/product/$productId': typeof ProductProductIdRoute
   '/work/$projectId': typeof WorkProjectIdRoute
 }
 export interface FileRouteTypes {
@@ -202,14 +238,18 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/profile'
     | '/projects'
+    | '/refunds'
     | '/showcase'
     | '/sitemap.xml'
     | '/start'
     | '/store'
+    | '/support'
     | '/testimonials'
+    | '/wishlist'
     | '/api/licence'
     | '/api/razorpay'
     | '/api/studio'
+    | '/product/$productId'
     | '/work/$projectId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -223,14 +263,18 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/profile'
     | '/projects'
+    | '/refunds'
     | '/showcase'
     | '/sitemap.xml'
     | '/start'
     | '/store'
+    | '/support'
     | '/testimonials'
+    | '/wishlist'
     | '/api/licence'
     | '/api/razorpay'
     | '/api/studio'
+    | '/product/$productId'
     | '/work/$projectId'
   id:
     | '__root__'
@@ -244,14 +288,18 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/profile'
     | '/projects'
+    | '/refunds'
     | '/showcase'
     | '/sitemap.xml'
     | '/start'
     | '/store'
+    | '/support'
     | '/testimonials'
+    | '/wishlist'
     | '/api/licence'
     | '/api/razorpay'
     | '/api/studio'
+    | '/product/$productId'
     | '/work/$projectId'
   fileRoutesById: FileRoutesById
 }
@@ -266,14 +314,18 @@ export interface RootRouteChildren {
   PricingRoute: typeof PricingRoute
   ProfileRoute: typeof ProfileRoute
   ProjectsRoute: typeof ProjectsRoute
+  RefundsRoute: typeof RefundsRoute
   ShowcaseRoute: typeof ShowcaseRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   StartRoute: typeof StartRoute
   StoreRoute: typeof StoreRoute
+  SupportRoute: typeof SupportRoute
   TestimonialsRoute: typeof TestimonialsRoute
+  WishlistRoute: typeof WishlistRoute
   ApiLicenceRoute: typeof ApiLicenceRoute
   ApiRazorpayRoute: typeof ApiRazorpayRoute
   ApiStudioRoute: typeof ApiStudioRoute
+  ProductProductIdRoute: typeof ProductProductIdRoute
   WorkProjectIdRoute: typeof WorkProjectIdRoute
 }
 
@@ -349,6 +401,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/refunds': {
+      id: '/refunds'
+      path: '/refunds'
+      fullPath: '/refunds'
+      preLoaderRoute: typeof RefundsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/showcase': {
       id: '/showcase'
       path: '/showcase'
@@ -377,11 +436,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StoreRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/support': {
+      id: '/support'
+      path: '/support'
+      fullPath: '/support'
+      preLoaderRoute: typeof SupportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/testimonials': {
       id: '/testimonials'
       path: '/testimonials'
       fullPath: '/testimonials'
       preLoaderRoute: typeof TestimonialsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/wishlist': {
+      id: '/wishlist'
+      path: '/wishlist'
+      fullPath: '/wishlist'
+      preLoaderRoute: typeof WishlistRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/licence': {
@@ -405,6 +478,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStudioRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/product/$productId': {
+      id: '/product/$productId'
+      path: '/product/$productId'
+      fullPath: '/product/$productId'
+      preLoaderRoute: typeof ProductProductIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/work/$projectId': {
       id: '/work/$projectId'
       path: '/work/$projectId'
@@ -426,14 +506,18 @@ const rootRouteChildren: RootRouteChildren = {
   PricingRoute: PricingRoute,
   ProfileRoute: ProfileRoute,
   ProjectsRoute: ProjectsRoute,
+  RefundsRoute: RefundsRoute,
   ShowcaseRoute: ShowcaseRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   StartRoute: StartRoute,
   StoreRoute: StoreRoute,
+  SupportRoute: SupportRoute,
   TestimonialsRoute: TestimonialsRoute,
+  WishlistRoute: WishlistRoute,
   ApiLicenceRoute: ApiLicenceRoute,
   ApiRazorpayRoute: ApiRazorpayRoute,
   ApiStudioRoute: ApiStudioRoute,
+  ProductProductIdRoute: ProductProductIdRoute,
   WorkProjectIdRoute: WorkProjectIdRoute,
 }
 export const routeTree = rootRouteImport

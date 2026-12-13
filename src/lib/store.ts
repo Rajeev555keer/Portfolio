@@ -16,6 +16,8 @@ export type Pack = {
   description: string;
   includes?: Pack[];
   published?: boolean;
+  page?: import("./studio").Listing;
+  grade?: import("./color-presets").Grade;
 };
 
 export const bestPicks: Pack[] = [
@@ -119,7 +121,13 @@ export function searchCatalog(items: Pack[], query: string, tool?: Tool) {
   const terms = query.trim().toLowerCase().split(/\s+/);
   return items.filter((p) => {
     if (tool && !p.tools.includes(tool)) return false;
-    const index = [p.name, p.description, p.kind, ...p.tools.flatMap((t) => [t, software[t]])]
+    const index = [
+      p.name,
+      p.description,
+      p.kind,
+      p.grade ? "free preset presets cube " + p.grade.detail : "",
+      ...p.tools.flatMap((t) => [t, software[t]]),
+    ]
       .join(" ")
       .toLowerCase();
     return terms.every((term) => index.includes(term));

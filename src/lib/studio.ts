@@ -55,6 +55,13 @@ export type Listing = {
   kind: "Plugin" | "Presets" | "LUTs";
   tool: Tool;
   description: string;
+  contents: string;
+  compatibility: string;
+  bytes: number;
+  format?: string;
+  demo: number;
+  version: string;
+  licensing: Licensing;
   active: number;
   created: number;
 };
@@ -90,7 +97,7 @@ export type Checkout = {
 export type PaymentState = "pending" | "authorized" | "paid" | "refunded" | "review";
 export type Workspace = {
   paymentsOnline: boolean;
-  gateway?: { enabled: boolean; hint: string; webhook: boolean };
+  gateway?: { enabled: boolean; hint: string; webhook: boolean; lastCapture: number | null };
   openOrders: {
     id: string;
     client: string;

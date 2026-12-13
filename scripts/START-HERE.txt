@@ -1,0 +1,35 @@
+RK COLOR STUDIO  /  V1.0
+Six creative looks for SDR footage
+Rajeev Keer
+
+Each file is a 33 x 33 x 33 RGB .cube LUT. Use an editor that supports
+this format. The looks are designed for display-referred SDR footage.
+
+START WITH A CLEAN SHOT
+
+1. Extract this ZIP and keep the six .cube files together.
+2. Set up the correct input color space. Convert log or HDR footage to
+   your normal SDR working image before applying the creative look.
+3. Correct exposure and white balance. Test your brightest frame.
+4. In your editor's creative LUT control, load one .cube file. Begin at
+   50% intensity. In a node editor, use a separate node and blend it
+   back with the input.
+5. Toggle the effect and check skin, highlights, shadows and saturation
+   on several shots. Adjust the blend before exporting. Avoid stacking
+   multiple looks or applying a second technical conversion.
+
+CHOOSE A LOOK
+
+01  Honey Light   Golden highlights and rich midtones for sunny edits.
+02  Blue Hour     Deep contrast and cool shadows for night sequences.
+03  Mist          Raised blacks and muted saturation for soft daylight.
+04  Coast         Teal shadows, warm whites and vivid outdoor color.
+05  Bordeaux      Wine-tinted shadows with warm reds and muted greens.
+06  Ink           High-contrast black and white for graphic silhouettes.
+
+HELP
+
+If an import fails, confirm that you extracted the ZIP and selected
+one .cube file in the LUT browser. For help, include the order number,
+editor and version, operating system and any error message.
+https://editor-rajeev-keer.vercel.app/support

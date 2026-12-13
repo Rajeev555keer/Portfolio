@@ -1,4 +1,4 @@
-import { StoreExtras, ReferralNotice } from "./StoreExtras";
+import { StoreExtras, ReferralNotice, FinderShortcut } from "./StoreExtras";
 import { CartCheckout } from "./studio/Payments";
 import { requestStudio } from "@/lib/studio-api";
 import { useMemo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -45,7 +45,7 @@ import {
 } from "@/lib/store";
 import { FeaturedPortfolio } from "./AppGallery";
 import { ThemeButton } from "./AppSettings";
-import { CompareGrades, FreePresets, DownloadPreset } from "./ColorPresets";
+import { CompareGrades, DownloadPreset } from "./ColorPresets";
 import { FeaturedPacks } from "./FeaturedPacks";
 import { PackArt, SoftwareMark } from "./PackArt";
 import { FloatingPreview, PurchasePreview, SharedCover } from "./StoreMotion";
@@ -56,9 +56,9 @@ const tools = Object.keys(software) as Tool[];
 const shortNames = { pr: "Premiere", ae: "After Effects", dr: "DaVinci", cc: "CapCut" };
 type Shelf = { title: string; items: Pack[]; tool?: Tool };
 
-const best: Shelf = { title: "Best Selling Products", items: bestPicks };
-const latest: Shelf = { title: "New Releases", items: releases };
-const deals: Shelf = { title: "Discount Bundles", items: bundles };
+const best: Shelf = { title: "Featured concepts", items: bestPicks };
+const latest: Shelf = { title: "Upcoming releases", items: releases };
+const deals: Shelf = { title: "Bundle previews", items: bundles };
 
 function whatsapp(message: string) {
   return site.whatsapp + "?text=" + encodeURIComponent(message);
@@ -211,6 +211,7 @@ function ProductCatalogue({ items, ...actions }: Parameters<typeof Products>[0])
         />
       </label>
       <SoftwareFilters active={filter ?? "all"} select={setFilter} />
+      {!query && !filter && <FinderShortcut />}
       {available.length > 0 && (
         <section className="catalog-group">
           <h2>Available now</h2>
@@ -223,13 +224,16 @@ function ProductCatalogue({ items, ...actions }: Parameters<typeof Products>[0])
         <section className="catalog-group">
           <div className="store-heading">
             <h2>Free Presets</h2>
-            <span className="shop-tag">Video demos</span>
+            <span className="looks-count">
+              {presets.length} {presets.length === 1 ? "look" : "looks"}
+            </span>
           </div>
           <div className="store-grid">
             <Products items={presets} {...actions} />
           </div>
         </section>
       )}
+      {!query && !filter && <StoreExtras />}
       {samples.length > 0 && (
         <section className="catalog-group">
           <div>
@@ -504,7 +508,10 @@ export default function StoreHome({
   );
   return (
     <WishContext.Provider value={wishes}>
-      <div className="app-page store-home">
+      <div
+        className="app-page store-home"
+        data-shop={productId ? "detail" : saved ? "wishlist" : catalogue ? "store" : "home"}
+      >
         <header className="app-identity store-header">
           {productId || saved ? (
             <Link to="/store" className="shop-back">
@@ -660,22 +667,39 @@ export default function StoreHome({
           </>
         ) : catalogue ? (
           <>
-            <StoreExtras />
             <ProductCatalogue items={all.items} cart={cart} open={openPack} add={add} />
           </>
         ) : (
           <>
-            <FeaturedPacks open={openPack} busy={busy} featured={products.slice(0, 3)} />
-            <StoreExtras />
+            <FeaturedPacks open={openPack} busy={busy} featured={products.slice(0, 4)} />
             <SoftwareFilters
               select={(tool) => browse(tool ? { ...all, tool, title: software[tool] } : all)}
             />
+            <FinderShortcut />
             {live.items.length > 0 && section(live)}
-            {section(best)}
-            {section(latest)}
+            <section className="catalog-group looks-collection">
+              <div className="store-heading">
+                <h2>Free Presets</h2>
+                <Link to="/store" className="inline-flex items-center">
+                  See all <ArrowRight />
+                </Link>
+              </div>
+              <div className="store-grid">
+                <Products items={freePacks} cart={cart} open={openPack} add={add} />
+              </div>
+            </section>
             <CompareGrades />
-            {section(deals)}
-            <FreePresets />
+            <StoreExtras />
+            <details className="preview-collection">
+              <summary>
+                Store preview <span>Sample packs &amp; bundles</span>
+              </summary>
+              <div>
+                {section(best)}
+                {section(latest)}
+                {section(deals)}
+              </div>
+            </details>
             <Reviews />
             <FeaturedPortfolio />
           </>

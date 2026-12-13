@@ -3,12 +3,12 @@
   "name": "Rajeev Keer — Video Editor & Graphic Designer",
   "short_name": "Rajeev Keer",
   "lang": "en",
-  "description": "Watch Rajeev’s edits, browse thumbnail designs, check pricing and start a project.",
+  "description": "Explore editing plugins and presets, preview color looks and access your downloads and projects.",
   "start_url": "/",
   "scope": "/",
   "display": "fullscreen",
-  "theme_color": "#ffffff",
-  "background_color": "#ffffff",
+  "theme_color": "#f7f7f9",
+  "background_color": "#f7f7f9",
   "icons": [
     { "src": "/app/rk-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/app/rk-512.png", "sizes": "512x512", "type": "image/png" }

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Pause, Play, Sparkles } from "lucide-react";
+import { ArrowUpRight, Pause, Play, Film } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { software, type Pack } from "@/lib/store";
 import { PackArt } from "./PackArt";
+import { LookFrame } from "./ColorPresets";
 
 export function FeaturedPacks({
   open,
@@ -61,7 +62,9 @@ export function FeaturedPacks({
         touch.current = null;
       }}
     >
-      <div key={pack.id} className="pack-backdrop" aria-hidden="true" />
+      <div key={pack.id} className="pack-backdrop" aria-hidden="true">
+        {pack.grade && <LookFrame grade={pack.grade} priority />}
+      </div>
       <button
         type="button"
         className="pack-banner"
@@ -71,25 +74,31 @@ export function FeaturedPacks({
       >
         <span key={pack.id} className="banner-body">
           <span className="banner-label">
-            <Sparkles />{" "}
-            {pack.grade
-              ? "Free color preset"
-              : pack.kind === "Plugin"
-                ? "Featured plugin"
-                : "Featured pack"}
+            <Film />
+            {pack.grade ? "Free LUT" : pack.kind === "Plugin" ? "Featured plugin" : "Featured pack"}
           </span>
-          <strong>
-            {pack.name.split(" ")[0]}
-            <br />
-            {pack.name.split(" ").slice(1).join(" ")}
-          </strong>
+          <strong>{pack.name}</strong>
           <span className="banner-tool">
-            {pack.grade ? "33-point .cube LUT" : software[pack.tools[0]]}
+            {pack.grade ? pack.grade.detail : software[pack.tools[0]]}
           </span>
           <span className="banner-action">
-            {pack.grade ? "Watch demo" : "Explore pack"} <ArrowUpRight />
+            {pack.grade ? (
+              <>
+                <Play fill="currentColor" /> Watch demo
+              </>
+            ) : (
+              <>
+                Explore pack <ArrowUpRight />
+              </>
+            )}
           </span>
-          <span className="box-wrap">
+          <span className="box-wrap" aria-hidden="true">
+            <span className="case-side">
+              <span>RK</span>
+              <i />
+              {pack.grade?.number ?? "FX"}
+            </span>
+            <span className="case-lid" />
             <PackArt pack={pack} box />
           </span>
         </span>
@@ -100,7 +109,7 @@ export function FeaturedPacks({
             key={p.id}
             type="button"
             aria-label={"Show " + p.name}
-            aria-pressed={index === i}
+            aria-pressed={index % featured.length === i}
             onClick={() => select(i)}
           >
             <span />

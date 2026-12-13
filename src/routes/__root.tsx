@@ -190,6 +190,15 @@ function RootShell({ children }: { children: ReactNode }) {
       <head>
         <meta name="viewport" content={installed ? `${viewport}, viewport-fit=cover` : viewport} />
         <HeadContent />
+        {installed && (
+          <link
+            rel="preload"
+            as="font"
+            type="font/woff2"
+            href="/fonts/inter-latin.woff2"
+            crossOrigin="anonymous"
+          />
+        )}
         {!installed && (
           <meta
             name="theme-color"
@@ -197,7 +206,10 @@ function RootShell({ children }: { children: ReactNode }) {
             content="#0b1117"
           />
         )}
-        <meta name="theme-color" content={installed && preferences.dark ? "#10101b" : "#ffffff"} />
+        <meta
+          name="theme-color"
+          content={installed ? (preferences.dark ? "#09090d" : "#f7f7f9") : "#ffffff"}
+        />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: personJsonLd }} />
       </head>
       <body>
@@ -225,7 +237,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <MotionConfig reducedMotion="user">
-        <Ambient />
+        {!installed && <Ambient />}
         {!installed && <ScrollProgress />}
         {!installed && <CustomCursor />}
         <a

@@ -3,9 +3,9 @@ import { useState, useEffect } from "react";
 import { ChevronRight, Sparkles, Users, Crown } from "lucide-react";
 import { referralToken, setReferral } from "@/lib/referral";
 import { requestStudio } from "@/lib/studio-api";
-export function StoreExtras() {
+export function FinderShortcut() {
   return (
-    <nav className="store-extras" aria-label="Editing tools and programmes">
+    <nav className="finder-shortcut" aria-label="Preset tools">
       <Link to="/finder">
         <Sparkles />
         <span>
@@ -14,6 +14,12 @@ export function StoreExtras() {
         </span>
         <ChevronRight />
       </Link>
+    </nav>
+  );
+}
+export function StoreExtras() {
+  return (
+    <nav className="store-extras" aria-label="Programmes">
       <Link to="/membership">
         <Crown /> Studio Pass
       </Link>

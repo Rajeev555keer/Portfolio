@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { software, type Pack } from "@/lib/store";
 import { money } from "@/lib/studio";
-import { colorMatrix } from "@/lib/color-presets";
+import { colorMatrix, lookAsset } from "@/lib/color-presets";
 import { site } from "@/data/site";
 import { FloatingPreview } from "./StoreMotion";
 import { DownloadPreset, CompareGrades } from "./ColorPresets";
@@ -61,10 +61,11 @@ function VideoDemo({ pack }: { pack: Pack }) {
         <video
           key={retry}
           controls
+          controlsList={grade ? "nodownload" : undefined}
           muted
           playsInline
           preload="metadata"
-          poster={grade ? "/videos/rk-poolside.jpg" : undefined}
+          poster={grade ? lookAsset(grade) : undefined}
           loop={!!grade}
           aria-label={pack.name + " product demo"}
           onError={() => setFailed(true)}
@@ -73,8 +74,8 @@ function VideoDemo({ pack }: { pack: Pack }) {
         >
           {grade && (
             <>
-              <source type="video/webm" src="/videos/rk-poolside.webm" />
-              <source type="video/mp4" src="/videos/food-order-promo.mp4" />
+              <source type="video/webm" src={lookAsset(grade, "webm")} />
+              <source type="video/mp4" src={lookAsset(grade, "mp4")} />
             </>
           )}
         </video>

@@ -1,4 +1,4 @@
-import { colorMatrix } from "@/lib/color-presets";
+import { LookFrame } from "./ColorPresets";
 import { useId } from "react";
 import { LayoutGrid } from "lucide-react";
 import type { Pack, Tool } from "@/lib/store";
@@ -142,39 +142,33 @@ function Pattern({ id }: { id: string }) {
 }
 
 export function PackArt({ pack, box = false }: { pack: Pack; box?: boolean }) {
-  const filterId = "cover" + useId().replace(/[^A-Za-z0-9]/g, "");
   return (
     <span
       className={box ? "pack-art box-front" : "pack-art"}
       data-pack={pack.id}
       aria-hidden="true"
     >
-      {pack.grade && !box ? (
-        <>
-          <svg width="0" height="0" className="absolute">
-            <filter id={filterId} colorInterpolationFilters="sRGB">
-              <feColorMatrix type="matrix" values={colorMatrix(pack.grade)} />
-            </filter>
-          </svg>
-          <img
-            className="grade-thumb"
-            src="/videos/rk-poolside.jpg"
-            alt=""
-            style={{ filter: "url(#" + filterId + ")" }}
-          />
-        </>
+      {pack.grade ? <LookFrame grade={pack.grade} priority={box} /> : <Pattern id={pack.id} />}
+      {pack.grade ? (
+        box ? (
+          <span className="sleeve-title">{pack.name}</span>
+        ) : (
+          <span className="frame-number">{pack.grade.number}</span>
+        )
       ) : (
-        <Pattern id={pack.id} />
+        <b>{pack.artwork}</b>
       )}
-      <b>{pack.artwork}</b>
       {box ? (
         <>
-          <span className="sleeve-brand">RK / EDITS</span>
+          <span className="sleeve-brand">
+            <em>RK</em>
+            {pack.grade ? "COLOR SERIES" : "STUDIO"}
+          </span>
           <span className="sleeve-foot">
-            {pack.kind} <i />
+            {pack.grade ? "LUT  /  " + pack.grade.number : pack.kind} <i />
           </span>
         </>
-      ) : (
+      ) : pack.grade ? null : (
         <SoftwareMark tool={pack.tools[0]} />
       )}
     </span>

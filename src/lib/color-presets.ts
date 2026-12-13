@@ -2,6 +2,9 @@
 export const grades = [
   {
     id: "amber-film",
+    number: "01",
+    scene: "A silhouetted figure above the city at sunset",
+    focus: "48% center",
     name: "Amber Film",
     detail: "Warm highlights",
     matrix: [
@@ -12,6 +15,9 @@ export const grades = [
   },
   {
     id: "arctic-blue",
+    number: "02",
+    scene: "Clouds drifting over snow-covered peaks in the Swiss Alps",
+    focus: "63% center",
     name: "Arctic Blue",
     detail: "Cool shadows",
     matrix: [
@@ -22,12 +28,18 @@ export const grades = [
   },
   {
     id: "silver-mono",
+    number: "03",
+    scene: "People walking past illuminated shops in Tokyo at night",
+    focus: "48% center",
     name: "Silver Mono",
     detail: "Black and white",
     matrix: Array.from({ length: 3 }, () => [0.25, 0.79, 0.09, -0.05]),
   },
   {
     id: "rose-dusk",
+    number: "04",
+    scene: "Waves rolling towards a palm-lined beach at dusk",
+    focus: "38% center",
     name: "Rose Dusk",
     detail: "Soft pink highlights",
     matrix: [
@@ -38,6 +50,9 @@ export const grades = [
   },
 ];
 export type Grade = (typeof grades)[number];
+
+export const lookAsset = (grade: Grade, extension: "mp4" | "webm" | "jpg" = "jpg") =>
+  "/looks/" + grade.id + "." + extension;
 
 export function colorMatrix(grade: Grade) {
   return [...grade.matrix.flatMap(([r, g, b, k]) => [r, g, b, 0, k]), 0, 0, 0, 1, 0].join(" ");

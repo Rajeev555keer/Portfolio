@@ -1,14 +1,11 @@
 import { grades } from "./color-presets.ts";
 import type { Pack } from "./store";
 const descriptions: Record<string, string> = {
-  "amber-film":
-    "Warm up indoor scenes and late-afternoon portraits with amber highlights and richer reds.",
-  "arctic-blue":
-    "Cool down city scenes with cyan shadows, soft blues and a crisp contrast between light and dark.",
+  "amber-film": "Bring out the glow of golden hour with amber highlights and richer reds.",
+  "arctic-blue": "Bring out detail in snow and cloud with cool blue shadows and crisp contrast.",
   "silver-mono":
-    "Turn a busy frame into a clean black-and-white portrait with punchy contrast and deep shadows.",
-  "rose-dusk":
-    "Give portraits and lifestyle reels a soft rose tint with gentle contrast and slightly lifted shadows.",
+    "Give night scenes a black-and-white film look with bright signs and deep shadows.",
+  "rose-dusk": "Add a soft rose tint to sunset skies and lift the shadows in coastal scenes.",
 };
 export const freePacks: Pack[] = grades.map((grade) => ({
   id: grade.id,

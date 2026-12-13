@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import StoreHome from "@/components/StoreHome";
-import { grades } from "@/lib/color-presets";
+import { grades, lookAsset } from "@/lib/color-presets";
 import { pageMeta } from "@/data/site";
 
 export const Route = createFileRoute("/product/$productId")({
@@ -12,7 +12,7 @@ export const Route = createFileRoute("/product/$productId")({
         ? preset.detail +
           ". Preview the look, compare frames and download a free 33-point .cube LUT."
         : "View the demo, file details and compatibility for this editing product.",
-      image: preset ? "/videos/rk-poolside.jpg" : undefined,
+      image: preset ? lookAsset(preset) : undefined,
       path: "/product/" + encodeURIComponent(params.productId),
     });
   },

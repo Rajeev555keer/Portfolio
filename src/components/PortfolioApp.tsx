@@ -29,10 +29,7 @@ export function AppNavigation() {
             ? path
             : "/profile";
   return (
-    <nav
-      aria-label="App navigation"
-      className="app-navigation fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 backdrop-blur-xl"
-    >
+    <nav aria-label="App navigation" className="app-navigation fixed z-30">
       {tabs.map(({ to, label, icon: Icon }) => (
         <Link
           key={to}
@@ -46,9 +43,9 @@ export function AppNavigation() {
           {active === to && (
             <motion.span
               aria-hidden="true"
-              className="absolute inset-x-1 inset-y-1.5 -z-10 rounded-2xl bg-primary/10"
+              className="nav-highlight absolute -z-10"
               layoutId="active-app-tab"
-              transition={{ type: "spring", stiffness: 440, damping: 35 }}
+              transition={{ type: "spring", stiffness: 385, damping: 34, mass: 0.85 }}
             />
           )}
           <Icon className="size-5" aria-hidden="true" />

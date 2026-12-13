@@ -8,6 +8,7 @@
 @import "./library.css";
 @import "./shop.css";
 @import "./growth.css";
+@import "./premium.css";
 
 @theme {
   --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
@@ -405,45 +406,7 @@
   to { visibility: visible; }
 }
 
-:root[data-standalone] {
-  --app-nav-height: clamp(4.25rem, 9.75dvh, 4.75rem);
-  --app-dock: calc(var(--app-nav-height) + env(safe-area-inset-bottom) + 1px);
-  scroll-padding-top: 1rem;
-  scroll-padding-bottom: var(--app-dock);
-}
-
-/* Scale rem-based controls on tall phones reporting a wide layout viewport. */
-@media (max-aspect-ratio: 2/3) {
-  :root[data-standalone] { font-size: clamp(100%, min(4.1vw, 2.1svh), 250%); }
-}
-
-:root[data-standalone] body { padding-bottom: var(--app-dock); }
-
-:root[data-standalone] .app-navigation {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  padding-bottom: env(safe-area-inset-bottom);
-  padding-inline: max(env(safe-area-inset-left), (100% - 42rem) / 2)
-    max(env(safe-area-inset-right), (100% - 42rem) / 2);
-  box-shadow: 0 -.3rem 1.2rem #28145a08;
-}
-
-.app-navigation a {
-  height: var(--app-nav-height);
-  min-width: 0;
-  font-size: clamp(.64rem, 3.04vw, .75rem);
-  gap: .4rem;
-  white-space: nowrap;
-}
-.app-navigation a > svg { width: 1.75rem; height: 1.75rem; }
-.app-navigation a > span {
-  inset: calc(50% - 1.85rem) 0 auto;
-  width: min(100% - .375rem, 3.75rem);
-  margin-inline: auto;
-  height: 2.35rem;
-  border-radius: 2rem;
-}
-.app-navigation [data-selected="true"] { color: var(--primary); font-weight: 700; }
+/* App navigation styles are scoped to the installed and store routes in premium.css. */
 
 /* Website navigation and hero */
 .studio-nav {
@@ -811,9 +774,6 @@
 }
 @media (orientation: portrait), (max-width: 767px) {
   .app-main { max-width: none; }
-  :root[data-standalone] .app-navigation {
-    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
-  }
 }
 .app-main h1 { font-size: 1.5rem; line-height: 1.2; font-weight: 650; letter-spacing: -.045em; }
 .app-main h2 { font-size: 1.2rem; line-height: 1.25; font-weight: 650; }

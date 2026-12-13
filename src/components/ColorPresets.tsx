@@ -1,7 +1,14 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { Check, ChevronsLeftRight, Download, RefreshCw } from "lucide-react";
-import { grades, type Grade, cubePlanes, cubeSize, colorMatrix } from "@/lib/color-presets";
+import {
+  grades,
+  type Grade,
+  cubePlanes,
+  cubeSize,
+  colorMatrix,
+  lookAsset,
+} from "@/lib/color-presets";
 import { usePreferences } from "@/lib/app-preferences";
 
 async function download(grade: Grade, report: (percent: number) => void) {
@@ -71,7 +78,9 @@ export function DownloadPreset({ grade, cta = false }: { grade: Grade; cta?: boo
         disabled={busy}
         aria-label={(failed ? "Retry download of " : "Download ") + grade.name + " LUT"}
       >
-        <span data-grade={grade.id} aria-hidden="true" />
+        <span data-grade={grade.id} aria-hidden="true">
+          <LookFrame grade={grade} />
+        </span>
         <span className="grow">
           <strong>{cta ? "Download free" : grade.name}</strong>
           <small>
@@ -121,6 +130,30 @@ export function DownloadPreset({ grade, cta = false }: { grade: Grade; cta?: boo
   );
 }
 
+export function LookFrame({ grade, priority = false }: { grade: Grade; priority?: boolean }) {
+  const filter = "rk-frame-" + useId().replace(/[^A-Za-z0-9]/g, "");
+  return (
+    <>
+      <svg width="0" height="0" className="absolute" aria-hidden="true">
+        <filter id={filter} colorInterpolationFilters="sRGB">
+          <feColorMatrix type="matrix" values={colorMatrix(grade)} />
+        </filter>
+      </svg>
+      <img
+        className="grade-thumb"
+        src={lookAsset(grade)}
+        alt=""
+        width={1280}
+        height={720}
+        loading={priority ? "eager" : "lazy"}
+        decoding="async"
+        fetchPriority={priority ? "high" : "auto"}
+        style={{ objectPosition: grade.focus, filter: "url(#" + filter + ")" }}
+      />
+    </>
+  );
+}
+
 export function FreePresets() {
   return (
     <section className="lut-list" aria-label="Free Presets">
@@ -143,8 +176,8 @@ export function FreePresets() {
 
 export function CompareGrades({ preset }: { preset?: Grade }) {
   const id = useId().replace(/:/g, "");
-  const [split, setSplit] = useState(60);
-  const [loading, setLoading] = useState(true);
+  const [split, setSplit] = useState(50);
+  const [ready, setReady] = useState("");
   const [selected, setGrade] = useState(grades[0]);
   const grade = preset ?? selected;
   return (
@@ -152,7 +185,7 @@ export function CompareGrades({ preset }: { preset?: Grade }) {
       <h2>Before &amp; After Preview</h2>
       <div
         className="lut-window"
-        data-loading={loading}
+        data-loading={ready !== grade.id}
         style={{ "--split": split + "%" } as CSSProperties}
       >
         <svg aria-hidden="true" width="0" height="0" className="absolute">
@@ -161,18 +194,13 @@ export function CompareGrades({ preset }: { preset?: Grade }) {
           </filter>
         </svg>
         <img
-          src={preset ? "/videos/rk-poolside.jpg" : "/videos/food-order-promo.jpg"}
+          src={lookAsset(grade)}
           loading="lazy"
-          alt={preset ? "Original poolside frame" : "Original frame from Food Order Promo"}
-          onLoad={() => setLoading(false)}
-          onError={() => setLoading(false)}
+          alt={grade.scene}
+          onLoad={() => setReady(grade.id)}
+          onError={() => setReady(grade.id)}
         />
-        <img
-          src={preset ? "/videos/rk-poolside.jpg" : "/videos/food-order-promo.jpg"}
-          loading="lazy"
-          alt=""
-          style={{ filter: "url(#" + id + ")" }}
-        />
+        <img src={lookAsset(grade)} loading="lazy" alt="" style={{ filter: "url(#" + id + ")" }} />
         {split > 20 && <span>Before</span>}
         {split < 80 && <span className="lut-after">After</span>}
         <i aria-hidden="true">
@@ -195,8 +223,14 @@ export function CompareGrades({ preset }: { preset?: Grade }) {
               key={g.id}
               type="button"
               aria-pressed={grade.id === g.id}
-              onClick={() => setGrade(g)}
+              onClick={() => {
+                setGrade(g);
+                setSplit(50);
+              }}
             >
+              <span className="lut-swatch">
+                <LookFrame grade={g} />
+              </span>
               {g.name}
             </button>
           ))}

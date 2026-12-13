@@ -62,7 +62,10 @@ async function onlineAnswer(
       })),
     }),
   });
-  if (!res.ok) throw Error();
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw Error(error?.code === "gateway-403" ? "offline" : "unavailable");
+  }
   const { text } = await res.json();
   if (typeof text !== "string" || !text.trim()) throw Error();
   return text;
@@ -133,7 +136,13 @@ export function EditorChat({
           controller.signal,
         );
         mode = "Online";
-      } catch {
+      } catch (reason) {
+        if (
+          active.current === controller &&
+          reason instanceof Error &&
+          reason.message === "offline"
+        )
+          setOnline(false);
         mode = "Local fallback";
       } finally {
         window.clearTimeout(timer);

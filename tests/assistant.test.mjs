@@ -165,3 +165,21 @@ test("The gateway cannot switch models or bill for a removed or repriced model",
   });
   assert.equal(reply, "Check the highlights.");
 });
+test("Gateway feedback is restricted to a safe status and category", async (t) => {
+  const id = "nvidia/nemotron-3.5-lightning-free";
+  const warn = t.mock.method(console, "warn", () => {});
+  await assert.rejects(
+    generate(base, "unused", async (url) =>
+      url.endsWith("/models")
+        ? Response.json({ data: [{ id, pricing: { input: "0", output: "0" } }] })
+        : Response.json(
+            {
+              error: { type: "customer_verification_required", message: "private gateway detail" },
+            },
+            { status: 403 },
+          ),
+    ),
+    { message: "gateway-403" },
+  );
+  assert.deepEqual(warn.mock.calls[0].arguments, ["Assistant gateway access", "verification"]);
+});

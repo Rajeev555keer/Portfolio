@@ -122,7 +122,26 @@ export async function generate(
       ],
     }),
   });
-  if (!result.ok) throw Error("gateway-" + result.status);
+  if (!result.ok) {
+    // A chat client must never receive gateway messages, which can include
+    // provider details or account-specific links. Record only a known category.
+    if (result.status === 403) {
+      const reason = await result.text().catch(() => "");
+      const category = /customer_verification_required|verif(?:ied|y|ication)|payment method/i.test(
+        reason,
+      )
+        ? "verification"
+        : /not allowed|model restriction|not enabled|not permitted|provider restrict/i.test(reason)
+          ? "model-policy"
+          : /insufficient.credits|credit balance|spend limit|budget/i.test(reason)
+            ? "balance"
+            : /authenticat|oidc|api.key|missing token/i.test(reason)
+              ? "credentials"
+              : "restricted";
+      console.warn("Assistant gateway access", category);
+    }
+    throw Error("gateway-" + result.status);
+  }
   const choice = (await result.json()).choices?.[0];
   const text = choice?.message?.content;
   if (

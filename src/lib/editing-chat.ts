@@ -1,3 +1,4 @@
+import { editingTip, type Lesson } from "./editing-tips.ts";
 import { software, type Pack, type Tool } from "./store.ts";
 import { findPresets, readIntent, detectEditor } from "./preset-finder.ts";
 import {
@@ -12,6 +13,8 @@ import {
 import type { Analysis } from "./footage.ts";
 
 export type ChatMemory = {
+  lesson?: Lesson;
+  followUp?: string;
   editor?: Tool;
   format?: string;
   brief?: string;
@@ -30,6 +33,7 @@ export type Answer = {
   picks: Pack[];
   guide?: boolean;
   localOnly?: boolean;
+  broad?: boolean;
 };
 export function replyTo(
   question: string,
@@ -47,7 +51,7 @@ export function replyTo(
     ) ||
     (!!previous.hinglish && !/\benglish\b/.test(q));
   const say = (en: string, hi: string) => (hinglish ? hi : en);
-  const state: ChatMemory = { ...previous, hinglish };
+  const state: ChatMemory = { ...previous, hinglish, lesson: undefined, followUp: undefined };
   const respond = (text: string, picks: Pack[] = [], guide = false): Answer => ({
     text,
     state,
@@ -87,7 +91,7 @@ export function replyTo(
         named.tools.map((t) => software[t]).join(" / "),
     );
   if (current) state.current = current.id;
-  if (/^(next|agla|aage|previous|back)[.! ]*$/.test(q) && !previous.installing)
+  if (/^(next|agla|aage|previous|back)[.! ]*$/.test(q) && !previous.installing && !previous.lesson)
     return respond(
       say(
         "Do you want another look or the installation steps?",
@@ -133,40 +137,15 @@ export function replyTo(
       ),
       localOnly: true,
     };
-  if (
+  const tip =
     !named &&
     !ext &&
     !previous.installing &&
-    /how|tips|fix|kese|kaise|karu|kare|batao|brighten/.test(q)
-  ) {
-    if (/green screen|chroma key/.test(q))
-      return respond(
-        say(
-          "Sample the green backdrop with your editor’s chroma key. Check the matte in black and white, refine the edges, then reduce green spill. Keep the replacement layer below your subject.",
-          "Chroma key se green background sample karo. Matte ko black and white mein check karo, edges refine karo, phir green spill kam karo. Naya background subject ke neeche rakho.",
-        ),
-      );
-    if (/skin|face|chehra|white balance|natural colo[u]?r/.test(q))
-      return respond(
-        say(
-          "Balance the shot using a neutral grey or white object. Lift the midtones gently while checking the face on the waveform. Apply your look afterwards and compare skin with the original.",
-          "Pehle neutral grey ya white object se white balance set karo. Waveform par face dekhte hue midtones thode uthao. Phir look lagakar original se skin compare karo.",
-        ),
-      );
-    if (/bright|exposure|waveform|highlight|shadow/.test(q))
-      return respond(
-        say(
-          "Open the luma waveform. Lower highlights if the brightest parts are clipped, check shadow detail and adjust midtones for your subject. Compare before adding a LUT.",
-          "Luma waveform kholo. Bright areas clip ho rahe hon toh highlights kam karo. Shadows ki detail dekho aur subject ke liye midtones adjust karo. LUT se pehle compare kar lo.",
-        ),
-      );
-    if (/slow.?mo|fps/.test(q))
-      return respond(
-        say(
-          "Divide your timeline frame rate by your recorded frame rate. For 60 fps on a 24 fps timeline, start at 40% speed. Check fast movement for stutter before export.",
-          "Timeline fps ko recording fps se divide karo. 60 fps clip ko 24 fps timeline par 40% speed se try karo. Export se pehle fast motion mein stutter check karo.",
-        ),
-      );
+    editingTip(input.brief.trim(), editor, previous.lesson, hinglish, !!detected);
+  if (tip) {
+    state.lesson = tip.lesson;
+    state.followUp = tip.followUp;
+    return respond(tip.text);
   }
   const issue = diagnose(q);
   const setup =
@@ -312,7 +291,8 @@ export function replyTo(
   for (const label of input.blocked) exclude.add(label);
   for (const label of input.wanted) exclude.delete(label);
   const another =
-    /another|different|alternative|kuch aur|dusra|doosra|aur dikhao|something else/.test(q);
+    /another|different|alternative|kuch aur|aur dikhao|something else/.test(q) ||
+    (/(dusra|doosra)/.test(q) && !current);
   const followUp =
     another || /cheaper|sasta|budget|free|under|tak|only|same|instead/.test(q) || !!detected;
   const brief =
@@ -345,6 +325,30 @@ export function replyTo(
       analysis?.scene,
     );
   const picks = hits.map((h) => h.pack);
+  if (
+    !hinglish &&
+    !named &&
+    !ext &&
+    !input.wanted.length &&
+    !input.blocked.size &&
+    !free &&
+    budget === undefined &&
+    !another &&
+    !/\b(licen[cs]e|price|cost|payment|download|library|order|buy|refund|cart|key|installation|preset|presets|find|suggest|recommended?|recommend|look|colour|color|pack|packs|plugin|plugins|lut|ai|match|matches)\b/.test(
+      q,
+    ) &&
+    /\b(how|what|where|why|can|should|explain|technique|tips|tutorial|fix|help|more|detail|example|advice|edit|editing)\b/.test(
+      q,
+    ) &&
+    ordinal < 0
+  ) {
+    return {
+      ...respond(
+        "Which part of the edit is giving you trouble? I can help with music levels, captions, slow motion, lighting, exposure, stabilization and export.",
+      ),
+      broad: true,
+    };
+  }
   if (ordinal >= 0 && current && !input.wanted.length && !another)
     return respond(current.name + " — " + current.description, [current]);
   Object.assign(state, {
@@ -367,8 +371,8 @@ export function replyTo(
   )
     return respond(
       say(
-        "Tell me which editor and effect you’re working with. I can help match a look or troubleshoot installation. Online chat can answer broader editing questions.",
-        "Kaunsa editor aur effect use kar rahe ho? Look aur installation mein help kar sakta hoon. Detailed editing questions ke liye Online chat use kar sakte ho.",
+        "Which editor and effect are you working with? Try asking about a look, installation, music levels, captions or slow motion.",
+        "Kaunsa editor aur effect use kar rahe ho? Look, installation, music levels, captions ya slow motion ke baare mein poochh sakte ho.",
       ),
     );
   if (!hits.length)

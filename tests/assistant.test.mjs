@@ -1,3 +1,4 @@
+import { browserReply } from "../src/lib/browser-chat.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { freePacks } from "../src/lib/free-packs.ts";
@@ -182,4 +183,57 @@ test("Gateway feedback is restricted to a safe status and category", async (t) =
     { message: "gateway-403" },
   );
   assert.deepEqual(warn.mock.calls[0].arguments, ["Assistant gateway access", "verification"]);
+});
+test("Offline editing chat remembers shot rate, timeline and the topic across applications", () => {
+  const shoot = replyTo("60 fps slow motion kaise karu?", {}, freePacks);
+  assert.match(shoot.text, /Timeline kitne/);
+  assert.match(replyTo("24 fps", shoot.state, freePacks).text, /40%/);
+  assert.match(replyTo("24 fps timeline with 120 fps source", {}, freePacks).text, /20%/);
+  assert.match(replyTo("Slow motion from 24 fps to 30 fps", {}, freePacks).text, /interpolation/);
+  const music = replyTo(
+    "Premiere Pro me interview ka background music dialogue ke time kaise kam karu?",
+    {},
+    freePacks,
+  );
+  assert.match(music.text, /keyframes/);
+  const level = replyTo("Kitne dB kam?", music.state, freePacks);
+  assert.match(level.text, /10 dB/);
+  assert.match(replyTo("Aur CapCut mein?", level.state, freePacks).text, /CapCut · Volume/);
+  assert.match(replyTo("How do I create auto captions?", {}, freePacks).text, /Transcribe/);
+  assert.match(replyTo("How do I light an interview?", {}, freePacks).text, /key light/);
+  assert.equal(replyTo("free captions preset", {}, freePacks).state.lesson, undefined);
+  assert.equal(
+    replyTo("Explain the difference between J cuts and L cuts", {}, freePacks).broad,
+    true,
+  );
+});
+test("Browser generation only uses existing models and closes each private session", async () => {
+  const signal = new AbortController().signal;
+  let closed = false;
+  let started = false;
+  const model = {
+    availability: async () => "downloadable",
+    create: async (options) => {
+      started = true;
+      assert.equal(options.initialPrompts.length, 3);
+      return {
+        prompt: async () => "Use a J cut.",
+        destroy: () => {
+          closed = true;
+        },
+      };
+    },
+  };
+  assert.equal(await browserReply(model, "Help", "", [], signal), undefined);
+  assert.equal(started, false);
+  model.availability = async () => "available";
+  const reply = await browserReply(
+    model,
+    "One example?",
+    "Premiere Pro",
+    [{ question: "How to cut?", answer: "Try a J cut." }],
+    signal,
+  );
+  assert.equal(reply, "Use a J cut.");
+  assert.equal(closed, true);
 });

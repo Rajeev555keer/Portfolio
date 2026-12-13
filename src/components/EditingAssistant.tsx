@@ -23,6 +23,7 @@ import {
   troubleshoot,
   type Issue,
 } from "@/lib/install-guide";
+import { browserModel, browserReply } from "@/lib/browser-chat";
 import { containsPrivateDetail } from "@/lib/chat-privacy";
 import { replyTo, type ChatMemory } from "@/lib/editing-chat";
 import type { Analysis } from "@/lib/footage";
@@ -30,7 +31,7 @@ import type { Analysis } from "@/lib/footage";
 type Turn = {
   question: string;
   answer: string;
-  mode: "Local" | "Online" | "Local fallback";
+  mode: "Local" | "Online" | "Local fallback" | "Browser AI";
   picks: Pack[];
   guide?: { editor?: Tool; format?: string };
 };
@@ -151,6 +152,33 @@ export function EditorChat({
       active.current = null;
       setPending("");
     }
+    const model = browserModel();
+    if (mode !== "Online" && result.broad && model) {
+      const controller = new AbortController();
+      active.current = controller;
+      setPending(question);
+      const timer = window.setTimeout(() => controller.abort(), 12000);
+      try {
+        const generated = await browserReply(
+          model,
+          question,
+          result.state.editor ? software[result.state.editor] : "",
+          turns.filter((t) => t.mode === "Browser AI"),
+          controller.signal,
+        );
+        if (generated) {
+          answer = generated;
+          mode = "Browser AI";
+        }
+      } catch {
+        // Keep the editing guide response on devices without a usable language model.
+      } finally {
+        window.clearTimeout(timer);
+      }
+      if (active.current !== controller) return;
+      active.current = null;
+      setPending("");
+    }
     setMemory(result.state);
     setTurns((old) => [
       ...old.slice(-11),
@@ -171,11 +199,13 @@ export function EditorChat({
   }
   const starters = base.installing
     ? ["Next step", "Can’t find it", "File won’t open"]
-    : turns.length
-      ? ["Why this one?", "Another option", "How to install?"]
-      : analysis
-        ? ["Analyse my footage", "Suggest a look", "How to install?"]
-        : ["Shaadi reel, warm nahi", "DaVinci LUT install", "Free cinematic look"];
+    : base.lesson
+      ? [base.followUp || "Fix voice noise", "Auto caption tips", "Find a cinematic look"]
+      : turns.length && base.current
+        ? ["Why this one?", "Another option", "How to install?"]
+        : analysis
+          ? ["Analyse my footage", "Suggest a look", "How to install?"]
+          : ["Shaadi reel, warm nahi", "DaVinci LUT install", "Free cinematic look"];
   return (
     <section className="assistant-chat">
       <div className="hub-line">
@@ -202,6 +232,9 @@ export function EditorChat({
               <b>RK Assistant · {t.mode}</b>
               {t.mode === "Local fallback" && (
                 <small>Online chat is unavailable. Here’s the on-device response.</small>
+              )}
+              {t.mode === "Browser AI" && (
+                <small>Generated on this device. Check the steps in your editor.</small>
               )}
               <p>{t.answer}</p>
               {t.picks.map((p) => (

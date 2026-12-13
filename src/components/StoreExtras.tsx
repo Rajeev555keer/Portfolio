@@ -10,7 +10,7 @@ export function FinderShortcut() {
         <Sparkles />
         <span>
           <b>AI Preset Finder</b>
-          <small>Match a look from text or a photo</small>
+          <small>Try a look on your photo or video</small>
         </span>
         <ChevronRight />
       </Link>

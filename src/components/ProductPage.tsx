@@ -168,6 +168,15 @@ export function ProductPage({
         <WishButton pack={pack} />
       </div>
       <VideoDemo pack={pack} />
+      {grade && (
+        <Link
+          className="hub-secondary finder-product-link"
+          to="/finder"
+          search={{ look: grade.id }}
+        >
+          <Film /> Try on my footage <ArrowRight />
+        </Link>
+      )}
       <p className="shop-description">{pack.description}</p>
       <section className="shop-specs">
         <dl>
@@ -241,6 +250,17 @@ export function ProductPage({
             the product for download, setup instructions and available licence details.
           </p>
         )}
+        <Link
+          to="/finder"
+          search={{
+            tab: "install",
+            editor: pack.tools[0],
+            format: grade ? "cube" : page?.format || pack.kind.toLowerCase(),
+          }}
+          className="shop-question"
+        >
+          Installation assistant <ArrowRight />
+        </Link>
       </details>
       <Link
         className="shop-question"

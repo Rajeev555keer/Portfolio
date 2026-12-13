@@ -30,6 +30,7 @@ import { Route as StoreRouteImport } from './routes/store'
 import { Route as SupportRouteImport } from './routes/support'
 import { Route as TestimonialsRouteImport } from './routes/testimonials'
 import { Route as WishlistRouteImport } from './routes/wishlist'
+import { Route as ApiAssistantRouteImport } from './routes/api.assistant'
 import { Route as ApiLicenceRouteImport } from './routes/api.licence'
 import { Route as ApiRazorpayRouteImport } from './routes/api.razorpay'
 import { Route as ApiStudioRouteImport } from './routes/api.studio'
@@ -141,6 +142,11 @@ const WishlistRoute = WishlistRouteImport.update({
   path: '/wishlist',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAssistantRoute = ApiAssistantRouteImport.update({
+  id: '/api/assistant',
+  path: '/api/assistant',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiLicenceRoute = ApiLicenceRouteImport.update({
   id: '/api/licence',
   path: '/api/licence',
@@ -189,6 +195,7 @@ export interface FileRoutesByFullPath {
   '/support': typeof SupportRoute
   '/testimonials': typeof TestimonialsRoute
   '/wishlist': typeof WishlistRoute
+  '/api/assistant': typeof ApiAssistantRoute
   '/api/licence': typeof ApiLicenceRoute
   '/api/razorpay': typeof ApiRazorpayRoute
   '/api/studio': typeof ApiStudioRoute
@@ -217,6 +224,7 @@ export interface FileRoutesByTo {
   '/support': typeof SupportRoute
   '/testimonials': typeof TestimonialsRoute
   '/wishlist': typeof WishlistRoute
+  '/api/assistant': typeof ApiAssistantRoute
   '/api/licence': typeof ApiLicenceRoute
   '/api/razorpay': typeof ApiRazorpayRoute
   '/api/studio': typeof ApiStudioRoute
@@ -246,6 +254,7 @@ export interface FileRoutesById {
   '/support': typeof SupportRoute
   '/testimonials': typeof TestimonialsRoute
   '/wishlist': typeof WishlistRoute
+  '/api/assistant': typeof ApiAssistantRoute
   '/api/licence': typeof ApiLicenceRoute
   '/api/razorpay': typeof ApiRazorpayRoute
   '/api/studio': typeof ApiStudioRoute
@@ -276,6 +285,7 @@ export interface FileRouteTypes {
     | '/support'
     | '/testimonials'
     | '/wishlist'
+    | '/api/assistant'
     | '/api/licence'
     | '/api/razorpay'
     | '/api/studio'
@@ -304,6 +314,7 @@ export interface FileRouteTypes {
     | '/support'
     | '/testimonials'
     | '/wishlist'
+    | '/api/assistant'
     | '/api/licence'
     | '/api/razorpay'
     | '/api/studio'
@@ -332,6 +343,7 @@ export interface FileRouteTypes {
     | '/support'
     | '/testimonials'
     | '/wishlist'
+    | '/api/assistant'
     | '/api/licence'
     | '/api/razorpay'
     | '/api/studio'
@@ -361,6 +373,7 @@ export interface RootRouteChildren {
   SupportRoute: typeof SupportRoute
   TestimonialsRoute: typeof TestimonialsRoute
   WishlistRoute: typeof WishlistRoute
+  ApiAssistantRoute: typeof ApiAssistantRoute
   ApiLicenceRoute: typeof ApiLicenceRoute
   ApiRazorpayRoute: typeof ApiRazorpayRoute
   ApiStudioRoute: typeof ApiStudioRoute
@@ -517,6 +530,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WishlistRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/assistant': {
+      id: '/api/assistant'
+      path: '/api/assistant'
+      fullPath: '/api/assistant'
+      preLoaderRoute: typeof ApiAssistantRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/licence': {
       id: '/api/licence'
       path: '/api/licence'
@@ -577,6 +597,7 @@ const rootRouteChildren: RootRouteChildren = {
   SupportRoute: SupportRoute,
   TestimonialsRoute: TestimonialsRoute,
   WishlistRoute: WishlistRoute,
+  ApiAssistantRoute: ApiAssistantRoute,
   ApiLicenceRoute: ApiLicenceRoute,
   ApiRazorpayRoute: ApiRazorpayRoute,
   ApiStudioRoute: ApiStudioRoute,

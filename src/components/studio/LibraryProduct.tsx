@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BookOpen,
@@ -157,6 +158,13 @@ function Installation({ item }: { item: LibraryItem }) {
           </li>
         </ol>
       )}
+      <Link
+        className="hub-secondary"
+        to="/finder"
+        search={{ tab: "install", editor: item.tool, format: item.format }}
+      >
+        <BookOpen /> Installation assistant
+      </Link>
     </details>
   );
 }

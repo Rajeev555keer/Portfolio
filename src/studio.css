@@ -156,3 +156,23 @@
 .pay-complete {text-align:center;margin-top:12vh;padding-block:2rem;}
 .pay-complete>.lucide {height:4.6rem;width:4.6rem;margin:auto;color:var(--good);stroke-width:1.45;}
 @media (prefers-reduced-motion:no-preference){.pay-complete>.lucide {animation:store-pop .65s both;}}
+
+/* App account and personal downloads */
+.account-panel { width: 100%; }
+.account-heading { display: flex; align-items: center; gap: .85rem; }
+.account-heading p { margin-top: .25rem; }
+.account-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3.2rem;
+  aspect-ratio: 1;
+  background: var(--tint);
+  border-radius: 1rem;
+  color: var(--primary);
+}
+.account-heading .account-icon svg { width: 1.6rem; height: 1.6rem; }
+.account-links { padding-inline: 1rem; background: var(--card); border: 1px solid var(--border); border-radius: 1.28rem; }
+.account-links a:last-child { border-bottom: 0; }
+.account-links svg:first-child { color: var(--primary); }
+.account-links a svg:last-child { color: var(--muted-foreground); width: 1rem; margin-left: auto; }

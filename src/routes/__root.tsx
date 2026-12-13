@@ -3,6 +3,7 @@ import {
   Outlet,
   Link,
   createRootRouteWithContext,
+  retainSearchParams,
   useRouter,
   useRouterState,
   useHydrated,
@@ -123,6 +124,9 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   {
+    validateSearch: (search: Record<string, unknown>): { app?: 1 } =>
+      search.app === 1 || search.app === "1" ? { app: 1 } : {},
+    search: { middlewares: [retainSearchParams(["app"])] },
     head: () => ({
       meta: [
         { charSet: "utf-8" },
@@ -167,10 +171,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 );
 
 function RootShell({ children }: { children: ReactNode }) {
-  // The shareable store uses the app layout even in an ordinary browser tab.
-  const store = useRouterState({ select: (s) => s.location.pathname === "/store" });
+  // Shared routes such as / and /portfolio keep their website layout outside the app.
+  const appRoute = useRouterState({
+    select: ({ location }) =>
+      ["/store", "/library", "/profile"].includes(location.pathname) || location.search.app === 1,
+  });
   const standalone = useAppWindow();
-  const installed = standalone || store;
+  const installed = standalone || appRoute;
   const hydrated = useHydrated();
   const preferences = useAppPreferences(installed && hydrated);
   const viewport = "width=device-width, initial-scale=1";

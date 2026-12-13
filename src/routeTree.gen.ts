@@ -14,8 +14,10 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as FreeResourcesRouteImport } from './routes/free-resources'
 import { Route as JourneyRouteImport } from './routes/journey'
+import { Route as LibraryRouteImport } from './routes/library'
 import { Route as PortfolioRouteImport } from './routes/portfolio'
 import { Route as PricingRouteImport } from './routes/pricing'
+import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as ShowcaseRouteImport } from './routes/showcase'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
@@ -51,6 +53,11 @@ const JourneyRoute = JourneyRouteImport.update({
   path: '/journey',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LibraryRoute = LibraryRouteImport.update({
+  id: '/library',
+  path: '/library',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PortfolioRoute = PortfolioRouteImport.update({
   id: '/portfolio',
   path: '/portfolio',
@@ -59,6 +66,11 @@ const PortfolioRoute = PortfolioRouteImport.update({
 const PricingRoute = PricingRouteImport.update({
   id: '/pricing',
   path: '/pricing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProjectsRoute = ProjectsRouteImport.update({
@@ -113,8 +125,10 @@ export interface FileRoutesByFullPath {
   '/contact': typeof ContactRoute
   '/free-resources': typeof FreeResourcesRoute
   '/journey': typeof JourneyRoute
+  '/library': typeof LibraryRoute
   '/portfolio': typeof PortfolioRoute
   '/pricing': typeof PricingRoute
+  '/profile': typeof ProfileRoute
   '/projects': typeof ProjectsRoute
   '/showcase': typeof ShowcaseRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -131,8 +145,10 @@ export interface FileRoutesByTo {
   '/contact': typeof ContactRoute
   '/free-resources': typeof FreeResourcesRoute
   '/journey': typeof JourneyRoute
+  '/library': typeof LibraryRoute
   '/portfolio': typeof PortfolioRoute
   '/pricing': typeof PricingRoute
+  '/profile': typeof ProfileRoute
   '/projects': typeof ProjectsRoute
   '/showcase': typeof ShowcaseRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -150,8 +166,10 @@ export interface FileRoutesById {
   '/contact': typeof ContactRoute
   '/free-resources': typeof FreeResourcesRoute
   '/journey': typeof JourneyRoute
+  '/library': typeof LibraryRoute
   '/portfolio': typeof PortfolioRoute
   '/pricing': typeof PricingRoute
+  '/profile': typeof ProfileRoute
   '/projects': typeof ProjectsRoute
   '/showcase': typeof ShowcaseRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -170,8 +188,10 @@ export interface FileRouteTypes {
     | '/contact'
     | '/free-resources'
     | '/journey'
+    | '/library'
     | '/portfolio'
     | '/pricing'
+    | '/profile'
     | '/projects'
     | '/showcase'
     | '/sitemap.xml'
@@ -188,8 +208,10 @@ export interface FileRouteTypes {
     | '/contact'
     | '/free-resources'
     | '/journey'
+    | '/library'
     | '/portfolio'
     | '/pricing'
+    | '/profile'
     | '/projects'
     | '/showcase'
     | '/sitemap.xml'
@@ -206,8 +228,10 @@ export interface FileRouteTypes {
     | '/contact'
     | '/free-resources'
     | '/journey'
+    | '/library'
     | '/portfolio'
     | '/pricing'
+    | '/profile'
     | '/projects'
     | '/showcase'
     | '/sitemap.xml'
@@ -225,8 +249,10 @@ export interface RootRouteChildren {
   ContactRoute: typeof ContactRoute
   FreeResourcesRoute: typeof FreeResourcesRoute
   JourneyRoute: typeof JourneyRoute
+  LibraryRoute: typeof LibraryRoute
   PortfolioRoute: typeof PortfolioRoute
   PricingRoute: typeof PricingRoute
+  ProfileRoute: typeof ProfileRoute
   ProjectsRoute: typeof ProjectsRoute
   ShowcaseRoute: typeof ShowcaseRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
@@ -275,6 +301,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof JourneyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/library': {
+      id: '/library'
+      path: '/library'
+      fullPath: '/library'
+      preLoaderRoute: typeof LibraryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/portfolio': {
       id: '/portfolio'
       path: '/portfolio'
@@ -287,6 +320,13 @@ declare module '@tanstack/react-router' {
       path: '/pricing'
       fullPath: '/pricing'
       preLoaderRoute: typeof PricingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/projects': {
@@ -361,8 +401,10 @@ const rootRouteChildren: RootRouteChildren = {
   ContactRoute: ContactRoute,
   FreeResourcesRoute: FreeResourcesRoute,
   JourneyRoute: JourneyRoute,
+  LibraryRoute: LibraryRoute,
   PortfolioRoute: PortfolioRoute,
   PricingRoute: PricingRoute,
+  ProfileRoute: ProfileRoute,
   ProjectsRoute: ProjectsRoute,
   ShowcaseRoute: ShowcaseRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,

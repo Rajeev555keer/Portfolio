@@ -202,6 +202,13 @@
 .sleeve-foot { bottom: 8%; display: flex; align-items: center; justify-content: space-between; width: 82%; font-size: 6cqw; }
 .sleeve-foot i { width: 28%; height: 8cqw; background: repeating-linear-gradient(to right,#fff 0 1px,transparent 1px 2px,#fff 2px 4px,transparent 4px 5px); }
 
+/* Full catalogue */
+.catalog-title { flex: 1; }
+.store-home .store-header .catalog-title h1 { font-size: 1.5rem; }
+.catalog-group { display: grid; gap: .9rem; }
+.software-row [aria-pressed=true] { color: var(--primary); }
+.software-row [aria-pressed=true] .software-mark { outline: 2px solid var(--primary); outline-offset: 3px; }
+
 /* Software shortcuts */
 .software-row { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); margin: -.12rem -.3rem -.35rem; }
 .software-row button {

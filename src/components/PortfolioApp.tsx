@@ -1,39 +1,31 @@
-import { isInstalledWindow } from "@/lib/installed";
+import { isInstalledWindow, useAppWindow } from "@/lib/installed";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { motion } from "motion/react";
-import {
-  Download,
-  Film,
-  FolderKanban,
-  House,
-  IndianRupee,
-  Send,
-} from "lucide-react";
+import { Download, Clapperboard, Package, House, ShoppingBag, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
 type InstallEvent = Event & { prompt: () => Promise<unknown> };
 
 const tabs = [
   { to: "/", label: "Home", icon: House },
-  { to: "/portfolio", label: "Portfolio", icon: Film },
-  { to: "/projects", label: "Projects", icon: FolderKanban },
-  { to: "/pricing", label: "Pricing", icon: IndianRupee },
-  { to: "/start", label: "Hire me", icon: Send },
+  { to: "/store", label: "Store", icon: ShoppingBag },
+  { to: "/library", label: "My Library", icon: Package },
+  { to: "/portfolio", label: "Portfolio", icon: Clapperboard },
+  { to: "/profile", label: "Profile", icon: UserRound },
 ] as const;
 
 export function AppNavigation() {
+  const standalone = useAppWindow();
   const path = useRouterState({ select: (state) => state.location.pathname });
-  const active = path.startsWith("/work/")
-    ? "/portfolio"
-    : ["/about", "/journey", "/contact", "/free-resources", "/store"].includes(path)
-      ? "/"
-      : path;
+  const active =
+    path.startsWith("/work/") || path === "/showcase"
+      ? "/portfolio"
+      : path === "/free-resources"
+        ? "/library"
+        : tabs.some((tab) => tab.to === path)
+          ? path
+          : "/profile";
   return (
     <nav
       aria-label="App navigation"
@@ -42,8 +34,10 @@ export function AppNavigation() {
       {tabs.map(({ to, label, icon: Icon }) => (
         <Link
           key={to}
-          to={path === "/store" && to === "/" ? "/store" : to}
-          activeOptions={{ exact: true }}
+          to={to}
+          search={{ app: !standalone && (to === "/" || to === "/portfolio") ? 1 : undefined }}
+          activeOptions={{ exact: true, includeSearch: false }}
+          aria-current={active === to ? "page" : undefined}
           className="relative isolate flex h-16 flex-col items-center justify-center gap-1 text-center text-xs leading-tight font-medium text-muted-foreground data-[status=active]:text-primary"
           data-selected={active === to}
         >

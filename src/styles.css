@@ -427,7 +427,8 @@
 
 .app-navigation a {
   height: var(--app-nav-height);
-  font-size: .75rem;
+  min-width: 0;
+  font-size: clamp(.64rem, 3.04vw, .75rem);
   gap: .4rem;
   white-space: nowrap;
 }

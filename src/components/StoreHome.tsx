@@ -139,7 +139,110 @@ function loadCart(extra: Pack[] = []) {
   }
 }
 
-export default function StoreHome() {
+function SoftwareFilters({
+  active,
+  select,
+}: {
+  active?: Tool | "all";
+  select: (tool?: Tool) => void;
+}) {
+  return (
+    <div className="software-row" role="group" aria-label="Shop by software">
+      {tools.map((tool) => (
+        <button
+          type="button"
+          key={tool}
+          aria-label={software[tool]}
+          aria-pressed={active && active === tool}
+          onClick={() => select(tool)}
+        >
+          <SoftwareMark tool={tool} />
+          {shortNames[tool]}
+        </button>
+      ))}
+      <button type="button" onClick={() => select()} aria-pressed={active && active === "all"}>
+        <SoftwareMark />
+        All tools
+      </button>
+    </div>
+  );
+}
+
+function ProductCatalogue({ items, ...actions }: Parameters<typeof Products>[0]) {
+  const [filter, setFilter] = useState<Tool>();
+  const [query, setQuery] = useState("");
+  const matches = searchCatalog(items, query, filter);
+  const available = matches.filter((item) => item.published);
+  const samples = matches.filter((item) => !item.published);
+  const presets = filter ? [] : searchPresets(query);
+  return (
+    <>
+      <label className="store-search">
+        <Search aria-hidden="true" />
+        <input
+          type="search"
+          aria-label="Search store"
+          placeholder="Search plugins and presets"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
+      <SoftwareFilters active={filter ?? "all"} select={setFilter} />
+      {available.length > 0 && (
+        <section className="catalog-group">
+          <h2>Available now</h2>
+          <div className="store-grid">
+            <Products items={available} {...actions} />
+          </div>
+        </section>
+      )}
+      {samples.length > 0 && (
+        <section className="catalog-group">
+          <div>
+            <h2>Store preview</h2>
+            <p className="store-note">Sample packs and prices</p>
+          </div>
+          <div className="store-grid">
+            <Products items={samples} {...actions} />
+          </div>
+        </section>
+      )}
+      {presets.length > 0 && (
+        <section className="lut-list">
+          <h2>Free Presets</h2>
+          {presets.map((g) => (
+            <DownloadPreset grade={g} key={g.id} />
+          ))}
+        </section>
+      )}
+      {!matches.length && !presets.length && (
+        <div className="rk-hub text-center">
+          <p role="status">No products match these filters.</p>
+          <button
+            className="hub-secondary"
+            type="button"
+            onClick={() => {
+              setFilter(undefined);
+              setQuery("");
+            }}
+          >
+            Clear filters
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function searchPresets(query: string) {
+  return grades.filter((g) =>
+    (g.name + " " + g.detail + " free presets LUT cube")
+      .toLowerCase()
+      .includes(query.toLowerCase().trim()),
+  );
+}
+
+export default function StoreHome({ catalogue = false }: { catalogue?: boolean }) {
   const [cart, setCart] = useState<Pack[]>([]);
   const [online, setOnline] = useState(false);
   const [checkout, setCheckout] = useState<{
@@ -232,14 +335,7 @@ export default function StoreHome() {
         shelf.tool,
       )
     : [];
-  const freeMatches =
-    shelf?.title === all.title
-      ? grades.filter((g) =>
-          (g.name + " " + g.detail + " free presets LUT cube")
-            .toLowerCase()
-            .includes(query.toLowerCase().trim()),
-        )
-      : [];
+  const freeMatches = shelf?.title === all.title ? searchPresets(query) : [];
   const viewing = showCart ? "Your cart" : (detail?.name ?? shelf?.title);
   const inCart = detail && cart.some((item) => covers(item, detail));
 
@@ -364,27 +460,36 @@ export default function StoreHome() {
   return (
     <div className="app-page store-home">
       <header className="app-identity store-header">
-        <Link to="/about" aria-label="About Rajeev Keer">
-          <img src={profile} alt="" className="studio-portrait" />
-          <div>
-            <h1>
-              {site.name}
-              <ChevronRight />
-            </h1>
-            <p>Plugins &amp; presets</p>
+        {catalogue ? (
+          <div className="catalog-title">
+            <h1>Store</h1>
+            <p>Editing plugins &amp; presets</p>
           </div>
-        </Link>
-        <button
-          type="button"
-          className="glass"
-          aria-label="Search products"
-          onClick={() => {
-            focusSearch.current = true;
-            browse(all);
-          }}
-        >
-          <Search />
-        </button>
+        ) : (
+          <>
+            <Link to="/about" aria-label="About Rajeev Keer">
+              <img src={profile} alt="" className="studio-portrait" />
+              <div>
+                <h1>
+                  {site.name}
+                  <ChevronRight />
+                </h1>
+                <p>Plugins &amp; presets</p>
+              </div>
+            </Link>
+            <button
+              type="button"
+              className="glass"
+              aria-label="Search products"
+              onClick={() => {
+                focusSearch.current = true;
+                browse(all);
+              }}
+            >
+              <Search />
+            </button>
+          </>
+        )}
         <button
           type="button"
           className="glass"
@@ -401,32 +506,24 @@ export default function StoreHome() {
         <ThemeButton />
       </header>
 
-      <FeaturedPacks open={openPack} busy={busy} />
-      <div className="software-row" role="group" aria-label="Shop by software">
-        {tools.map((tool) => (
-          <button
-            type="button"
-            key={tool}
-            aria-label={software[tool]}
-            onClick={() => browse({ ...all, tool, title: software[tool] })}
-          >
-            <SoftwareMark tool={tool} />
-            {shortNames[tool]}
-          </button>
-        ))}
-        <button type="button" onClick={() => browse(all)}>
-          <SoftwareMark />
-          All tools
-        </button>
-      </div>
-      {live.items.length > 0 && section(live)}
-      {section(best)}
-      {section(latest)}
-      <CompareGrades />
-      {section(deals)}
-      <FreePresets />
-      <Reviews />
-      <FeaturedPortfolio />
+      {catalogue ? (
+        <ProductCatalogue items={all.items} cart={cart} open={openPack} add={add} />
+      ) : (
+        <>
+          <FeaturedPacks open={openPack} busy={busy} />
+          <SoftwareFilters
+            select={(tool) => browse(tool ? { ...all, tool, title: software[tool] } : all)}
+          />
+          {live.items.length > 0 && section(live)}
+          {section(best)}
+          {section(latest)}
+          <CompareGrades />
+          {section(deals)}
+          <FreePresets />
+          <Reviews />
+          <FeaturedPortfolio />
+        </>
+      )}
 
       {transfer && <SharedCover transfer={transfer} finish={finishTransfer} />}
       <Dialog

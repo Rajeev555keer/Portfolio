@@ -22,14 +22,16 @@ function Store() {
     <>
       {!standalone && (
         <nav aria-label="Store links" className="store-links">
-          <Link to="/">
+          <Link to="/" search={{ app: undefined }}>
             <ArrowLeft /> Website
           </Link>
-          <Link to="/contact">Contact</Link>
+          <Link to="/contact" search={{ app: 1 }}>
+            Contact
+          </Link>
           <InstallApp />
         </nav>
       )}
-      <StoreHome />
+      <StoreHome catalogue />
     </>
   );
 }

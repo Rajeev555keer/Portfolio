@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type FormEvent, type ReactNode } from "react";
+import { useState, useEffect, useCallback, useRef, type FormEvent, type ReactNode } from "react";
 import {
   ArrowRight,
   ArrowLeft,
@@ -14,6 +14,7 @@ import {
   EyeOff,
   ChevronRight,
 } from "lucide-react";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useInstalled } from "@/lib/installed";
 import { requestStudio, StudioFailure } from "@/lib/studio-api";
 import type { Workspace } from "@/lib/studio";
@@ -26,6 +27,8 @@ const landing = () =>
 
 export function Portal({ local }: { local: ReactNode }) {
   const installed = useInstalled();
+  const navigate = useNavigate();
+  const fromLibrary = useRouterState({ select: (s) => s.location.hash === "library" });
   const [device, setDevice] = useState(false);
   const [workspace, setWorkspace] = useState<Workspace | null>();
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -50,51 +53,58 @@ export function Portal({ local }: { local: ReactNode }) {
     setProgress("");
     setSheet(next);
   }
-  async function run(body?: Record<string, unknown>, success = "") {
-    if (pending.current) return;
-    const stamp = ++epoch.current;
-    pending.current = true;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const reply = await requestStudio(body);
-      if (stamp !== epoch.current) return;
-      if (!("workspace" in reply)) throw new Error("Studio unavailable. Refresh to try again.");
-      setWorkspace(reply.workspace ?? null);
-      if (body || !reply.workspace) setSheet(null);
-      if (body?.action === "login" || body?.action === "logout") {
-        setScreen(landing());
-        setActivation(false);
-        setShow(false);
-        try {
-          localStorage.setItem("rk.account.changed", crypto.randomUUID());
-        } catch {
-          /* Optional tab sync. */
+  const run = useCallback(
+    async (body?: Record<string, unknown>, success = "") => {
+      if (pending.current) return;
+      const stamp = ++epoch.current;
+      pending.current = true;
+      setBusy(true);
+      setError("");
+      setNotice("");
+      try {
+        const reply = await requestStudio(body);
+        if (stamp !== epoch.current) return;
+        if (!("workspace" in reply)) throw new Error("Studio unavailable. Refresh to try again.");
+        setWorkspace(reply.workspace ?? null);
+        if (body || !reply.workspace) setSheet(null);
+        if (body?.action === "login" || body?.action === "logout") {
+          setScreen(landing());
+          setActivation(false);
+          setShow(false);
+          try {
+            localStorage.setItem("rk.account.changed", crypto.randomUUID());
+          } catch {
+            /* Optional tab sync. */
+          }
+        }
+        if (fromLibrary && body?.action === "login" && reply.workspace) {
+          void navigate({ to: "/library", search: { app: undefined }, replace: true });
+          return;
+        }
+        if (reply.invite)
+          setSheet({ kind: "code", code: reply.invite, email: String(body?.email || "") });
+        else if (reply.order) {
+          setScreen("Payments");
+          setSheet({ kind: "payment", jobId: reply.order });
+        } else setNotice(success);
+      } catch (e) {
+        if (stamp !== epoch.current) return;
+        if (e instanceof StudioFailure && e.status === 401) {
+          setWorkspace(null);
+          setSheet(null);
+          if (!body) return;
+        }
+        setError(e instanceof Error ? e.message : "Connection failed.");
+      } finally {
+        if (stamp === epoch.current) {
+          pending.current = false;
+          setBusy(false);
+          setProgress("");
         }
       }
-      if (reply.invite)
-        setSheet({ kind: "code", code: reply.invite, email: String(body?.email || "") });
-      else if (reply.order) {
-        setScreen("Payments");
-        setSheet({ kind: "payment", jobId: reply.order });
-      } else setNotice(success);
-    } catch (e) {
-      if (stamp !== epoch.current) return;
-      if (e instanceof StudioFailure && e.status === 401) {
-        setWorkspace(null);
-        setSheet(null);
-        if (!body) return;
-      }
-      setError(e instanceof Error ? e.message : "Connection failed.");
-    } finally {
-      if (stamp === epoch.current) {
-        pending.current = false;
-        setBusy(false);
-        setProgress("");
-      }
-    }
-  }
+    },
+    [fromLibrary, navigate],
+  );
   useEffect(() => {
     void run();
     function reset(event: StorageEvent) {
@@ -116,7 +126,7 @@ export function Portal({ local }: { local: ReactNode }) {
       window.removeEventListener("hashchange", routeSection);
       window.removeEventListener("storage", reset);
     };
-  }, []);
+  }, [run]);
   useEffect(() => {
     if (!workspace || sheet || device) return;
     const refresh = () => {
@@ -128,7 +138,7 @@ export function Portal({ local }: { local: ReactNode }) {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [workspace, sheet, device]);
+  }, [workspace, sheet, device, run]);
   function login(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
@@ -288,7 +298,13 @@ export function Portal({ local }: { local: ReactNode }) {
               </div>
             )}
             <button disabled={busy} className="hub-primary">
-              {busy ? "Please wait…" : activation ? "Activate and sign in" : "Open dashboard"}
+              {busy
+                ? "Please wait…"
+                : activation
+                  ? "Activate and sign in"
+                  : fromLibrary
+                    ? "Open My Library"
+                    : "Open dashboard"}
               <ArrowRight />
             </button>
             <details>

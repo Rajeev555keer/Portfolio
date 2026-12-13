@@ -509,8 +509,8 @@ export function CartCheckout({
         <div className="hub-card pay-complete">
           <CircleCheck />
           <h1>Payment confirmed</h1>
-          <p>Your downloads and invoices are ready in Projects.</p>
-          <Link className="hub-primary" to="/projects">
+          <p>Your downloads and invoices are ready in My Library.</p>
+          <Link className="hub-primary" to="/library">
             View downloads <ArrowUpRight />
           </Link>
           <button className="hub-plain" onClick={onBack}>
@@ -599,7 +599,7 @@ export function CartCheckout({
           <button className="hub-primary" disabled={busy}>
             {busy ? "Please wait…" : create ? "Create buyer account" : "Sign in to continue"}
           </button>
-          <Link to="/projects" className="hub-plain">
+          <Link to="/projects" search={{ app: 1 }} className="hub-plain">
             Have an invitation code?
           </Link>
         </form>
@@ -626,12 +626,12 @@ export function CartCheckout({
                 }}
               />
               <p>
-                Razorpay handles the payment. Once verified, downloads and invoices appear under
-                Projects.
+                Razorpay handles the payment. Once verified, downloads and invoices appear in My
+                Library.
               </p>
             </>
           )}
-          <Link to="/projects" className="hub-plain">
+          <Link to="/projects" search={{ app: 1 }} className="hub-plain">
             Open Projects <ArrowUpRight />
           </Link>
         </div>

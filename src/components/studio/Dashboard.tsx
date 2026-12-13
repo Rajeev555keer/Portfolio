@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { InvoiceButton } from "./InvoiceButton";
 import {
   ArrowUpRight,
   Banknote,
@@ -8,7 +9,6 @@ import {
   Clapperboard,
   Clock3,
   Download,
-  FileText,
   Files,
   LayoutDashboard,
   MessageSquarePlus,
@@ -183,18 +183,8 @@ function WorkCard({ data, job, open, busy, run }: Controls & { job: Job }) {
   const edits = data.revisions.filter((r) => r.job === job.id);
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [pdfError, setPdfError] = useState(false);
   const product = !!job.product;
   const settled = job.paid >= job.fee;
-  async function saveInvoice() {
-    try {
-      setPdfError(false);
-      const { invoice } = await import("@/lib/studio-invoice");
-      await invoice(data, job);
-    } catch {
-      setPdfError(true);
-    }
-  }
   return (
     <article className="hub-card hub-work">
       <div className="hub-line">
@@ -310,11 +300,7 @@ function WorkCard({ data, job, open, busy, run }: Controls & { job: Job }) {
           </p>
         )}
         {!settled && <p>{money(job.fee - job.paid)} remaining</p>}
-        <button className="hub-plain" onClick={saveInvoice}>
-          <FileText />
-          Download invoice
-        </button>
-        {pdfError && <div role="alert">Invoice unavailable. Try again.</div>}
+        <InvoiceButton data={data} job={job} />
       </div>
       {!admin && !settled && data.paymentsOnline && (
         <PayButton amount={job.fee - job.paid} job={job.id} done={() => void run()} />

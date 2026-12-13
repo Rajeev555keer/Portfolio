@@ -43,6 +43,7 @@ const hooks = registerHooks({
 });
 const { studio } = await import("../src/server/studio.ts");
 const { resetStore, snapshot } = await import("@vercel/blob");
+const { validateLicence } = await import("../src/server/library.ts");
 const { receiveWebhook } = await import("../src/server/checkout.ts");
 hooks.deregister();
 const startCode = randomUUID(),
@@ -96,6 +97,8 @@ test("one-use owner and invitations, private projects, delivery, receipts, order
   for (const action of [
     "client",
     "product",
+    "release",
+    "assignLicence",
     "upload",
     "invite",
     "order",
@@ -263,9 +266,10 @@ test("Razorpay checkout, retries, signed capture, private delivery, refunds and 
   for (const price of [200, 300])
     await request(admin, {
       action: "product",
-      name: "Preset " + price,
+      name: "Pack " + price,
       price,
-      kind: "Presets",
+      kind: price === 200 ? "Plugin" : "Presets",
+      licensing: price === 200 ? "automatic" : "none",
       tool: "pr",
       description: "Test",
       file,
@@ -322,6 +326,8 @@ test("Razorpay checkout, retries, signed capture, private delivery, refunds and 
   await request(buyer, { ...confirm, razorpay_order_id: "order_other" }, "", 403);
   assert.equal((await request(buyer, confirm)).status, "authorized");
   assert.equal((await request(buyer)).workspace.jobs.length, 0);
+  assert.equal((await request(buyer)).workspace.library.length, 0);
+  assert.equal((await request(buyer)).workspace.openOrders[0].digital, 1);
   payment.captured = true;
   payment.status = "captured";
   payment.amount = 1;
@@ -354,6 +360,17 @@ test("Razorpay checkout, retries, signed capture, private delivery, refunds and 
   assert.equal(full.payments.length, 2);
   assert.equal(revenue(full, 7).today, 400);
   assert.equal(full.openOrders.length, 0);
+  assert.equal(full.library.length, 2);
+  const plugin = full.library.find((item) => item.kind === "Plugin");
+  const preset = full.library.find((item) => item.kind === "Presets");
+  assert.equal(preset.licence, "none");
+  await request(buyer, { action: "licence", job: preset.job }, "", 404);
+  const productId = full.jobs.find((j) => j.id === plugin.job).product;
+  const lookup = { action: "licence", job: plugin.job };
+  const licence = (await request(buyer, lookup)).licence;
+  assert.match(licence, /^RK-(?:[A-F0-9]{8}-){3}[A-F0-9]{8}$/);
+  assert.equal(await checkKey(productId, licence), true);
+  assert.equal(await checkKey(randomUUID(), licence), false);
   assert.ok(full.jobs.every((j) => j.stage === 4 && j.paid === j.fee));
   await request(buyer, purchase, "", 409);
   const fileQuery = "?job=" + full.jobs[0].id;
@@ -382,6 +399,13 @@ test("Razorpay checkout, retries, signed capture, private delivery, refunds and 
   const other = await login("other@example.org", invite.invite);
   await request(other.cookie, { action: "checkPayment", id: checkout.id }, "", 404);
   await request(other.cookie, null, fileQuery, 404);
+  await request(other.cookie, lookup, "", 404);
+  await request(
+    other.cookie,
+    { action: "libraryDownload", job: plugin.job, release: plugin.releases[0].id },
+    "",
+    404,
+  );
   const task = (
     await request(admin, { ...project, client: other.workspace.user.id })
   ).workspace.jobs.find((j) => !j.product);
@@ -422,9 +446,156 @@ test("Razorpay checkout, retries, signed capture, private delivery, refunds and 
   assert.equal(await hook(payment, "refund.processed"), 204);
   assert.equal(await hook(payment), 204);
   await request(buyer, null, fileQuery, 404);
+  const refunded = (await request(buyer)).workspace;
+  assert.equal(refunded.library.length, 0);
+  assert.equal(refunded.jobs.length, 2);
+  assert.ok(refunded.payments.every((p) => p.voided));
+  assert.equal(await checkKey(productId, licence), false);
+  await request(buyer, lookup, "", 404);
+  await request(
+    buyer,
+    { action: "libraryDownload", job: plugin.job, release: plugin.releases[0].id },
+    "",
+    404,
+  );
   assert.equal(revenue((await request(admin)).workspace, 7).total, 6500);
   assert.equal(
     (await request(admin, { action: "gateway", enabled: true, password })).workspace.paymentsOnline,
     true,
   );
+});
+
+async function checkKey(product, key) {
+  const response = await validateLicence(
+    new Request(origin + "/api/licence", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ product, key }),
+    }),
+  );
+  assert.equal(response.status, 200);
+  const value = await response.json();
+  assert.deepEqual(Object.keys(value), ["valid"]);
+  return value.valid;
+}
+
+test("Library follows the buyer across devices, including releases, guides, keys and payment reversals", async () => {
+  resetStore();
+  const admin = (await login("seller@example.org", startCode)).cookie;
+  const email = "library@example.org";
+  const customer = await request(admin, { action: "invite", name: "Customer", email });
+  const mobile = await login(email, customer.invite);
+  const pc = await login(email);
+  assert.notEqual(pc.cookie, mobile.cookie);
+  const guide = "Private installation instructions";
+  const first = (await request(admin, { action: "upload", name: "pack.zip" })).path;
+  const listing = {
+    action: "product",
+    kind: "Plugin",
+    file: first,
+    description: "Typography",
+    name: "Motion",
+    price: 200,
+    tool: "pr",
+    version: "1.0",
+    licensing: "automatic",
+    guide,
+  };
+  const item = (await request(admin, listing)).workspace.products[0];
+  const client = mobile.workspace.user.id;
+  const job = (await request(admin, { action: "order", client, product: item.id })).order;
+  const reveal = { action: "licence", job };
+  const pay = {
+    action: "payment",
+    id: randomUUID(),
+    job,
+    amount: 50,
+    method: "UPI",
+    reference: "",
+    day: dayIST(),
+  };
+  await request(admin, pay);
+  assert.equal((await request(mobile.cookie)).workspace.library.length, 0);
+  await request(pc.cookie, reveal, "", 404);
+  await request(pc.cookie, { action: "libraryDownload", job, release: 1 }, "", 404);
+  const paid = { ...pay, id: randomUUID(), amount: 150 };
+  await request(admin, paid);
+  const library = async (cookie = pc.cookie) => (await request(cookie)).workspace.library;
+  const entry = (await library())[0];
+  assert.equal(entry.guide, guide);
+  assert.equal(entry.hasUpdate, false);
+  assert.equal(entry.licence, "ready");
+  assert.equal(entry.requested, null);
+  const { licence } = await request(mobile.cookie, reveal);
+  assert.equal((await request(pc.cookie, reveal)).licence, licence);
+  assert.equal(await checkKey(item.id, licence), true);
+  await request(admin, reveal, "", 403);
+  const download = { action: "libraryDownload", job, release: entry.releases[0].id };
+  assert.ok((await request(pc.cookie, download)).downloadUrl.endsWith(first + "?download=1"));
+  assert.equal((await library(mobile.cookie))[0].requested, download.release);
+  const second = (await request(admin, { action: "upload", name: "pack-update.zip" })).path;
+  const update = {
+    action: "release",
+    product: item.id,
+    revision: item.revision,
+    guide: "Updated steps",
+    licensing: "automatic",
+    file: second,
+    notes: "Updated files for buyers",
+    version: "1.1",
+  };
+  await request(admin, { ...update, version: "1.0" }, "", 409);
+  await request(admin, update);
+  await request(admin, update, "", 409);
+  const changed = (await library())[0];
+  assert.equal(changed.hasUpdate, true);
+  assert.equal(changed.guide, update.guide);
+  assert.equal(changed.releases[0].notes, update.notes);
+  assert.deepEqual(
+    changed.releases.map((r) => r.version),
+    ["1.1", "1.0"],
+  );
+  await request(pc.cookie, download, "", 409);
+  await request(admin, { action: "toggle", kind: "product", id: item.id, active: false });
+  const latest = { ...download, release: changed.releases[0].id };
+  for (const { cookie } of [mobile, pc]) {
+    assert.ok((await request(cookie, latest)).downloadUrl.endsWith(second + "?download=1"));
+    assert.ok((await request(cookie, null, "?job=" + job, 302)).endsWith(second + "?download=1"));
+    assert.equal((await library(cookie))[0].hasUpdate, false);
+    assert.equal((await request(cookie, reveal)).licence, licence);
+  }
+  for (const data of [
+    await request(pc.cookie),
+    await request(admin),
+    await request("", null, "?catalog=1"),
+  ]) {
+    for (const hidden of [first, second, licence])
+      assert.ok(!JSON.stringify(data).includes(hidden));
+  }
+  assert.equal((await library(admin)).length, 0);
+  await request(admin, { action: "void", id: paid.id, job });
+  await request(pc.cookie, latest, "", 404);
+  await request(mobile.cookie, reveal, "", 404);
+  assert.equal(await checkKey(item.id, licence), false);
+  assert.equal((await library()).length, 0);
+  await request(admin, { ...listing, kind: "Presets" }, "", 400);
+  const supplied = (
+    await request(admin, { ...listing, name: "External", licensing: "provided" })
+  ).workspace.products.find((p) => p.name === "External");
+  const order = (await request(admin, { action: "order", client, product: supplied.id })).order;
+  const key = randomUUID();
+  const assign = { action: "assignLicence", key, job: order };
+  await request(admin, assign, "", 404);
+  await request(admin, { ...pay, id: randomUUID(), job: order, amount: 200 });
+  assert.equal((await library())[0].licence, "pending");
+  await request(pc.cookie, { action: "licence", job: order }, "", 409);
+  await request(admin, assign);
+  await request(admin, assign, "", 409);
+  assert.equal((await library())[0].licence, "ready");
+  assert.equal((await request(pc.cookie, { action: "licence", job: order })).licence, key);
+  const catalog = JSON.stringify(await request("", null, "?catalog=1"));
+  for (const hidden of [first, guide, key, licence]) assert.ok(!catalog.includes(hidden));
+  await request(pc.cookie, { action: "logout" });
+  await request(pc.cookie, { action: "licence", job: order }, "", 401);
+  assert.equal((await request(mobile.cookie, { action: "licence", job: order })).licence, key);
 });

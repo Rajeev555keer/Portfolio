@@ -11,6 +11,8 @@ import {
   Download,
   Files,
   LayoutDashboard,
+  KeyRound,
+  RefreshCw,
   MessageSquarePlus,
   Package,
   Pencil,
@@ -184,6 +186,10 @@ function WorkCard({ data, job, open, busy, run }: Controls & { job: Job }) {
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
   const product = !!job.product;
+  const supplierKey =
+    product &&
+    admin &&
+    data.products.some((p) => p.id === job.product && p.licensing === "provided");
   const settled = job.paid >= job.fee;
   return (
     <article className="hub-card hub-work">
@@ -319,6 +325,20 @@ function WorkCard({ data, job, open, busy, run }: Controls & { job: Job }) {
       )}
       {admin && (
         <div className="hub-pair">
+          {supplierKey &&
+            settled &&
+            (job.keyAssigned ? (
+              <span className="hub-badge">
+                <KeyRound /> Licence assigned
+              </span>
+            ) : (
+              <button
+                className="hub-secondary"
+                onClick={() => open({ kind: "assignLicence", jobId: job.id })}
+              >
+                <KeyRound /> Assign licence key
+              </button>
+            ))}
           {!product && (
             <button
               className="hub-secondary"
@@ -495,8 +515,30 @@ export function Dashboard(props: Props) {
                   <strong>{money(p.price)}</strong>
                 </div>
                 <p>
-                  {software[p.tool]} · {p.kind}
+                  {software[p.tool]} · {p.kind} · v{p.version}
                 </p>
+                <button
+                  className="hub-secondary"
+                  disabled={busy}
+                  onClick={() => open({ kind: "release", productId: p.id })}
+                >
+                  <RefreshCw /> Product updates
+                </button>
+                {p.licensing === "automatic" && (
+                  <details className="hub-well">
+                    <summary>Plugin verification API</summary>
+                    <p>
+                      Send a JSON POST from your plugin to{" "}
+                      <code>{window.location.origin}/api/licence</code> with Content-Type
+                      application/json.
+                    </p>
+                    <code>{JSON.stringify({ product: p.id, key: "BUYER_KEY" })}</code>
+                    <p>
+                      Enable the plugin only on a 200 response with <code>{'{"valid":true}'}</code>.
+                      Retry later on 503.
+                    </p>
+                  </details>
+                )}
                 <div className="hub-line">
                   <span className="hub-badge">{p.active ? "Published" : "Hidden"}</span>
                   <button

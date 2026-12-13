@@ -21,6 +21,16 @@ import {
   couponCode as discount,
   couponPercent as percent,
 } from "./checkout.ts";
+import {
+  managedProducts,
+  libraryItems,
+  publishRelease,
+  assignLicence,
+  issueAutomaticKey,
+  revealLicence,
+  productFile,
+  requestDownload,
+} from "./library.ts";
 import { dayIST } from "../lib/studio.ts";
 
 const id = z.string().uuid();
@@ -72,7 +82,7 @@ function state(db: DB, user: User) {
       `SELECT j.id,j.client,j.title,j.stage,j.fee,j.original,j.due,j.product,j.coupon,j.created,j.updated,j.version,
      j.previewFile!='' AS preview,j.finalFile!='' AND j.stage=4 AS delivery,
      COALESCE((SELECT SUM(amount) FROM payments WHERE job=j.id AND voided=0),0) AS paid
-     ${admin ? ",j.notes,j.imported,j.finalFile!='' AS attached" : ""} FROM jobs j${scope} ORDER BY j.updated DESC`,
+     ${admin ? ",j.notes,j.imported,j.finalFile!='' AS attached,EXISTS(SELECT 1 FROM licence_keys WHERE job=j.id) AS keyAssigned" : ""} FROM jobs j${scope} ORDER BY j.updated DESC`,
     )
     .all(...params);
   const connection = gateway(db);
@@ -89,9 +99,8 @@ function state(db: DB, user: User) {
           )
           .all()
       : [],
-    products: admin
-      ? db.prepare("SELECT " + listColumns + " FROM products ORDER BY created DESC").all()
-      : [],
+    products: admin ? managedProducts(db) : [],
+    library: libraryItems(db, user),
     coupons: admin ? db.prepare("SELECT * FROM coupons ORDER BY rowid DESC").all() : [],
     payments: db
       .prepare(
@@ -129,8 +138,16 @@ async function verifyFile(path: string, preview = false) {
 async function download(db: DB, user: User, url: URL) {
   const job = owned(db, user, url.searchParams.get("job"));
   const preview = url.searchParams.get("part") === "preview";
-  const path = preview ? job.previewFile : job.finalFile;
+  const path = preview
+    ? job.previewFile
+    : job.product
+      ? productFile(db, job.id, user.role === "client" ? user.id : undefined)
+      : job.finalFile;
   check(path && (preview || job.stage === 4), "File unavailable.", 404);
+  const location = await signedFile(path, preview);
+  return new Response(null, { status: 302, headers: { ...base, Location: location } });
+}
+async function signedFile(path: unknown, preview = false) {
   const pathname = file.parse(path);
   const token = await issueSignedToken({
     pathname,
@@ -142,10 +159,7 @@ async function download(db: DB, user: User, url: URL) {
     pathname,
     access: "private",
   });
-  return new Response(null, {
-    status: 302,
-    headers: { ...base, Location: preview ? presignedUrl : getDownloadUrl(presignedUrl) },
-  });
+  return preview ? presignedUrl : getDownloadUrl(presignedUrl);
 }
 
 async function manage(db: DB, body: Record<string, unknown>) {
@@ -314,6 +328,17 @@ async function manage(db: DB, body: Record<string, unknown>) {
       db.prepare(
         "INSERT INTO products(id,name,price,tool,kind,description,file,created) VALUES(?,?,?,?,?,?,?,?)",
       ).run(key, v.name, v.price, v.tool, v.kind, v.description, v.file, now);
+      publishRelease(db, key, body, undefined, true);
+      break;
+    }
+    case "release": {
+      const path = file.optional().parse(body.file);
+      if (path) await verifyFile(path);
+      publishRelease(db, id.parse(body.product), body, path);
+      break;
+    }
+    case "assignLicence": {
+      assignLicence(db, body);
       break;
     }
     case "coupon": {
@@ -420,6 +445,7 @@ async function manage(db: DB, body: Record<string, unknown>) {
         now,
         job,
       );
+      if (entry.product && stage === 4) issueAutomaticKey(db, job);
       break;
     }
     default:
@@ -513,6 +539,11 @@ export async function studio(req: Request) {
           await configure(db, body);
           return json({ workspace: state(db, user) }, 200, cookie(req, auth.token));
         }
+        if (body.action === "libraryDownload") {
+          const path = requestDownload(db, user, body);
+          return json({ downloadUrl: await signedFile(path) });
+        }
+        if (body.action === "licence") return json({ licence: revealLicence(db, user, body.job) });
         if (body.action === "checkout") return json(await startPayment(db, user, body));
         if (body.action === "confirm" || body.action === "checkPayment")
           return json(await checkPayment(db, user, body));

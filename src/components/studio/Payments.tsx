@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
+import { DownloadOnPC } from "../DownloadOnPC";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -513,6 +514,7 @@ export function CartCheckout({
           <Link className="hub-primary" to="/library">
             View downloads <ArrowUpRight />
           </Link>
+          <DownloadOnPC />
           <button className="hub-plain" onClick={onBack}>
             Back to store
           </button>

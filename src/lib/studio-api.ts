@@ -11,6 +11,8 @@ type Reply = {
   order?: string;
   products?: Listing[];
   percent?: number;
+  downloadUrl?: string;
+  licence?: string;
   path?: string;
   token?: string;
   type?: string;

@@ -49,6 +49,21 @@ CREATE INDEX IF NOT EXISTS pay_client ON pay_orders(client,state,created);
 CREATE TABLE IF NOT EXISTS pay_lines(
  receipt TEXT PRIMARY KEY REFERENCES payments(id), checkout TEXT NOT NULL REFERENCES pay_orders(id)
 );
+CREATE TABLE IF NOT EXISTS library_settings(
+ product TEXT PRIMARY KEY REFERENCES products(id), guide TEXT NOT NULL,
+ licensing TEXT NOT NULL CHECK(licensing IN ('none','automatic','provided')), revision INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS product_releases(
+ id INTEGER PRIMARY KEY, product TEXT NOT NULL REFERENCES products(id), version TEXT NOT NULL COLLATE NOCASE,
+ notes TEXT NOT NULL, created INTEGER NOT NULL, UNIQUE(product,version)
+);
+CREATE INDEX IF NOT EXISTS release_sequence ON product_releases(product,id DESC);
+CREATE TABLE IF NOT EXISTS licence_keys(
+ job TEXT PRIMARY KEY REFERENCES jobs(id), code TEXT NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS library_downloads(
+ job TEXT PRIMARY KEY REFERENCES jobs(id), release INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS by_client ON jobs(client);
 CREATE INDEX IF NOT EXISTS by_job ON payments(job);
 `;

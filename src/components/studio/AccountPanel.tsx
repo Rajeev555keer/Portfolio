@@ -2,7 +2,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { requestStudio, StudioFailure } from "@/lib/studio-api";
 import type { Workspace } from "@/lib/studio";
 
-export function AccountPanel({ children }: { children: (data: Workspace | null) => ReactNode }) {
+export function AccountPanel({
+  children,
+}: {
+  children: (data: Workspace | null, refresh: () => void) => ReactNode;
+}) {
   const [workspace, setWorkspace] = useState<Workspace | null>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -54,5 +58,8 @@ export function AccountPanel({ children }: { children: (data: Workspace | null) 
         Loading account…
       </div>
     );
-  return children(workspace);
+  return children(workspace, () => {
+    setWorkspace(undefined);
+    setRetry((n) => n + 1);
+  });
 }

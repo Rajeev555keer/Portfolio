@@ -1,0 +1,65 @@
+/* Downloads and account history */
+.app-main .library-pc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .42rem;
+  border-radius: 2rem;
+  background: color-mix(in srgb,var(--primary) 10%,var(--background));
+  color:var(--primary);
+  font-size: clamp(.74rem,3.1vw,.87rem);
+  font-weight: 650;
+  padding-inline: .94rem;
+  min-height: 2.75rem;
+}
+.app-main .library-pc .lucide { width:1.16rem; height:1.16rem; }
+.rk-hub .library-user { margin-block:-1.35rem -.9rem; }
+.library-user button { min-width:2.75rem; color:var(--primary); }
+.library-switch button {font-size:clamp(.7rem,3.1vw,.85rem);white-space:nowrap;gap:.24rem;letter-spacing:-.02em;}
+.library-switch button:last-child { flex:1.16; }
+.library-switch span { background:var(--primary); color:var(--primary-foreground); border-radius:2rem; padding:.13rem .35rem; font-size:.68rem; }
+.library-welcome { gap:1.1rem; }
+.library-product .software-mark { flex:none; }
+.library-version {margin-left:auto;background:var(--tint);color:var(--primary);border-radius:1rem;padding:.2rem .58rem;font-size:.75rem;font-weight:700;max-width:28%;}
+.library-product .hub-badge { color:var(--good); }
+.library-product .library-tools { display:grid; grid-template-columns:minmax(0,1fr); }
+.library-tools details + details { border-top:1px solid var(--border); }
+.library-tools summary {
+  display:flex;
+  align-items:center;
+  gap:.68rem;
+  font-weight:600;
+  font-size:.88rem;
+  cursor:pointer;
+  list-style:none;
+}
+.library-tools summary::-webkit-details-marker {display:none;}
+.library-tools summary .lucide:first-child {color:var(--primary);}
+.library-tools summary .lucide:last-child {margin-left:auto;width:1rem;color:var(--muted-foreground);}
+.library-tools details[open] summary .lucide:last-child {transform:rotate(180deg);}
+.library-tools details > :last-child { margin-bottom:.8rem; }
+.library-secret,.library-versions {display:grid;gap:.65rem;}
+.library-secret code {border-radius:.65rem; background:var(--secondary);padding:.8rem;font-size:.84rem;letter-spacing:.04em;user-select:all;overflow-wrap:anywhere;}
+.library-versions > div { background:var(--secondary);border-radius:.85rem;padding:.84rem;font-size:.83rem; }
+.library-versions p { margin-top:.24rem; }
+.library-notes {white-space:pre-wrap;}
+.library-steps,.pc-steps { list-style:decimal; padding-left:1.3rem; display:grid; gap:.45rem; }
+.library-steps {color:var(--muted-foreground); font-size:.85rem;}
+.library-steps li::marker,.pc-steps li::marker {color:var(--primary);font-weight:700;}
+.library-receipt {border-top:1px solid var(--border);padding-top:.35rem;margin-block:-.6rem; font-size:.82rem;}
+.library-receipt .hub-plain {font-size:.78rem;}
+.library-order .library-receipt {margin-top:0;}
+.library-order .hub-line>b {white-space:nowrap;}
+.pc-dialog.rk-hub input {font-size:.84rem;}
+.pc-dialog .pc-steps {font-size:.9rem;gap:.7rem;}
+@media (max-width:360px) {
+  .app-main .library-pc {padding-inline:.65rem;}
+  .library-page .hub-card {padding:.84rem;}
+  .library-page .account-heading { gap:.65rem; }
+  .library-page .account-heading .software-mark {width:2.55rem;height:2.55rem;font-size:1.4rem;}
+  .library-product .account-heading h2 {font-size:1.08rem;}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .library-tools details[open] > :last-child,.library-order {animation: rise .25s var(--ease-out-studio);}
+  .library-tools summary .lucide:last-child {transition:transform .25s;}
+}

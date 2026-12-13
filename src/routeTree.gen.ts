@@ -24,6 +24,7 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StartRouteImport } from './routes/start'
 import { Route as StoreRouteImport } from './routes/store'
 import { Route as TestimonialsRouteImport } from './routes/testimonials'
+import { Route as ApiLicenceRouteImport } from './routes/api.licence'
 import { Route as ApiRazorpayRouteImport } from './routes/api.razorpay'
 import { Route as ApiStudioRouteImport } from './routes/api.studio'
 import { Route as WorkProjectIdRouteImport } from './routes/work.$projectId'
@@ -103,6 +104,11 @@ const TestimonialsRoute = TestimonialsRouteImport.update({
   path: '/testimonials',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiLicenceRoute = ApiLicenceRouteImport.update({
+  id: '/api/licence',
+  path: '/api/licence',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRazorpayRoute = ApiRazorpayRouteImport.update({
   id: '/api/razorpay',
   path: '/api/razorpay',
@@ -135,6 +141,7 @@ export interface FileRoutesByFullPath {
   '/start': typeof StartRoute
   '/store': typeof StoreRoute
   '/testimonials': typeof TestimonialsRoute
+  '/api/licence': typeof ApiLicenceRoute
   '/api/razorpay': typeof ApiRazorpayRoute
   '/api/studio': typeof ApiStudioRoute
   '/work/$projectId': typeof WorkProjectIdRoute
@@ -155,6 +162,7 @@ export interface FileRoutesByTo {
   '/start': typeof StartRoute
   '/store': typeof StoreRoute
   '/testimonials': typeof TestimonialsRoute
+  '/api/licence': typeof ApiLicenceRoute
   '/api/razorpay': typeof ApiRazorpayRoute
   '/api/studio': typeof ApiStudioRoute
   '/work/$projectId': typeof WorkProjectIdRoute
@@ -176,6 +184,7 @@ export interface FileRoutesById {
   '/start': typeof StartRoute
   '/store': typeof StoreRoute
   '/testimonials': typeof TestimonialsRoute
+  '/api/licence': typeof ApiLicenceRoute
   '/api/razorpay': typeof ApiRazorpayRoute
   '/api/studio': typeof ApiStudioRoute
   '/work/$projectId': typeof WorkProjectIdRoute
@@ -198,6 +207,7 @@ export interface FileRouteTypes {
     | '/start'
     | '/store'
     | '/testimonials'
+    | '/api/licence'
     | '/api/razorpay'
     | '/api/studio'
     | '/work/$projectId'
@@ -218,6 +228,7 @@ export interface FileRouteTypes {
     | '/start'
     | '/store'
     | '/testimonials'
+    | '/api/licence'
     | '/api/razorpay'
     | '/api/studio'
     | '/work/$projectId'
@@ -238,6 +249,7 @@ export interface FileRouteTypes {
     | '/start'
     | '/store'
     | '/testimonials'
+    | '/api/licence'
     | '/api/razorpay'
     | '/api/studio'
     | '/work/$projectId'
@@ -259,6 +271,7 @@ export interface RootRouteChildren {
   StartRoute: typeof StartRoute
   StoreRoute: typeof StoreRoute
   TestimonialsRoute: typeof TestimonialsRoute
+  ApiLicenceRoute: typeof ApiLicenceRoute
   ApiRazorpayRoute: typeof ApiRazorpayRoute
   ApiStudioRoute: typeof ApiStudioRoute
   WorkProjectIdRoute: typeof WorkProjectIdRoute
@@ -371,6 +384,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TestimonialsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/licence': {
+      id: '/api/licence'
+      path: '/api/licence'
+      fullPath: '/api/licence'
+      preLoaderRoute: typeof ApiLicenceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/razorpay': {
       id: '/api/razorpay'
       path: '/api/razorpay'
@@ -411,6 +431,7 @@ const rootRouteChildren: RootRouteChildren = {
   StartRoute: StartRoute,
   StoreRoute: StoreRoute,
   TestimonialsRoute: TestimonialsRoute,
+  ApiLicenceRoute: ApiLicenceRoute,
   ApiRazorpayRoute: ApiRazorpayRoute,
   ApiStudioRoute: ApiStudioRoute,
   WorkProjectIdRoute: WorkProjectIdRoute,

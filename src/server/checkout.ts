@@ -3,6 +3,7 @@ import { z } from "zod";
 import { database, StudioError, type DB } from "./studio-db.ts";
 import type { User } from "./studio-auth.ts";
 import { credentials, provider, signature, type Credentials } from "./gateway.ts";
+import { issueAutomaticKey } from "./library.ts";
 import { dayIST } from "../lib/studio.ts";
 
 const id = z.string().uuid();
@@ -42,7 +43,7 @@ function currentJob(db: DB, job: string, client: string) {
 export function outstanding(db: DB, user: User) {
   return db
     .prepare(
-      "SELECT id,client,summary,amount,created,state FROM pay_orders WHERE state IN ('pending','authorized','review')" +
+      "SELECT id,client,summary,amount,created,state,json_extract(lines,'$[0].product')!='' AS digital FROM pay_orders WHERE state IN ('pending','authorized','review')" +
         (user.role === "admin" ? "" : " AND client=?") +
         " ORDER BY created DESC",
     )
@@ -92,7 +93,7 @@ function quote(db: DB, user: User, input: Record<string, unknown>) {
     check(
       !existing,
       existing?.stage === 4
-        ? "Already purchased. Open Projects to download " + item.name + "."
+        ? "Already purchased. Open My Library to download " + item.name + "."
         : "An order already exists for " + item.name + ". Open Projects to pay.",
       409,
     );
@@ -260,6 +261,7 @@ function credit(db: DB, o: Order, payment: string, when: number) {
       "INSERT INTO payments(id,job,amount,day,method,reference,created) VALUES(?,?,?,?,'Razorpay',?,?)",
     ).run(receipt, job, l.fee, dayIST(when), payment, now);
     db.prepare("INSERT INTO pay_lines(receipt,checkout) VALUES(?,?)").run(receipt, o.id);
+    if (l.product) issueAutomaticKey(db, job);
   }
   return mark(db, o, "paid", payment);
 }

@@ -25,6 +25,7 @@ export type Job = {
   paid: number;
   preview: number;
   delivery: number;
+  keyAssigned?: number;
   attached?: number;
   notes?: string;
   imported?: string;
@@ -57,6 +58,25 @@ export type Listing = {
   active: number;
   created: number;
 };
+export type Licensing = "none" | "automatic" | "provided";
+export type ManagedProduct = Listing & {
+  version: string;
+  guide: string;
+  licensing: Licensing;
+  revision: number;
+};
+export type ProductRelease = { id: number; version: string; notes: string; created: number };
+export type LibraryItem = {
+  job: string;
+  tool: Tool;
+  kind: Listing["kind"];
+  guide: string;
+  format: string;
+  licence: "none" | "pending" | "ready";
+  releases: ProductRelease[];
+  requested: number | null;
+  hasUpdate: boolean;
+};
 export type Discount = { code: string; percent: number; expires: string; active: number };
 export type Checkout = {
   id: string;
@@ -77,6 +97,7 @@ export type Workspace = {
     amount: number;
     created: number;
     summary: string;
+    digital: number;
     state: PaymentState;
   }[];
   user: { id: string; role: "admin" | "client"; name: string; email: string };
@@ -84,7 +105,8 @@ export type Workspace = {
   jobs: Job[];
   payments: Receipt[];
   revisions: Revision[];
-  products: Listing[];
+  products: ManagedProduct[];
+  library: LibraryItem[];
   coupons: Discount[];
 };
 export const money = (amount: number) => "₹" + amount.toLocaleString("en-IN");

@@ -15,6 +15,8 @@ const titles = {
   revision: "Request revision",
   order: "New product order",
   product: "Upload product",
+  release: "Product updates",
+  assignLicence: "Assign licence key",
   coupon: "Create coupon",
   payment: "Log payment",
   void: "Reverse payment",
@@ -26,6 +28,7 @@ export type Sheet = {
   code?: string;
   email?: string;
   paymentId?: string;
+  productId?: string;
 };
 type Props = {
   sheet: Sheet;
@@ -40,6 +43,10 @@ type Props = {
 
 export function StudioForm({ sheet, data, close, error, busy, run, progress, setProgress }: Props) {
   const { kind } = sheet;
+  const product = data.products.find((p) => p.id === sheet.productId);
+  const [productKind, setProductKind] = useState<string>(product?.kind ?? "Plugin");
+  const [licensing, setLicensing] = useState<string>(product?.licensing ?? "none");
+  const [replaceFile, setReplaceFile] = useState(false);
   const current = data.jobs.find((j) => j.id === sheet.jobId);
   const client = data.clients.find((c) => c.id === sheet.clientId);
   const clients = data.clients.filter(
@@ -159,8 +166,35 @@ export function StudioForm({ sheet, data, close, error, busy, run, progress, set
             { action: kind, client: get("client"), product: get("product"), coupon: get("coupon") },
             "Order saved",
           );
+        case "assignLicence":
+          return await run(
+            { action: kind, job: sheet.jobId, key: get("licence") },
+            "Licence key assigned",
+          );
+        case "release":
         case "product": {
+          if (
+            replaceFile &&
+            product &&
+            get("version").toLowerCase() === product.version.toLowerCase()
+          ) {
+            setProblem("Use a new version number for the updated file.");
+            return;
+          }
           const file = await readFile("file", "Product");
+          const library = {
+            version: get("version") || product?.version,
+            guide: get("guide"),
+            notes: get("notes"),
+            licensing: productKind === "Plugin" ? licensing : "none",
+            file,
+          };
+          if (kind === "release") {
+            return await run(
+              { action: kind, product: product?.id, revision: product?.revision, ...library },
+              file ? "Update published to buyers" : "Library details saved",
+            );
+          }
           setProgress("Publishing product…");
           return await run(
             {
@@ -170,7 +204,7 @@ export function StudioForm({ sheet, data, close, error, busy, run, progress, set
               price: Number(get("price")),
               tool: get("tool"),
               kind: get("kind"),
-              file,
+              ...library,
             },
             "Product published",
           );
@@ -472,7 +506,11 @@ export function StudioForm({ sheet, data, close, error, busy, run, progress, set
                 </label>
                 <label>
                   Type
-                  <select name="kind">
+                  <select
+                    name="kind"
+                    value={productKind}
+                    onChange={(e) => setProductKind(e.target.value)}
+                  >
                     <option>Plugin</option>
                     <option>Presets</option>
                     <option>LUTs</option>
@@ -499,6 +537,128 @@ export function StudioForm({ sheet, data, close, error, busy, run, progress, set
                   />
                 </label>
                 <p>Use a ZIP for multi-file products. Up to 512 MB. Only the listing is public.</p>
+              </>
+            )}
+            {kind === "release" && product && (
+              <>
+                <h3>
+                  {product.name} · v{product.version}
+                </h3>
+                <p>
+                  Existing buyers can download every new release at no extra charge, even if the
+                  listing is hidden.
+                </p>
+                <label className="hub-check">
+                  <input
+                    type="checkbox"
+                    checked={replaceFile}
+                    onChange={(e) => setReplaceFile(e.target.checked)}
+                  />
+                  Upload a new version
+                </label>
+                {replaceFile && (
+                  <label>
+                    Updated product file
+                    <input
+                      type="file"
+                      name="file"
+                      required
+                      accept=".zip,.rar,.7z,.mogrt,.ffx,.cube,.prfpset,.drfx"
+                    />
+                  </label>
+                )}
+              </>
+            )}
+            {(kind === "product" || kind === "release") && (
+              <>
+                {(kind === "product" || replaceFile) && (
+                  <label>
+                    Version number
+                    <input
+                      name="version"
+                      required
+                      maxLength={30}
+                      defaultValue={product ? "" : "1.0"}
+                      placeholder="1.1"
+                      pattern="[0-9][0-9a-zA-Z._\-]{0,29}"
+                    />
+                  </label>
+                )}
+                {replaceFile && (
+                  <label>
+                    Release notes
+                    <textarea
+                      name="notes"
+                      maxLength={1200}
+                      rows={3}
+                      placeholder="What changed in this version?"
+                    />
+                  </label>
+                )}
+                <label>
+                  Installation guide
+                  <textarea
+                    name="guide"
+                    defaultValue={product?.guide}
+                    maxLength={4000}
+                    rows={4}
+                    placeholder="Add compatibility, setup and activation steps. Leave blank for basic instructions."
+                  />
+                </label>
+                {productKind === "Plugin" && (
+                  <>
+                    <label>
+                      Plugin licence
+                      <select
+                        aria-label="Plugin licence"
+                        name="licensing"
+                        value={licensing}
+                        onChange={(e) => setLicensing(e.target.value)}
+                        disabled={
+                          !!product &&
+                          data.jobs.some((j) => j.product === product.id && j.keyAssigned)
+                        }
+                      >
+                        <option value="none">No key needed</option>
+                        <option value="automatic">Automatic RK key</option>
+                        <option value="provided">I’ll supply a key per order</option>
+                      </select>
+                    </label>
+                    {licensing !== "none" && (
+                      <p>
+                        {licensing === "provided"
+                          ? "After payment, assign the plugin’s own key under Payments → Product orders."
+                          : "Choose this only for plugins that call the RK verification API. You’ll find the endpoint and product ID on the product card."}{" "}
+                        Once a key is issued, its verification method stays in place.
+                      </p>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+            {kind === "assignLicence" && current && (
+              <>
+                <h3>{current.title}</h3>
+                <p>
+                  Assign a unique key to {data.clients.find((c) => c.id === current.client)?.email}.
+                  The buyer can see it in My Library as soon as you save.
+                </p>
+                <label>
+                  Plugin licence key
+                  <input
+                    name="licence"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    minLength={4}
+                    maxLength={240}
+                    spellCheck={false}
+                  />
+                </label>
+                <p>
+                  Check the key before saving. External keys must be deactivated in your plugin’s
+                  licensing system if refunded.
+                </p>
               </>
             )}
             {kind === "coupon" && (
@@ -612,6 +772,8 @@ export function StudioForm({ sheet, data, close, error, busy, run, progress, set
                     client: "Save changes",
                     coupon: "Create coupon",
                     product: "Publish product",
+                    release: replaceFile ? "Publish update" : "Save library details",
+                    assignLicence: "Assign key",
                     void: "Confirm reversal",
                   }[kind]}
             </button>

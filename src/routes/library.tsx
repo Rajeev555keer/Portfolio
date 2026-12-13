@@ -182,6 +182,14 @@ function Purchases({ data, refresh }: { data: Workspace; refresh: () => void }) 
           <RefreshCw />
         </button>
       </div>
+      <Link to="/membership" className="hub-secondary">
+        {data.user.role === "admin"
+          ? "Manage Studio Pass"
+          : data.programmes.memberships.some((m) => m.through > Date.now())
+            ? "Studio Pass downloads"
+            : "Studio Pass & billing"}{" "}
+        <ArrowRight />
+      </Link>
       <div className="hub-switch library-switch" role="group" aria-label="Library sections">
         {pages.map((name) => (
           <button

@@ -145,6 +145,9 @@ function Reports({ data, change, open }: Props) {
           <div>
             Projects<b>{money(stats.projects)}</b>
           </div>
+          <div>
+            Passes<b>{money(stats.subscriptions)}</b>
+          </div>
         </div>
         <p className="hub-caption">
           All-time totals from recorded payments. Reversals are excluded.
@@ -499,6 +502,14 @@ export function Dashboard(props: Props) {
         )}
         {screen === "Store" && (
           <>
+            <div className="hub-pair">
+              <Link className="hub-secondary" to="/membership">
+                Subscriptions
+              </Link>
+              <Link className="hub-secondary" to="/affiliates">
+                Affiliate programme
+              </Link>
+            </div>
             <div className="hub-line">
               <h2>Products</h2>
               <button className="hub-primary" onClick={() => open({ kind: "product" })}>

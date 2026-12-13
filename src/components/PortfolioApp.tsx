@@ -19,7 +19,7 @@ export function AppNavigation() {
   const standalone = useAppWindow();
   const path = useRouterState({ select: (state) => state.location.pathname });
   const active =
-    path.startsWith("/product/") || path === "/wishlist"
+    path.startsWith("/product/") || path === "/wishlist" || path === "/finder"
       ? "/store"
       : path.startsWith("/work/") || path === "/showcase"
         ? "/portfolio"

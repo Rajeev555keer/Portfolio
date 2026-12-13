@@ -1,6 +1,9 @@
 import type { Workspace, Listing, Checkout, PaymentState } from "./studio";
 
 type Reply = {
+  offers?: import("./programmes").Offers;
+  mandate?: import("./programmes").Mandate;
+  referral?: import("./programmes").ReferralToken;
   workspace?: Workspace | null;
   checkout?: Checkout;
   status?: PaymentState;

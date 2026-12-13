@@ -704,3 +704,303 @@ test("a private draft can only be reviewed and published by the owner", async ()
   await request(admin, listing, "", 409);
   delete process.env.RK_COLOR_STUDIO_V1;
 });
+
+async function setupProgrammes(t) {
+  resetStore();
+  process.env.RK_PAYMENT_ENCRYPTION_KEY = randomBytes(32).toString("base64");
+  const owner = await login("manager@example.org", startCode);
+  const key = "rzp_live_" + randomBytes(8).toString("hex"),
+    secret = randomUUID(),
+    webhook = randomUUID();
+  const mac = (s, m) => createHmac("sha256", s).update(m).digest("hex");
+  const invoices = [],
+    payments = [],
+    orders = [],
+    subscriptions = [];
+  const time = Math.floor(Date.now() / 1000);
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(
+      options.headers.Authorization,
+      "Basic " + Buffer.from(key + ":" + secret).toString("base64"),
+    );
+    const path = url.replace("https://api.razorpay.com/v1/", "");
+    const input = options.body ? JSON.parse(options.body) : undefined;
+    if (path === "orders?count=1") return Response.json({ entity: "collection", items: [] });
+    if (path === "plans") return Response.json({ ...input, id: "plan_testing1" });
+    if (path === "subscriptions") {
+      const row = { ...input, id: "sub_testing" + subscriptions.length, status: "created" };
+      subscriptions.push(row);
+      return Response.json(row);
+    }
+    if (path === "subscriptions/sub_testing0/cancel") {
+      assert.equal(input.cancel_at_cycle_end, true);
+      return Response.json(subscriptions[0]);
+    }
+    if (path === "subscriptions/sub_testing0") return Response.json(subscriptions[0]);
+    if (path === "invoices?subscription_id=sub_testing0&count=100")
+      return Response.json({ items: invoices });
+    if (path === "orders") {
+      const order = { ...input, id: "order_testing" + orders.length, status: "created" };
+      orders.push(order);
+      return Response.json(order);
+    }
+    if (path.startsWith("payments/"))
+      return Response.json(payments.find((p) => "payments/" + p.id === path));
+    throw Error("Unexpected request " + path);
+  });
+  const event = async (kind, payload, expected = 204) => {
+    const body = JSON.stringify({ event: kind, payload });
+    const res = await receiveWebhook(
+      new Request(origin + "/api/razorpay", {
+        method: "POST",
+        headers: { "x-razorpay-signature": mac(webhook, body) },
+        body,
+      }),
+    );
+    assert.equal(res.status, expected);
+  };
+  const admin = (await request(owner.cookie, { action: "gateway", key, secret, webhook, password }))
+    .cookie;
+  const file = (await request(admin, { action: "upload", name: "private.zip" })).path;
+  await request(admin, {
+    action: "product",
+    name: "Cinema",
+    price: 299,
+    kind: "LUTs",
+    tool: "dr",
+    description: "Cinema colours",
+    file,
+    licensing: "none",
+  });
+  const product = (await request("", null, "?catalog=1")).products[0].id;
+  const buyer = async (name) =>
+    (
+      await request("", {
+        action: "register",
+        name,
+        email: name + "@example.org",
+        password: randomUUID(),
+      })
+    ).cookie;
+  const a = await buyer("a"),
+    b = await buyer("b");
+  return {
+    admin,
+    a,
+    b,
+    event,
+    product,
+    time,
+    subscriptions,
+    orders,
+    invoices,
+    payments,
+    sign: (value) => mac(secret, value),
+  };
+}
+
+test("Pass verifies paid invoices, isolates files, keeps paid access after cancellation and rejects refunds", async (t) => {
+  const { admin, a, b, product, time, subscriptions, invoices, payments, event, sign } =
+    await setupProgrammes(t);
+  const input = { action: "configurePass", price: 199, cycles: 12, products: [product] };
+  await request(b, input, "", 403);
+  const pass = (await request(admin, input)).workspace.programmes.plan;
+  assert.equal(pass.open, true);
+  assert.equal(pass.products[0].guide, undefined);
+  await request(admin, input, "", 409);
+  const start = { action: "startPass", plan: pass.id, amount: pass.price, cycles: pass.cycles };
+  await request(a, { ...start, amount: 2 }, "", 409);
+  const result = await request(a, start);
+  const subscription = result.mandate.subscription;
+  assert.equal(result.mandate.amount, 19900);
+  await request(
+    admin,
+    {
+      action: "client",
+      name: result.workspace.user.name,
+      id: result.workspace.user.id,
+      enabled: false,
+    },
+    "",
+    409,
+  );
+  assert.equal((await request(a, start)).mandate.subscription, subscription);
+  assert.equal(subscriptions.length, 1);
+  const download = { action: "memberDownload", product, subscription };
+  await request(a, download, "", 403);
+  await request(b, download, "", 404);
+  await request(b, { action: "refreshPass", subscription }, "", 404);
+  const invoice = {
+    id: "inv_member1",
+    subscription_id: subscription,
+    payment_id: "pay_member1",
+    amount_paid: 19900,
+    currency: "INR",
+    billing_start: time - 30,
+    billing_end: time + 3600,
+    status: "paid",
+  };
+  const payment = {
+    id: invoice.payment_id,
+    amount: 19900,
+    invoice_id: invoice.id,
+    amount_refunded: 0,
+    status: "captured",
+    captured: true,
+    currency: "INR",
+    created_at: time,
+  };
+  const confirm = {
+    action: "confirmPass",
+    subscription,
+    razorpay_payment_id: payment.id,
+    razorpay_subscription_id: subscription,
+    razorpay_signature: sign(payment.id + "|" + subscription),
+  };
+  await request(a, { ...confirm, razorpay_signature: sign("invalid") }, "", 403);
+  subscriptions[0].status = "active";
+  const charged = {
+    subscription: { entity: { id: subscription } },
+    payment: { entity: { id: payment.id } },
+  };
+  await event("subscription.charged", charged, 503);
+  assert.equal((await request(a, confirm)).workspace.programmes.memberships[0].through, 0);
+  invoices.push(invoice);
+  payments.push(payment);
+  payment.amount = 100;
+  await request(a, confirm, "", 409);
+  payment.amount = 19900;
+  assert.equal(
+    (await request(a, confirm)).workspace.programmes.memberships[0].through,
+    invoice.billing_end * 1000,
+  );
+  await event("subscription.charged", charged);
+  await event("subscription.charged", charged);
+  const data = (await request(admin)).workspace;
+  assert.equal(revenue(data, 7).subscriptions, 199);
+  assert.equal(data.programmes.memberships[0].payments.length, 1);
+  assert.equal((await request(b)).workspace.programmes.memberships.length, 0);
+  await request(a, start, "", 409);
+  await request(admin, { action: "closePass", previous: pass.id });
+  assert.equal((await request("", null, "?catalog=1")).offers.plan, null);
+  await request(b, start, "", 409);
+  await request(b, { action: "cancelPass", subscription }, "", 404);
+  assert.ok(
+    (await request(a, { action: "cancelPass", subscription })).workspace.programmes.memberships[0]
+      .ending,
+  );
+  await request(a, { action: "cancelPass", subscription }, "", 409);
+  await request(a, { ...download, product: randomUUID() }, "", 404);
+  assert.match((await request(a, download)).downloadUrl, /private.zip/);
+  payment.amount_refunded = 19900;
+  payment.status = "refunded";
+  await event("refund.processed", { refund: { entity: { payment_id: payment.id } } });
+  await request(a, download, "", 403);
+  assert.equal(revenue((await request(admin)).workspace, 7).total, 0);
+});
+
+test("Referrals lock discounted commission on verified product orders and reject self-credit or duplicate payouts", async (t) => {
+  const { admin, a, b, product, time, payments, event } = await setupProgrammes(t);
+  const settings = { action: "affiliateSettings", enabled: true, percent: 10 };
+  const apply = { action: "applyAffiliate", channel: "Demo channel" };
+  await request(a, settings, "", 403);
+  assert.equal((await request("", null, "?catalog=1")).offers.affiliates.enabled, true);
+  await request(admin, { ...settings, enabled: false });
+  await request(a, apply, "", 403);
+  await request(admin, settings);
+  const partner = (await request(a, apply)).workspace.programmes.partners[0];
+  const link = { action: "referralLink", code: partner.code };
+  await request("", link, "", 404);
+  await request(a, apply, "", 409);
+  const approve = { action: "affiliateStatus", person: partner.person, status: "approved" };
+  await request(b, approve, "", 403);
+  await request(admin, approve);
+  const token = (await request("", link)).referral.token;
+  const sales = async (cookie) => (await request(cookie)).workspace.programmes.referrals;
+  await request(admin, { action: "coupon", code: "DEMO20", percent: 20, expires: dayIST() });
+  async function buy(cookie, referral) {
+    const order = (
+      await request(cookie, {
+        action: "checkout",
+        referral,
+        products: [product],
+        amount: 239,
+        coupon: "DEMO20",
+      })
+    ).checkout;
+    const payment = {
+      order_id: order.order,
+      id: "pay_shop" + payments.length,
+      amount: order.amount,
+      amount_refunded: 0,
+      status: "captured",
+      captured: true,
+      currency: "INR",
+      created_at: time,
+    };
+    payments.push(payment);
+    return {
+      order,
+      payment,
+      capture: () => event("payment.captured", { payment: { entity: payment } }),
+    };
+  }
+  await (await buy(a, token)).capture();
+  assert.equal((await sales(a)).length, 0);
+  const c = (
+    await request("", {
+      action: "register",
+      name: "C",
+      email: "c@example.org",
+      password: randomUUID(),
+    })
+  ).cookie;
+  await (await buy(c, token + "x")).capture();
+  assert.equal((await sales(a)).length, 0);
+  const sale = await buy(b, token);
+  assert.equal((await sales(a)).length, 0);
+  await request(admin, { ...settings, percent: 11 });
+  await sale.capture();
+  await sale.capture();
+  const rows = await sales(a);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].commission, 2390);
+  assert.equal(rows[0].percent, 10);
+  assert.equal(rows[0].reference, undefined);
+  assert.equal((await sales(b)).length, 0);
+  const settle = { action: "settleReferral", checkout: sale.order.id, reference: "REF-001" };
+  await request(a, settle, "", 403);
+  await request(admin, settle);
+  await request(admin, settle, "", 409);
+  assert.equal((await sales(admin))[0].reference, "REF-001");
+  assert.ok((await sales(a))[0].paid);
+  sale.payment.amount_refunded = sale.payment.amount;
+  sale.payment.status = "refunded";
+  await event("refund.processed", { refund: { entity: { payment_id: sale.payment.id } } });
+  assert.equal((await sales(a))[0].state, "refunded");
+  await request(admin, { ...approve, status: "paused" });
+  await request("", link, "", 404);
+});
+
+test("Partner applications need an owner, can open before payments and respect a pause", async () => {
+  resetStore();
+  const signup = {
+    action: "register",
+    name: "Creator",
+    email: "creator@example.org",
+    password: randomUUID(),
+    programme: "affiliate",
+  };
+  await request("", signup, "", 403);
+  const owner = await login("owner2@example.org", startCode);
+  assert.equal(owner.workspace.paymentsOnline, false);
+  const customer = await request("", signup);
+  assert.equal(customer.workspace.user.role, "client");
+  const result = await request(customer.cookie, {
+    action: "applyAffiliate",
+    channel: "My channel",
+  });
+  assert.equal(result.workspace.programmes.partners[0].status, "pending");
+  await request(owner.cookie, { action: "affiliateSettings", enabled: false, percent: 10 });
+  await request("", { ...signup, email: "another@example.org" }, "", 403);
+});

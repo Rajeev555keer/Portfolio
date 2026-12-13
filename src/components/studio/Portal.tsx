@@ -245,7 +245,11 @@ export function Portal({ local }: { local: ReactNode }) {
               ))}
             </div>
             {activation && (
-              <p>Use the private code from Rajeev to set your password. The code works once.</p>
+              <p>
+                Use the one-time invitation code Rajeev shared with you. Codes aren’t emailed
+                automatically. For first-time owner setup, use your private RK_OWNER_SETUP value
+                from Vercel.
+              </p>
             )}
             <label>
               Email address

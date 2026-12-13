@@ -1,6 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight,
+  Sparkles,
+  Crown,
+  Users,
   ChevronRight,
   Heart,
   LifeBuoy,
@@ -26,6 +29,9 @@ export const Route = createFileRoute("/profile")({
 const links = [
   { to: "/projects", label: "Projects", icon: FolderKanban },
   { to: "/library", label: "My Library", icon: Package },
+  { to: "/finder", label: "AI Preset Finder", icon: Sparkles },
+  { to: "/membership", label: "Studio Pass", icon: Crown },
+  { to: "/affiliates", label: "Affiliate programme", icon: Users },
   { to: "/wishlist", label: "Wishlist", icon: Heart },
   { to: "/support", label: "Order support", icon: LifeBuoy },
   { to: "/refunds", label: "Refund policy", icon: ReceiptText },

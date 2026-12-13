@@ -7,6 +7,7 @@
 @import "./studio.css";
 @import "./library.css";
 @import "./shop.css";
+@import "./growth.css";
 
 @theme {
   --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;

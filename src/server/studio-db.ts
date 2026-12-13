@@ -70,6 +70,27 @@ CREATE TABLE IF NOT EXISTS licence_keys(
 CREATE TABLE IF NOT EXISTS library_downloads(
  job TEXT PRIMARY KEY REFERENCES jobs(id), release INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS pass_plans(
+ id TEXT PRIMARY KEY, price INTEGER NOT NULL CHECK(price>0), cycles INTEGER NOT NULL, products TEXT NOT NULL, created INTEGER NOT NULL, active INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS offered_plan ON pass_plans(active) WHERE active=1;
+CREATE TABLE IF NOT EXISTS memberships(
+ id TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES users(id), plan TEXT NOT NULL REFERENCES pass_plans(id),
+ status TEXT NOT NULL, ending INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, checked INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS person_pass ON memberships(person,created);
+CREATE TABLE IF NOT EXISTS member_payments(
+ payment TEXT PRIMARY KEY, invoice TEXT NOT NULL UNIQUE, membership TEXT NOT NULL REFERENCES memberships(id),
+ starts INTEGER NOT NULL, ends INTEGER NOT NULL, amount INTEGER NOT NULL, paid INTEGER NOT NULL, refunded INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS pass_ends ON member_payments(membership,ends);
+CREATE TABLE IF NOT EXISTS affiliate_settings(id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL, percent INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS partners(person TEXT PRIMARY KEY REFERENCES users(id), code TEXT UNIQUE NOT NULL, status TEXT NOT NULL, channel TEXT NOT NULL, joined INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS referrals(
+ checkout TEXT PRIMARY KEY REFERENCES pay_orders(id), partner TEXT NOT NULL REFERENCES partners(person),
+ percent INTEGER NOT NULL, commission INTEGER NOT NULL, paid INTEGER NOT NULL DEFAULT 0, reference TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS partner_sales ON referrals(partner);
 CREATE INDEX IF NOT EXISTS by_client ON jobs(client);
 CREATE INDEX IF NOT EXISTS by_job ON payments(job);
 `;

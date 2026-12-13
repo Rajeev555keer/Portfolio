@@ -1,4 +1,4 @@
-import { grades } from "./color-presets";
+import { grades } from "./color-presets.ts";
 import type { Pack } from "./store";
 const descriptions: Record<string, string> = {
   "amber-film":
@@ -20,3 +20,15 @@ export const freePacks: Pack[] = grades.map((grade) => ({
   price: 0,
   description: descriptions[grade.id],
 }));
+
+export const listingPack = (p: import("./studio").Listing): Pack => ({
+  id: p.id,
+  name: p.name,
+  tools: [p.tool],
+  price: p.price,
+  kind: p.kind,
+  artwork: p.name.split(" ")[0].toUpperCase().slice(0, 5),
+  description: p.description,
+  published: true,
+  page: p,
+});

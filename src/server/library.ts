@@ -62,6 +62,24 @@ export function publishRelease(
       .get(product)
   )
     throw new StudioError("Issued keys still use this licence system.", 409);
+  if (
+    !initial &&
+    value.licensing !== "none" &&
+    previous.licensing !== value.licensing &&
+    db
+      .prepare(
+        `SELECT 1 FROM pass_plans a
+      WHERE ? IN (SELECT value FROM json_each(a.products)) AND
+      (a.active=1 OR EXISTS(SELECT 1 FROM memberships m WHERE m.plan=a.id AND
+       (m.status NOT IN ('completed','expired','cancelled') OR EXISTS
+       (SELECT 1 FROM member_payments p WHERE p.membership=m.id AND p.refunded=0 AND p.ends>?)))) LIMIT 1`,
+      )
+      .get(product, Date.now())
+  )
+    throw new StudioError(
+      "Studio Pass includes this file without a licence key. Publish the licensed version as a separate product.",
+      409,
+    );
   if (!initial && !file && (value.version !== (previous.version ?? "1.0") || value.notes))
     throw new StudioError("Attach a new file to publish a version or release notes.");
   if (file && previous.file === file) throw new StudioError("Choose a new file for this update.");

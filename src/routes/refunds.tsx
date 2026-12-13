@@ -46,6 +46,17 @@ function Refunds() {
         </Link>
       </article>
       <article className="hub-card">
+        <h2>Studio Pass renewals</h2>
+        <p>
+          Choose Stop renewal on your Studio Pass page to end future billing. You can keep
+          downloading through your paid period. For a charge you want reviewed, send the invoice ID
+          from Billing history to support. Refunds affect access to the corresponding period.
+        </p>
+        <Link className="hub-secondary" to="/membership">
+          Manage Studio Pass <ArrowRight />
+        </Link>
+      </article>
+      <article className="hub-card">
         <h2>Request a review</h2>
         <p>
           Contact Rajeev about duplicate charges, missing downloads, damaged files, products that

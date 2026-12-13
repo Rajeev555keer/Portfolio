@@ -1,3 +1,5 @@
+import { offeredPass, memberships, passAction, passDownload } from "./memberships.ts";
+import { partnerData, partnerAction, affiliateSettings, referralLink } from "./affiliates.ts";
 import { launchFiles } from "./launch-files.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -75,6 +77,10 @@ const projectData = z.object({
   imported: id.optional(),
 });
 
+function offers(db: DB) {
+  return { plan: offeredPass(db), affiliates: affiliateSettings(db) };
+}
+
 function state(db: DB, user: User) {
   const admin = user.role === "admin";
   const scope = admin ? "" : " WHERE j.client=?";
@@ -90,6 +96,7 @@ function state(db: DB, user: User) {
   const connection = gateway(db);
   return {
     user,
+    programmes: { ...offers(db), memberships: memberships(db, user), ...partnerData(db, user) },
     paymentsOnline: connection.enabled,
     ...(admin ? { gateway: connection } : {}),
     openOrders: outstanding(db, user),
@@ -150,12 +157,17 @@ async function download(db: DB, user: User, url: URL) {
   const location = await signedFile(path, preview);
   return new Response(null, { status: 302, headers: { ...base, Location: location } });
 }
-async function signedFile(path: unknown, preview = false, demo = false) {
+async function signedFile(
+  path: unknown,
+  preview = false,
+  demo = false,
+  expires = Number.MAX_SAFE_INTEGER,
+) {
   const pathname = demo ? demoPath.parse(path) : file.parse(path);
   const token = await issueSignedToken({
     pathname,
     operations: ["get"],
-    validUntil: Date.now() + (preview ? 1800 : 300) * 1000,
+    validUntil: Math.min(expires, Date.now() + (preview ? 1800 : 300) * 1000),
   });
   const { presignedUrl } = await presignUrl(token, {
     operation: "get",
@@ -231,6 +243,16 @@ async function manage(db: DB, body: Record<string, unknown>) {
     case "client": {
       const client = id.parse(body.id);
       const enabled = z.boolean().parse(body.enabled);
+      if (!enabled)
+        check(
+          !db
+            .prepare(
+              "SELECT 1 FROM memberships WHERE person=? AND ending=0 AND status NOT IN ('completed','expired','cancelled') LIMIT 1",
+            )
+            .get(client),
+          "This customer has a subscription. Stop renewal before disabling the account.",
+          409,
+        );
       check(
         db
           .prepare("UPDATE users SET name=?,enabled=? WHERE role='client' AND id=?")
@@ -532,7 +554,12 @@ export async function studio(req: Request) {
             if (!(err instanceof StudioError && err.status === 401)) throw err;
           }
         }
-        return json({ paymentsOnline: gateway(db).enabled, products: listings(db), wishlist });
+        return json({
+          paymentsOnline: gateway(db).enabled,
+          products: listings(db),
+          offers: offers(db),
+          wishlist,
+        });
       }
       if (!post && url.searchParams.has("draft")) {
         if (authorize(db, req).role !== "admin") return forbid();
@@ -559,7 +586,8 @@ export async function studio(req: Request) {
       if (body.action === "login" || body.action === "register") {
         if (body.action === "register") {
           check(
-            gateway(db).enabled && db.prepare("SELECT 1 FROM products WHERE active=1").get(),
+            (gateway(db).enabled && db.prepare("SELECT 1 FROM products WHERE active=1").get()) ||
+              (body.programme === "affiliate" && affiliateSettings(db).enabled),
             "Store checkout is not available.",
             403,
           );
@@ -582,11 +610,37 @@ export async function studio(req: Request) {
         db.prepare("DELETE FROM sessions WHERE token=?").run(session(req));
         return json({ workspace: null }, 200, cookie(req));
       }
+      if (body.action === "referralLink") return json({ referral: referralLink(db, body.code) });
       if (body.action === "discount") return json({ percent: percent(db, body.code) });
       const user = authorize(db, req);
       if (!post && url.searchParams.has("job")) return download(db, user, url);
       let extra = {};
       if (post) {
+        if (body.action === "memberDownload") {
+          const item = passDownload(db, user, body);
+          return json({ downloadUrl: await signedFile(item.file, false, false, item.through) });
+        }
+        if (
+          [
+            "configurePass",
+            "closePass",
+            "startPass",
+            "cancelPass",
+            "confirmPass",
+            "refreshPass",
+          ].includes(String(body.action))
+        ) {
+          const result = await passAction(db, user, body);
+          return json({ ...result, workspace: state(db, user) });
+        }
+        if (
+          ["applyAffiliate", "affiliateSettings", "affiliateStatus", "settleReferral"].includes(
+            String(body.action),
+          )
+        ) {
+          partnerAction(db, user, body);
+          return json({ workspace: state(db, user) });
+        }
         if (body.action === "wishlist") return json(updateWishlist(db, user, body));
         if (body.action === "gateway") {
           if (user.role !== "admin") return forbid();

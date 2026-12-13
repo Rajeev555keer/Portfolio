@@ -1,3 +1,5 @@
+import { attribute } from "./affiliates.ts";
+import { membershipEvent, passRefund } from "./memberships.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { database, StudioError, type DB } from "./studio-db.ts";
@@ -190,6 +192,8 @@ export async function startPayment(db: DB, user: User, input: Record<string, unk
   db.prepare(
     "INSERT INTO pay_orders(id,client,provider,summary,amount,lines,created,updated) VALUES(?,?,?,?,?,?,?,?)",
   ).run(local, user.id, result.id, summary, amount, json, now, now);
+  if (!input.job && lines.every((line) => line.product))
+    attribute(db, user, local, amount, input.referral);
   return reply({
     id: local,
     client: user.id,
@@ -342,11 +346,22 @@ export async function receiveWebhook(req: Request) {
       const keys = credentials(db, true);
       if (!signature(keys.webhook, raw, header)) return ack(403);
       const event = JSON.parse(raw.toString("utf8"));
+      if (typeof event.event === "string" && event.event.startsWith("subscription.")) {
+        await membershipEvent(
+          db,
+          keys,
+          event.event,
+          event.payload?.subscription?.entity?.id,
+          event.payload?.payment?.entity?.id,
+        );
+        return ack(204);
+      }
       if (!["order.paid", "payment.captured", "refund.processed"].includes(event.event))
         return ack(204);
       const refundEvent = event.event === "refund.processed";
       const pay = event.payload?.payment?.entity;
       const ref = pid.parse(refundEvent ? event.payload?.refund?.entity?.payment_id : pay?.id);
+      if (refundEvent && (await passRefund(db, keys, ref))) return ack(204);
       const lookup = refundEvent ? "payment" : "provider";
       let order = db
         .prepare("SELECT * FROM pay_orders WHERE " + lookup + "=?")

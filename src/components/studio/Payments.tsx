@@ -1,3 +1,5 @@
+import { loadGateway, type PaymentWindow } from "@/lib/razorpay-checkout";
+import { referralToken } from "@/lib/referral";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { DownloadOnPC } from "../DownloadOnPC";
@@ -22,38 +24,6 @@ type Callback = {
   razorpay_payment_id: string;
   razorpay_signature: string;
 };
-type PaymentWindow = new (options: Record<string, unknown>) => { open: () => void };
-declare global {
-  interface Window {
-    Razorpay?: PaymentWindow;
-  }
-}
-let loader: Promise<PaymentWindow> | undefined;
-function loadGateway() {
-  if (window.Razorpay) return Promise.resolve(window.Razorpay);
-  if (!loader)
-    loader = new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = "https://checkout.razorpay.com/v1/checkout.js";
-      script.async = true;
-      const fail = () => {
-        clearTimeout(timer);
-        loader = undefined;
-        script.remove();
-        reject(new Error("Razorpay could not load. Check your connection and retry."));
-      };
-      const timer = setTimeout(fail, 20000);
-      script.onload = () => {
-        clearTimeout(timer);
-        if (window.Razorpay) resolve(window.Razorpay);
-        else fail();
-      };
-      script.onerror = fail;
-      document.head.appendChild(script);
-    });
-  return loader;
-}
-
 function launch(Gateway: PaymentWindow, session: Checkout) {
   return new Promise<Callback | null>((resolve) => {
     const instance = new Gateway({
@@ -122,7 +92,14 @@ export function PayButton({ amount, job, products, coupon, done, checkId }: PayP
       }
       const Gateway = await loadGateway();
       if (!present.current) return;
-      const session = await requestStudio({ action: "checkout", amount, job, products, coupon });
+      const session = await requestStudio({
+        action: "checkout",
+        amount,
+        job,
+        products,
+        coupon,
+        referral: products ? referralToken()?.token : undefined,
+      });
       if (!present.current) return;
       if (session.status) {
         setTracking(session.previous ? undefined : session.id);
@@ -400,7 +377,10 @@ export function GatewaySettings({ data, run, busy }: { data: Workspace; run: Run
                 <>
                   <p>
                     In Razorpay, add the URL below for payment.captured, order.paid and
-                    refund.processed. Use the same separate webhook secret here and there.
+                    refund.processed. For Studio Pass, also enable subscription.charged,
+                    subscription.activated, subscription.cancelled, subscription.completed,
+                    subscription.pending, subscription.halted, subscription.paused and
+                    subscription.resumed. Use the same separate webhook secret here and there.
                   </p>
                   <input
                     aria-label="Webhook URL"
@@ -427,6 +407,12 @@ export function GatewaySettings({ data, run, busy }: { data: Workspace; run: Run
                 charging anyone.
               </small>
             </>
+          )}
+          {mode === "toggle" && g.enabled && (
+            <p>
+              Pausing prevents new checkouts. Existing Studio Pass subscriptions continue renewing
+              until cancelled.
+            </p>
           )}
           <label>
             Confirm admin password

@@ -96,6 +96,7 @@ export type Checkout = {
 };
 export type PaymentState = "pending" | "authorized" | "paid" | "refunded" | "review";
 export type Workspace = {
+  programmes: import("./programmes").Programmes;
   paymentsOnline: boolean;
   gateway?: { enabled: boolean; hint: string; webhook: boolean; lastCapture: number | null };
   openOrders: {
@@ -139,6 +140,13 @@ export function revenue(data: Workspace, days: number, now = Date.now()) {
     if (byJob.get(r.job)?.product) products += r.amount;
     else projects += r.amount;
   }
+  let subscriptions = 0;
+  for (const item of data.programmes.memberships.flatMap((m) => m.payments)) {
+    const day = dayIST(item.paid);
+    const amount = item.amount - item.refunded / 100;
+    subscriptions += amount;
+    totals.set(day, (totals.get(day) ?? 0) + amount);
+  }
   const series = Array.from({ length: days }, (_, i) => {
     const day = dayIST(now - (days - i - 1) * 86400000);
     return { day, amount: totals.get(day) ?? 0 };
@@ -147,7 +155,8 @@ export function revenue(data: Workspace, days: number, now = Date.now()) {
     series,
     products,
     projects,
-    total: projects + products,
+    subscriptions,
+    total: projects + products + subscriptions,
     today: totals.get(dayIST(now)) ?? 0,
     due: data.jobs.reduce((s, j) => s + j.fee - j.paid, 0),
     range: series.reduce((s, row) => s + row.amount, 0),

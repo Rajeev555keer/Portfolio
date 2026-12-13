@@ -163,9 +163,17 @@ function RootShell({ children }: { children: ReactNode }) {
   const appRoute = useRouterState({
     select: ({ location }) =>
       location.pathname.startsWith("/product/") ||
-      ["/store", "/library", "/profile", "/refunds", "/support", "/wishlist"].includes(
-        location.pathname,
-      ) ||
+      [
+        "/store",
+        "/library",
+        "/profile",
+        "/refunds",
+        "/support",
+        "/wishlist",
+        "/membership",
+        "/affiliates",
+        "/finder",
+      ].includes(location.pathname) ||
       location.search.app === 1,
   });
   const standalone = useAppWindow();

@@ -1,9 +1,10 @@
+import { StoreExtras, ReferralNotice } from "./StoreExtras";
 import { CartCheckout } from "./studio/Payments";
 import { requestStudio } from "@/lib/studio-api";
 import { useMemo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { WishButton } from "./Wishlist";
 import { WishContext, useWishlist } from "@/lib/wishlist";
-import { freePacks } from "@/lib/free-packs";
+import { freePacks, listingPack } from "@/lib/free-packs";
 import { ProductPage, ShopLinks } from "./ProductPage";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -331,17 +332,7 @@ export default function StoreHome({
       .then((reply) => {
         if (cancelled) return;
         initWishes(reply.wishlist);
-        const packs = (reply.products ?? []).map<Pack>((p) => ({
-          id: p.id,
-          name: p.name,
-          tools: [p.tool],
-          price: p.price,
-          kind: p.kind,
-          artwork: p.name.split(" ")[0].toUpperCase().slice(0, 5),
-          description: p.description,
-          published: true,
-          page: p,
-        }));
+        const packs = (reply.products ?? []).map(listingPack);
         const stored = loadCart(packs);
         setCart((current) => [...current, ...stored.filter((p) => p.published)]);
         setOnline(!!reply.paymentsOnline);
@@ -574,7 +565,7 @@ export default function StoreHome({
           </button>
           <ThemeButton />
         </header>
-
+        <ReferralNotice />
         {failed && (
           <p className="store-note" role="alert">
             Online listings are unavailable.{" "}
@@ -668,10 +659,14 @@ export default function StoreHome({
               ))}
           </>
         ) : catalogue ? (
-          <ProductCatalogue items={all.items} cart={cart} open={openPack} add={add} />
+          <>
+            <StoreExtras />
+            <ProductCatalogue items={all.items} cart={cart} open={openPack} add={add} />
+          </>
         ) : (
           <>
             <FeaturedPacks open={openPack} busy={busy} featured={products.slice(0, 3)} />
+            <StoreExtras />
             <SoftwareFilters
               select={(tool) => browse(tool ? { ...all, tool, title: software[tool] } : all)}
             />

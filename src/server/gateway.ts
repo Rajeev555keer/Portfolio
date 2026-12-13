@@ -33,7 +33,7 @@ export function gateway(db: DB) {
     lastCapture:
       db
         .prepare(
-          "SELECT MAX(updated) time FROM pay_orders WHERE state='paid' AND payment IS NOT NULL",
+          "SELECT MAX(t) time FROM (SELECT MAX(updated) t FROM pay_orders WHERE state='paid' AND payment IS NOT NULL UNION ALL SELECT MAX(paid) t FROM member_payments WHERE refunded=0)",
         )
         .get()?.time ?? null,
   };

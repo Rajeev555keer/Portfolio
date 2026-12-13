@@ -11,10 +11,13 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
+import { Route as AffiliatesRouteImport } from './routes/affiliates'
 import { Route as ContactRouteImport } from './routes/contact'
+import { Route as FinderRouteImport } from './routes/finder'
 import { Route as FreeResourcesRouteImport } from './routes/free-resources'
 import { Route as JourneyRouteImport } from './routes/journey'
 import { Route as LibraryRouteImport } from './routes/library'
+import { Route as MembershipRouteImport } from './routes/membership'
 import { Route as PortfolioRouteImport } from './routes/portfolio'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as ProfileRouteImport } from './routes/profile'
@@ -43,9 +46,19 @@ const AboutRoute = AboutRouteImport.update({
   path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AffiliatesRoute = AffiliatesRouteImport.update({
+  id: '/affiliates',
+  path: '/affiliates',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ContactRoute = ContactRouteImport.update({
   id: '/contact',
   path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FinderRoute = FinderRouteImport.update({
+  id: '/finder',
+  path: '/finder',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FreeResourcesRoute = FreeResourcesRouteImport.update({
@@ -61,6 +74,11 @@ const JourneyRoute = JourneyRouteImport.update({
 const LibraryRoute = LibraryRouteImport.update({
   id: '/library',
   path: '/library',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MembershipRoute = MembershipRouteImport.update({
+  id: '/membership',
+  path: '/membership',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PortfolioRoute = PortfolioRouteImport.update({
@@ -152,10 +170,13 @@ const WorkProjectIdRoute = WorkProjectIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/affiliates': typeof AffiliatesRoute
   '/contact': typeof ContactRoute
+  '/finder': typeof FinderRoute
   '/free-resources': typeof FreeResourcesRoute
   '/journey': typeof JourneyRoute
   '/library': typeof LibraryRoute
+  '/membership': typeof MembershipRoute
   '/portfolio': typeof PortfolioRoute
   '/pricing': typeof PricingRoute
   '/profile': typeof ProfileRoute
@@ -177,10 +198,13 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/affiliates': typeof AffiliatesRoute
   '/contact': typeof ContactRoute
+  '/finder': typeof FinderRoute
   '/free-resources': typeof FreeResourcesRoute
   '/journey': typeof JourneyRoute
   '/library': typeof LibraryRoute
+  '/membership': typeof MembershipRoute
   '/portfolio': typeof PortfolioRoute
   '/pricing': typeof PricingRoute
   '/profile': typeof ProfileRoute
@@ -203,10 +227,13 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/affiliates': typeof AffiliatesRoute
   '/contact': typeof ContactRoute
+  '/finder': typeof FinderRoute
   '/free-resources': typeof FreeResourcesRoute
   '/journey': typeof JourneyRoute
   '/library': typeof LibraryRoute
+  '/membership': typeof MembershipRoute
   '/portfolio': typeof PortfolioRoute
   '/pricing': typeof PricingRoute
   '/profile': typeof ProfileRoute
@@ -230,10 +257,13 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/about'
+    | '/affiliates'
     | '/contact'
+    | '/finder'
     | '/free-resources'
     | '/journey'
     | '/library'
+    | '/membership'
     | '/portfolio'
     | '/pricing'
     | '/profile'
@@ -255,10 +285,13 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/about'
+    | '/affiliates'
     | '/contact'
+    | '/finder'
     | '/free-resources'
     | '/journey'
     | '/library'
+    | '/membership'
     | '/portfolio'
     | '/pricing'
     | '/profile'
@@ -280,10 +313,13 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/about'
+    | '/affiliates'
     | '/contact'
+    | '/finder'
     | '/free-resources'
     | '/journey'
     | '/library'
+    | '/membership'
     | '/portfolio'
     | '/pricing'
     | '/profile'
@@ -306,10 +342,13 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
+  AffiliatesRoute: typeof AffiliatesRoute
   ContactRoute: typeof ContactRoute
+  FinderRoute: typeof FinderRoute
   FreeResourcesRoute: typeof FreeResourcesRoute
   JourneyRoute: typeof JourneyRoute
   LibraryRoute: typeof LibraryRoute
+  MembershipRoute: typeof MembershipRoute
   PortfolioRoute: typeof PortfolioRoute
   PricingRoute: typeof PricingRoute
   ProfileRoute: typeof ProfileRoute
@@ -345,11 +384,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/affiliates': {
+      id: '/affiliates'
+      path: '/affiliates'
+      fullPath: '/affiliates'
+      preLoaderRoute: typeof AffiliatesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/contact': {
       id: '/contact'
       path: '/contact'
       fullPath: '/contact'
       preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/finder': {
+      id: '/finder'
+      path: '/finder'
+      fullPath: '/finder'
+      preLoaderRoute: typeof FinderRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/free-resources': {
@@ -371,6 +424,13 @@ declare module '@tanstack/react-router' {
       path: '/library'
       fullPath: '/library'
       preLoaderRoute: typeof LibraryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/membership': {
+      id: '/membership'
+      path: '/membership'
+      fullPath: '/membership'
+      preLoaderRoute: typeof MembershipRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/portfolio': {
@@ -498,10 +558,13 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
+  AffiliatesRoute: AffiliatesRoute,
   ContactRoute: ContactRoute,
+  FinderRoute: FinderRoute,
   FreeResourcesRoute: FreeResourcesRoute,
   JourneyRoute: JourneyRoute,
   LibraryRoute: LibraryRoute,
+  MembershipRoute: MembershipRoute,
   PortfolioRoute: PortfolioRoute,
   PricingRoute: PricingRoute,
   ProfileRoute: ProfileRoute,

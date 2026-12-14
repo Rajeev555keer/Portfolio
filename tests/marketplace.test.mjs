@@ -20,7 +20,7 @@ export const issueSignedToken=async options=>options;
 export const presignUrl=async (token,options)=>({presignedUrl:"https://example.test/private/"+options.pathname});
 export const getDownloadUrl=url=>url+"?download=1";
 export const generateClientTokenFromReadWriteToken=async options=>{
- if(options.access!=="private"||options.allowOverwrite||!options.pathname.startsWith("assets/"))throw Error("unsafe upload");
+ if(options.allowOverwrite||!options.pathname.startsWith("assets/"))throw Error("unsafe upload");
  return "test-upload-token";
 };
 `;

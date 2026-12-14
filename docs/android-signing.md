@@ -11,9 +11,15 @@ This repository publishes the Android Trusted Web Activity (TWA) for `https://ed
   **These certificates do not match**. That key cannot update a v1 installation.
 - The GitHub Actions run that published v1 did **not** upload a signing-key backup artifact.
   A signed APK or certificate fingerprint cannot be used to recover its private key.
-- The existing release workflow is intentionally fail-closed: it only publishes APKs whose
-  signing fingerprint matches the original v1 certificate, and it requires privately configured
-  signing secrets. **Do not replace this fingerprint in CI without a deliberate migration.**
+- The owner generated a new long-lived PreStore release keystore on their Android device, verified
+  an encrypted backup and configured GitHub `android-release` Environment secrets. Its **public**
+  SHA-256 certificate fingerprint is:
+  `04:CA:AC:D9:B4:86:22:E4:DD:B4:14:46:6A:49:B8:0D:0A:90:6A:7E:37:15:F0:4F:0D:53:BD:1C:23:69:5F:D7`.
+- The release workflow now checks APK signatures against the **new permanent v2** fingerprint.
+  The `assetlinks.json` file temporarily trusts both original v1 and new v2 fingerprints.
+  **This does not make v1 APK updates compatible with v2:** the certificates differ.
+- The APK website download link still points to v1. Do not replace it until a new APK has been
+  built, verified and tested.
 
 ## Before a new release
 
@@ -47,15 +53,15 @@ This repository publishes the Android Trusted Web Activity (TWA) for `https://ed
    On Linux or Android Termux, `base64 -w0 prestore-release.jks` produces one line. On macOS,
    `base64 < prestore-release.jks | tr -d '\n'` does the same. Treat the base64 output as
    a **secret**, even though it is not encrypted. Do not paste it into chat or commit it.
-5. Before starting a new baseline, update **both** the expected signing fingerprint in
-   `.github/workflows/prestore-apk.yml` and
-   `public/.well-known/assetlinks.json` in a reviewed change. Update any public migration
-   notices and explicitly warn v1 installers that reinstall may be required.
-6. From **Actions → Build PreStore Android APK → Run workflow** enter a fresh version name
+5. **Completed:** The signing fingerprint is updated in the workflow, and both original v1
+   and new v2 fingerprints are published in `public/.well-known/assetlinks.json`. Preserve
+   both fingerprints during the reinstall transition. The existing APK v1 certificate must
+   remain valid for users who haven't migrated.
+6. From **Actions → Build PreStore Android APK → Run workflow** on the **main** branch enter a fresh version name
    (e.g. `2.0`) and a higher numeric `version_code` (e.g. `2`). The build checks
    that keystore secrets exist, verifies the signer, and will refuse to publish on mismatch.
    It creates a distinct GitHub Release tag and asset for the selected version.
-7. Verify the APK's package ID (`app.vercel.editor_rajeev_keer.twa`), versionCode and signing
+7. Verify the newly published v2 APK's package ID (`app.vercel.editor_rajeev_keer.twa`), versionCode and signing
    SHA-256, and manually test fresh installs and an update from a previous APK with the
    **same** new signing key before changing the website's APK download link.
 
@@ -71,3 +77,16 @@ changes require a newly signed APK, distributed explicitly by the user. Website 
 - Android signing: https://developer.android.com/studio/publish/app-signing
 - Android update requirements: https://developer.android.com/google/play/app-updates
 - GitHub Actions secrets: https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions
+
+## One-time migration from original v1 to permanent v2
+
+Android rejects an APK with the same package name but a different signing key. Users who
+installed the first v1 APK **must not** expect a normal in-place update. Before uninstalling
+it, confirm that any account or purchase data is synced or recoverable; local app data may
+be cleared. Install v2 afresh, then future releases signed with this same permanent key can
+upgrade v2 without a reinstall when the versionCode increases. Keep the keystore password
+and encrypted backup separately and do not expose them in issues, commits or chats.
+
+Note: Creating GitHub Environment secrets proves the secret names exist, not that their
+contents decrypt correctly. The `apksigner` verification step must pass when the workflow
+runs before the release can be considered ready.

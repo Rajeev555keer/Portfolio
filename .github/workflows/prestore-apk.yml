@@ -132,15 +132,15 @@ jobs:
           "$SDK/zipalign" -f -p 4 "$BUILD_DIR/app/build/outputs/apk/release/app-release-unsigned.apk" "$RUNNER_TEMP/PreStore-aligned.apk"
           "$SDK/apksigner" sign --ks "$RUNNER_TEMP/prestore-signing.keystore" --ks-key-alias android \
             --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
-            --out "$RUNNER_TEMP/PreStore-v1.apk" "$RUNNER_TEMP/PreStore-aligned.apk"
-          "$SDK/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/PreStore-v1.apk"
-          ACTUAL_FINGERPRINT="$("$SDK/apksigner" verify --print-certs "$RUNNER_TEMP/PreStore-v1.apk" | sed -n 's/.*Signer #1 certificate SHA-256 digest: //p')"
-          EXPECTED_FINGERPRINT="9e19f9f2bd288327412b4e67d457a1979e1efda7a49cc36bd5ba530774febdff"
+            --out "$RUNNER_TEMP/PreStore-signed.apk" "$RUNNER_TEMP/PreStore-aligned.apk"
+          "$SDK/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/PreStore-signed.apk"
+          ACTUAL_FINGERPRINT="$("$SDK/apksigner" verify --print-certs "$RUNNER_TEMP/PreStore-signed.apk" | sed -n 's/.*Signer #1 certificate SHA-256 digest: //p')"
+          EXPECTED_FINGERPRINT="04caacd9b48622e4ddb414466a49b80d0a906a7e3715f04f0d53bd1c23695fd7"
           if [ "$ACTUAL_FINGERPRINT" != "$EXPECTED_FINGERPRINT" ]; then
-            echo "::error::Signing certificate does not match PreStore v1. In-place Android upgrades would fail, so publishing is blocked."
+            echo "::error::Signing certificate does not match the permanent PreStore v2 signing identity. Release is blocked."
             exit 1
           fi
-          sha256sum "$RUNNER_TEMP/PreStore-v1.apk"
+          sha256sum "$RUNNER_TEMP/PreStore-signed.apk"
       - name: Publish downloadable APK
         env:
           GH_TOKEN: ${{ github.token }}
@@ -153,7 +153,7 @@ jobs:
             exit 1
           fi
           ASSET="$RUNNER_TEMP/PreStore-v${VERSION_NAME}.apk"
-          cp "$RUNNER_TEMP/PreStore-v1.apk" "$ASSET"
+          cp "$RUNNER_TEMP/PreStore-signed.apk" "$ASSET"
           gh release create "$TAG" "$ASSET" \
             --repo "$GITHUB_REPOSITORY" --title "PreStore Android v${VERSION_NAME}" \
-            --notes "Android release. Verify app ID and signing certificate before installing. For existing v1 users, a different signing certificate requires uninstall/reinstall; see docs/android-signing.md. This release does not automatically change the website download link."
+            --notes "Android release. Verify app ID and signing certificate before installing. For existing v1 users, a different signing certificate requires uninstall/reinstall; see docs/android-signing.md. PreStore v1 is signed with a different certificate: uninstalling v1 and installing v2 may be required, and device-local data may be lost. Sign-in and verify account data first. This release does not automatically change the website download link."

@@ -20,7 +20,7 @@ function DownloadPage() {
       <div className="ps-update-note">
         <h2><RefreshCw aria-hidden="true" /> How updates work</h2>
         <p>New products and design changes appear when you reopen this internet-connected app. A new native APK is only needed if the Android wrapper changes.</p>
-        <p><strong>Important for v1.0:</strong> The first APK was signed with a temporary release key that wasn't securely retained. In-place APK upgrades cannot be guaranteed until a permanent signing key is set up. Keep your purchases connected to your account; don't assume a later APK will install over v1.0.</p>
+        <p><strong>Important for v1.0:</strong> PreStore v1.0 was signed with a different certificate from the permanent v2 key. A future v2 APK cannot directly update a v1 installation; a one-time uninstall and reinstall may be required. Before uninstalling, ensure purchases and important account data are recoverable. Future versions signed with the same permanent v2 key can update in place.</p>
         <p>New APK releases will be listed here only after signing and verification.</p>
       </div>
       <AppReleaseNotices />

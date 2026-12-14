@@ -133,17 +133,22 @@ const words: Record<string, string> = {
   free: "free", muft: "free", मुफ्त: "free", फ्री: "free",
   capcut: "capcut", premiere: "premiere", davinci: "davinci",
 };
-const filler = new Set(["mujhe","mere","me","mein","ka","ki","ke","hai","chahiye","dikhao","dikhana","do","for","please","look","लुक","मुझे","का","की","के","चाहिए","को","जैसा","jaisa","wala","wali","वाला","वाली"]);
+const filler = new Set(["bilkul","ekdam","bilkul","tone","tones","rang","color","colour","mujhe","mere","me","mein","ka","ki","ke","hai","chahiye","dikhao","dikhana","do","for","please","look","लुक","मुझे","का","की","के","चाहिए","को","जैसा","jaisa","wala","wali","वाला","वाली"]);
 export function searchTerms(query: string) {
   const parts = query.toLocaleLowerCase().normalize("NFKC").match(/[\\p{L}\\p{N}]+/gu) ?? [];
   const positives: string[] = [];
   const negatives: string[] = [];
   for (let i=0;i<parts.length;i++) {
-    const raw=parts[i], next=parts[i+1];
+    const raw=parts[i];
     if (filler.has(raw)) continue;
     if (["nahi","nahin","nhi","नहीं","मत","no","not","without","avoid"].includes(raw)) continue;
     const term=words[raw] ?? raw;
-    if (["nahi","nahin","nhi","नहीं","no","not"].includes(next) || (["no","not","without","avoid","मत"].includes(parts[i-1]))) {
+    const before = parts[i-1];
+    const after = parts.slice(i+1,i+5);
+    const negators = ["nahi","nahin","nhi","नहीं","no","not"];
+    const followedByNo = after.some((word, index) => negators.includes(word) &&
+      after.slice(0,index).every((middle) => filler.has(middle)));
+    if (followedByNo || ["no","not","without","avoid","मत"].includes(before)) {
       negatives.push(term);
     } else positives.push(term);
   }

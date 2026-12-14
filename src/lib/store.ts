@@ -134,23 +134,30 @@ const words: Record<string, string> = {
   capcut: "capcut", premiere: "premiere", davinci: "davinci",
 };
 const filler = new Set(["bilkul","ekdam","tone","tones","rang","color","colour","or","aur","और","mujhe","mere","me","mein","ka","ki","ke","hai","chahiye","dikhao","dikhana","do","for","please","look","लुक","मुझे","का","की","के","चाहिए","को","जैसा","jaisa","wala","wali","वाला","वाली"]);
+const negator = new Set(["nahi","nahin","nhi","नहीं","मत","no","not","without","avoid"]);
 export function searchTerms(query: string) {
-  const parts = query.toLocaleLowerCase().normalize("NFKC").match(/[\p{L}\p{N}]+/gu) ?? [];
+  // Mark characters keep Devanagari syllables intact (e.g. "वॉर्म", "नहीं").
+  const parts = query.toLocaleLowerCase().normalize("NFKC").match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
   const positives: string[] = [];
   const negatives: string[] = [];
-  for (let i=0;i<parts.length;i++) {
-    const raw=parts[i];
+  let prefixNegated = false;
+  for (let i = 0; i < parts.length; i++) {
+    const raw = parts[i];
+    if (negator.has(raw)) {
+      // "No warm or cool tones" excludes BOTH, while a trailing "nahi" negates the prior tone.
+      if (["no","not","without","avoid","मत"].includes(raw)) prefixNegated = true;
+      continue;
+    }
     if (filler.has(raw)) continue;
-    if (["nahi","nahin","nhi","नहीं","मत","no","not","without","avoid"].includes(raw)) continue;
-    const term=words[raw] ?? raw;
-    const before = parts[i-1];
-    const after = parts.slice(i+1,i+5);
-    const negators = ["nahi","nahin","nhi","नहीं","no","not"];
-    const followedByNo = after.some((word, index) => negators.includes(word) &&
-      after.slice(0,index).every((middle) => filler.has(middle)));
-    if (followedByNo || ["no","not","without","avoid","मत"].includes(before)) {
-      negatives.push(term);
-    } else positives.push(term);
+    const term = words[raw] ?? raw;
+    const next = parts.slice(i + 1, i + 5);
+    const trailingNegation = next.some((part, index) =>
+      ["nahi","nahin","nhi","नहीं"].includes(part) &&
+      next.slice(0, index).every((middle) => filler.has(middle)));
+    if (prefixNegated || trailingNegation) negatives.push(term);
+    else positives.push(term);
+    // A new positive request after a separated clause can reset the excluded list.
+    if (!["or","aur","और"].includes(parts[i + 1])) prefixNegated = false;
   }
   return { positives: [...new Set(positives)], negatives: [...new Set(negatives)] };
 }
@@ -163,7 +170,6 @@ export function searchCatalog(items: Pack[], query: string, tool?: Tool) {
       p.grade ? "free preset presets luts cube " + p.grade.detail : "",
       ...p.tools.flatMap((t) => [t, software[t]]),
     ].join(" ").toLowerCase();
-    // An all-negative prompt is a valid filter.
     return positives.every((term) => index.includes(term)) && negatives.every((term) => !index.includes(term));
   });
 }

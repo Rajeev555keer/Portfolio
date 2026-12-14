@@ -17,6 +17,8 @@ import { site } from "@/data/site";
 import { FloatingPreview } from "./StoreMotion";
 import { DownloadPreset, CompareGrades } from "./ColorPresets";
 import { WishButton } from "./Wishlist";
+import { VerifiedReviews } from "./ProductExperience";
+import { useEffect } from "react";
 
 export function ShopLinks() {
   return (
@@ -156,6 +158,19 @@ export function ProductPage({
   related: Pack[];
 }) {
   const { grade, page } = pack;
+  useEffect(() => {
+    if (!pack.published) return;
+    let visitor: string;
+    try {
+      visitor = sessionStorage.getItem("ps.visitor.v1") || crypto.randomUUID();
+      sessionStorage.setItem("ps.visitor.v1", visitor);
+    } catch { visitor = crypto.randomUUID(); }
+    void fetch("/api/experience", {
+      method:"POST",credentials:"same-origin",
+      headers:{"Content-Type":"application/json","X-PreStore-Experience":"1"},
+      body:JSON.stringify({action:"view",product:pack.id,visitor})
+    }).catch(() => {});
+  }, [pack.id, pack.published]);
   const includes = grade
     ? ["One 33-point RGB LUT in .cube format", grade.detail + " for standard SDR footage"]
     : (page?.contents?.split("\n").filter(Boolean) ?? []);
@@ -277,6 +292,8 @@ export function ProductPage({
         <CircleHelp />
         Ask about compatibility <ArrowRight />
       </Link>
+      {pack.published && <VerifiedReviews product={pack.id} />}
+      {page?.sellerId && <Link className="ps-creator-inline-link" to="/creator/$sellerId" params={{sellerId:page.sellerId}}><span><strong>Visit {page.sellerName}’s shop</strong><small>Explore the creator’s published products</small></span><ArrowRight /></Link>}
       {!!related.length && (
         <section className="shop-related">
           <h2>More from Rajeev</h2>

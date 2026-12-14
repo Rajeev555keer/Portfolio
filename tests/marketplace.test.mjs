@@ -15,12 +15,12 @@ export async function put(path,body,opts){
  if(bytes && (!opts.allowOverwrite||opts.ifMatch!=="etag-"+version))throw new BlobPreconditionFailedError();
  bytes=Buffer.from(body);version++;return {pathname:path};
 }
-export const head=async path=>({pathname:path,size:2048,contentType:"application/octet-stream"});
+export const head=async path=>({pathname:path,size:2048,contentType:path.endsWith(".mp4")?"video/mp4":path.endsWith(".webm")?"video/webm":"application/octet-stream"});
 export const issueSignedToken=async options=>options;
 export const presignUrl=async (token,options)=>({presignedUrl:"https://example.test/private/"+options.pathname});
 export const getDownloadUrl=url=>url+"?download=1";
 export const generateClientTokenFromReadWriteToken=async options=>{
- if(options.allowOverwrite||!options.pathname.startsWith("assets/"))throw Error("unsafe upload");
+ if(options.allowOverwrite||!(options.pathname.startsWith("assets/")||options.pathname.startsWith("demos/")))throw Error("unsafe upload");
  return "test-upload-token";
 };
 `;
@@ -31,7 +31,8 @@ const hooks=registerHooks({
  }
 });
 const {studio}=await import("../src/server/studio.ts");
-const {marketplace,commissionSplit,recordSellerSale,reverseSellerSale}=await import("../src/server/marketplace.ts");
+const {marketplace,commissionSplit,recordSellerSale,reverseSellerSale,sellerCanAcceptPayments}=await import("../src/server/marketplace.ts");
+const {experience}=await import("../src/server/store-experience.ts");
 const {database}=await import("../src/server/studio-db.ts");
 const {listings}=await import("../src/server/merchandise.ts");
 hooks.deregister();
@@ -101,6 +102,42 @@ test("marketplace seller IDs, moderation, uploads, commission splits and refunds
   reverseSellerSale(db,receipt);
   assert.equal(db.prepare("SELECT status FROM seller_sales WHERE receipt=?").get(receipt).status,"refunded");
  });
+ const reviewUrl=origin+"/api/experience?product="+product;
+ async function view(cookie="",body,qs=reviewUrl,expected=200){
+   const response=await experience(new Request(qs,{
+     method:body?"POST":"GET",
+     headers:{origin,cookie,"content-type":"application/json","x-prestore-experience":"1"},
+     body:body?JSON.stringify(body):undefined
+   }));
+   assert.equal(response.status,expected,(await response.clone().text()).slice(0,350));
+   return response.json();
+ }
+ assert.equal((await view()).rating.count,0);
+ await view(bc,{action:"review",product,rating:5,title:"Great editing LUTs",review:"Works beautifully in my Premiere Pro timeline with good color contrast."});
+ assert.equal((await view()).rating.count,0,"unmoderated reviews must be private");
+ await view(sc,{action:"review",product,rating:5,title:"Not a buyer",review:"Seller self review should never be allowed by this system."},reviewUrl,403);
+ let moderation=await view(adminCookie,undefined,origin+"/api/experience?moderation=1");
+ assert.equal(moderation.pending.length,1);
+ await view(adminCookie,{action:"moderate",product,person:buyer.workspace.user.id,status:"published"});
+ const after=await view();
+ assert.equal(after.rating.count,1);
+ assert.equal(after.rating.average,5);
+ assert.equal(after.reviews[0].title,"Great editing LUTs");
+ await view(sc,{action:"view",product,visitor:randomUUID()});
+ const stats=await call(marketplace,sc);
+ assert.equal(stats.analytics.products,1);
+ assert.ok(stats.analytics.views30>=1);
+ assert.equal(await database(async db=>sellerCanAcceptPayments(db,sellerId)),false);
+ await call(marketplace,sc,{action:"sellerVerification",legalName:"Film Creator Business",businessType:"individual",consent:true});
+ assert.equal((await call(marketplace,sc)).verification.status,"submitted");
+ await call(marketplace,bc,{action:"adminVerification",seller:sellerId,status:"verified",note:"Checked with licensed identity partner",reference:"PROVIDER-TEST-001"},403);
+ await call(marketplace,adminCookie,{action:"adminVerification",seller:sellerId,status:"verified",note:"Checked with licensed identity partner",reference:"PROVIDER-TEST-001"});
+ assert.equal((await call(marketplace,sc)).verification.status,"verified");
+ const storefront=await view("",undefined,origin+"/api/experience?seller="+stats.seller.sellerId);
+ assert.equal(storefront.seller.brand,"Film Creator");
+ assert.equal(storefront.products.length,1);
+ const demoUpload=await call(marketplace,sc,{action:"sellerDemoUpload",name:"sample.mp4"});
+ assert.ok(demoUpload.path.endsWith(".mp4"));
  await call(marketplace,sc,{action:"sellerWithdraw",product});
  assert.equal((await database(async db=>listings(db))).filter(p=>p.id===product).length,0);
 });

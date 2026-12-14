@@ -133,9 +133,9 @@ const words: Record<string, string> = {
   free: "free", muft: "free", मुफ्त: "free", फ्री: "free",
   capcut: "capcut", premiere: "premiere", davinci: "davinci",
 };
-const filler = new Set(["bilkul","ekdam","bilkul","tone","tones","rang","color","colour","mujhe","mere","me","mein","ka","ki","ke","hai","chahiye","dikhao","dikhana","do","for","please","look","लुक","मुझे","का","की","के","चाहिए","को","जैसा","jaisa","wala","wali","वाला","वाली"]);
+const filler = new Set(["bilkul","ekdam","tone","tones","rang","color","colour","or","aur","और","mujhe","mere","me","mein","ka","ki","ke","hai","chahiye","dikhao","dikhana","do","for","please","look","लुक","मुझे","का","की","के","चाहिए","को","जैसा","jaisa","wala","wali","वाला","वाली"]);
 export function searchTerms(query: string) {
-  const parts = query.toLocaleLowerCase().normalize("NFKC").match(/[\\p{L}\\p{N}]+/gu) ?? [];
+  const parts = query.toLocaleLowerCase().normalize("NFKC").match(/[\p{L}\p{N}]+/gu) ?? [];
   const positives: string[] = [];
   const negatives: string[] = [];
   for (let i=0;i<parts.length;i++) {

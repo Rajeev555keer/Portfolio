@@ -1,10 +1,5 @@
 name: Build PreStore Android APK
 on:
-  # Temporary one-shot v2 release trigger; remove immediately after the build.
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/prestore-apk.yml"
   workflow_dispatch:
     inputs:
       version_name:
@@ -85,8 +80,8 @@ jobs:
       - name: Validate and apply APK version
         env:
           BUILD_DIR: ${{ runner.temp }}/prestore
-          VERSION_NAME: ${{ inputs.version_name || '2.0' }}
-          VERSION_CODE: ${{ inputs.version_code || 2 }}
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
         run: |
           node <<'JS'
           const fs = require('node:fs');
@@ -149,7 +144,7 @@ jobs:
       - name: Publish downloadable APK
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION_NAME: ${{ inputs.version_name || '2.0' }}
+          VERSION_NAME: ${{ inputs.version_name }}
         run: |
           set -euo pipefail
           TAG="prestore-v${VERSION_NAME}"

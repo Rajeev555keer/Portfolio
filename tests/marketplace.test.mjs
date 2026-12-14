@@ -113,9 +113,9 @@ test("marketplace seller IDs, moderation, uploads, commission splits and refunds
    return response.json();
  }
  assert.equal((await view()).rating.count,0);
- await view(bc,{action:"review",product,rating:5,title:"Great editing LUTs",review:"Works beautifully in my Premiere Pro timeline with good color contrast."},200);
+ await view(bc,{action:"review",product,rating:5,title:"Great editing LUTs",review:"Works beautifully in my Premiere Pro timeline with good color contrast."});
  assert.equal((await view()).rating.count,0,"unmoderated reviews must be private");
- await view(sc,{action:"review",product,rating:5,title:"Not a buyer",review:"Seller self review should never be allowed by this system."},403);
+ await view(sc,{action:"review",product,rating:5,title:"Not a buyer",review:"Seller self review should never be allowed by this system."},reviewUrl,403);
  let moderation=await view(adminCookie,undefined,origin+"/api/experience?moderation=1");
  assert.equal(moderation.pending.length,1);
  await view(adminCookie,{action:"moderate",product,person:buyer.workspace.user.id,status:"published"});

@@ -12,7 +12,7 @@ export type Pack = {
   artwork: string;
   tools: Tool[];
   price: number;
-  kind: "Plugin" | "Presets" | "LUTs" | "Bundle";
+  kind: "Plugin" | "Presets" | "LUTs" | "Bundle" | "Templates" | "Transitions" | "Overlays" | "Motion Graphics" | "Sound Effects" | "Fonts" | "Stock Footage";
   description: string;
   includes?: Pack[];
   published?: boolean;

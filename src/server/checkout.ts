@@ -94,6 +94,7 @@ function quote(db: DB, user: User, input: Record<string, unknown>) {
     const seller = db.prepare("SELECT sp.seller FROM seller_products sp JOIN sellers s ON s.person=sp.seller WHERE sp.product=? AND sp.status='approved' AND s.status='approved'").get(product); 
     const isSellerListing = !!db.prepare("SELECT 1 FROM seller_products WHERE product=?").get(product);
     check(!isSellerListing || seller, "Seller listing is not approved. Refresh your cart.", 409);
+    check(!seller || seller.seller !== user.id, "You cannot purchase your own seller product.", 403);
     check(item, "A selected product is unavailable. Refresh your cart.", 409);
     const existing = db
       .prepare("SELECT stage FROM jobs WHERE client=? AND product=? ORDER BY stage DESC LIMIT 1")
@@ -257,6 +258,14 @@ function credit(db: DB, o: Order, payment: string, when: number) {
       db.prepare("SELECT 1 FROM jobs WHERE client=? AND product=?").get(o.client, line.product)
     )
       return mark(db, o, "review", payment);
+  }
+  for (const l of lines) {
+    if (!l.seller) continue;
+    const approved = db.prepare(
+      "SELECT sp.seller FROM seller_products sp JOIN sellers s ON s.person=sp.seller " +
+      "WHERE sp.product=? AND sp.status=\'approved\' AND s.status=\'approved\'"
+    ).get(l.product);
+    if (!approved || approved.seller !== l.seller) return mark(db, o, "review", payment);
   }
   for (const l of lines) {
     const receipt = randomUUID(),

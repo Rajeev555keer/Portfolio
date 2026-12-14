@@ -72,7 +72,8 @@ export default function SellerPortal(){
   async function createProduct(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     if(!file){setError("Choose a real editing product file before submitting.");return}
-    const form=new FormData(e.currentTarget);
+    const formElement=e.currentTarget;
+    const form=new FormData(formElement);
     setBusy(true);setError("");setNotice("");setProgress(0);
     try{
       if(file.size>200*1024*1024||file.size===0)throw new Error("Choose a file between 1 byte and 200 MB.");
@@ -90,7 +91,7 @@ export default function SellerPortal(){
         file:session.path,rights:form.get("rights")==="on"
       });
       setData(created);setNotice("Product sent for admin review. It is not public yet.");
-      setFile(null);setProgress(0);e.currentTarget.reset();
+      setFile(null);setProgress(0);formElement.reset();
       if(fieldFile.current)fieldFile.current.value="";
     }catch(err){setError(err instanceof Error?err.message:"Unable to submit product.")}
     finally{setBusy(false)}

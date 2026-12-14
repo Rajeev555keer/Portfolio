@@ -52,7 +52,7 @@ export type Listing = {
   id: string;
   name: string;
   price: number;
-  kind: "Plugin" | "Presets" | "LUTs";
+  kind: "Plugin" | "Presets" | "LUTs" | "Templates" | "Transitions" | "Overlays" | "Motion Graphics" | "Sound Effects" | "Fonts" | "Stock Footage";
   tool: Tool;
   description: string;
   contents: string;

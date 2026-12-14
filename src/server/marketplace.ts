@@ -8,6 +8,8 @@ import { database, StudioError, type DB } from "./studio-db.ts";
 const uuid = z.string().uuid();
 const validFile = /^assets\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,72}\.(zip|rar|7z|cube|prfpset|mogrt|ffx|drfx|pdf|mp4|webm|mov)$/i;
 const validExt = /\.(zip|rar|7z|cube|prfpset|mogrt|ffx|drfx|pdf|mp4|webm|mov)$/i;
+const validDemo = /^demos\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,72}\.(mp4|webm)$/;
+const days30 = () => new Date(Date.now()-30*86400000).toISOString().slice(0,10);
 const kinds = z.enum(["Plugin", "Presets", "LUTs", "Templates", "Transitions", "Overlays", "Motion Graphics", "Sound Effects", "Fonts", "Stock Footage"]);
 const tools = z.enum(["pr", "ae", "dr", "cc"]);
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
@@ -36,13 +38,25 @@ export function reverseSellerSale(db: DB, receipt: string) {
 }
 function sellerData(db: DB, user: User) {
   const seller = db.prepare("SELECT sellerId,brand,bio,status,created,updated,note FROM sellers WHERE person=?").get(user.id);
+  const verification = seller ? db.prepare("SELECT businessType,status,note,submitted,verifiedAt FROM seller_verification WHERE seller=?").get(user.id) ?? null : null;
+  const analytics = seller ? db.prepare(
+    "SELECT COUNT(DISTINCT sp.product) AS products," +
+    "COALESCE((SELECT SUM(v.views) FROM product_view_totals v JOIN seller_products own ON own.product=v.product WHERE own.seller=? AND v.day>=?),0) AS views30," +
+    "COALESCE((SELECT COUNT(*) FROM seller_sales sale WHERE sale.seller=? AND sale.status='earned'),0) AS sales," +
+    "COALESCE((SELECT SUM(sale.commission) FROM seller_sales sale WHERE sale.seller=? AND sale.status='earned'),0) AS commissionTotal " +
+    "FROM seller_products sp WHERE sp.seller=?"
+  ).get(user.id,days30(),user.id,user.id,user.id) : null;
   return {
     seller: seller ?? null,
+    verification,
+    analytics,
     products: seller ? db.prepare(
-      "SELECT p.id,p.name,p.description,p.kind,p.tool,p.price,sp.status,sp.note,sp.created " +
+      "SELECT p.id,p.name,p.description,p.kind,p.tool,p.price,sp.status,sp.note,sp.created," +
+      "COALESCE((SELECT SUM(v.views) FROM product_view_totals v WHERE v.product=p.id AND v.day>=?),0) AS views30," +
+      "COALESCE((SELECT COUNT(*) FROM seller_sales sale WHERE sale.product=p.id AND sale.status='earned'),0) AS salesCount " +
       "FROM seller_products sp JOIN products p ON p.id=sp.product " +
       "WHERE sp.seller=? ORDER BY sp.created DESC LIMIT 100"
-    ).all(user.id) : [],
+    ).all(days30(),user.id) : [],
     sales: seller ? db.prepare(
       "SELECT s.receipt,s.product,p.name,s.gross,s.rate,s.commission,s.sellerAmount,s.status," +
       "s.created,s.payoutReference,s.settled FROM seller_sales s " +
@@ -52,6 +66,10 @@ function sellerData(db: DB, user: User) {
 }
 function adminData(db: DB) {
   return {
+    verifications: db.prepare(
+      "SELECT v.seller,s.sellerId,s.brand,v.legalName,v.businessType,v.status,v.note,v.submitted,v.providerReference,v.verifiedAt " +
+      "FROM seller_verification v JOIN sellers s ON s.person=v.seller ORDER BY v.submitted DESC LIMIT 100"
+    ).all(),
     sellers: db.prepare(
       "SELECT s.person,s.sellerId,s.brand,s.bio,s.status,s.note,s.created,u.email,u.name " +
       "FROM sellers s JOIN users u ON u.id=s.person ORDER BY s.updated DESC LIMIT 150"
@@ -79,6 +97,10 @@ function state(db: DB, user: User | null) {
     ...(user?.role === "admin" ? { admin: adminData(db) } : {}),
   };
 }
+export function sellerCanAcceptPayments(db: DB, seller: string) {
+  return !!db.prepare("SELECT 1 FROM sellers s JOIN seller_verification v ON v.seller=s.person " +
+    "WHERE s.person=? AND s.status='approved' AND v.status='verified' AND v.providerReference!=''").get(seller);
+}
 function mustBeSeller(db: DB, user: User) {
   check(user.role === "client", "Please use a customer account.", 403);
   const row = db.prepare("SELECT status FROM sellers WHERE person=?").get(user.id);
@@ -103,6 +125,29 @@ async function createUpload(db: DB, user: User, raw: unknown) {
   db.prepare("INSERT INTO seller_uploads(path,seller,created) VALUES(?,?,?)").run(path,user.id,Date.now());
   return { token, path, type:"application/octet-stream" };
 }
+async function createDemoUpload(db: DB,user:User,raw:unknown){
+  mustBeSeller(db,user);
+  const name=z.string().min(5).max(180).regex(/\.(mp4|webm)$/i).parse(raw);
+  const path="demos/"+randomUUID()+"/"+name.replace(/[^a-zA-Z0-9_-]+/g,"-").replace(/-mp4$/i,".mp4").replace(/-webm$/i,".webm").slice(0,76);
+  check(validDemo.test(path),"Choose an MP4 or WebM demo.");
+  const type=path.endsWith(".mp4")?"video/mp4":"video/webm";
+  const token=await generateClientTokenFromReadWriteToken({
+    pathname:path,maximumSizeInBytes:30*1024*1024,
+    allowedContentTypes:[type],addRandomSuffix:false,allowOverwrite:false,validUntil:Date.now()+3600000,
+  });
+  db.prepare("INSERT INTO seller_uploads(path,seller,created) VALUES(?,?,?)").run(path,user.id,Date.now());
+  return {token,path,type};
+}
+async function validateDemo(db:DB,user:User,raw:unknown){
+  if(!raw)return "";
+  const name=z.string().regex(validDemo).parse(raw);
+  check(!!db.prepare("SELECT 1 FROM seller_uploads WHERE path=? AND seller=?").get(name,user.id),"Demo must belong to this seller.",403);
+  check(!db.prepare("SELECT 1 FROM product_details WHERE demo=?").get(name),"Demo already belongs to a product.",409);
+  const uploaded=await head(name);
+  check(uploaded.pathname===name&&uploaded.size>0&&uploaded.size<=30*1024*1024&&
+    uploaded.contentType===(name.endsWith(".mp4")?"video/mp4":"video/webm"),"Demo was not uploaded as a supported video.");
+  return name;
+}
 async function mutate(db: DB, user: User, b: Record<string,unknown>) {
   const now=Date.now();
   switch(b.action) {
@@ -118,6 +163,19 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
       return {};
     }
     case "sellerUpload": return createUpload(db,user,b.name);
+    case "sellerDemoUpload": return createDemoUpload(db,user,b.name);
+    case "sellerVerification": {
+      check(user.role==="client","Seller account required.",403);
+      check(!!db.prepare("SELECT 1 FROM sellers WHERE person=?").get(user.id),"Apply for a Seller ID first.",403);
+      const info=z.object({legalName:z.string().trim().min(3).max(120),businessType:z.enum(["individual","registered_business"]),consent:z.literal(true)}).parse(b);
+      const previous=db.prepare("SELECT status FROM seller_verification WHERE seller=?").get(user.id);
+      check(!previous || previous.status==="needs_changes","Verification has already been submitted.",409);
+      db.prepare("INSERT INTO seller_verification(seller,legalName,businessType,status,submitted) VALUES(?,?,?,'submitted',?) " +
+        "ON CONFLICT(seller) DO UPDATE SET legalName=excluded.legalName,businessType=excluded.businessType," +
+        "status='submitted',note='',providerReference='',verifiedAt=0,submitted=excluded.submitted")
+        .run(user.id,info.legalName,info.businessType,now);
+      return {};
+    }
     case "sellerProduct": {
       mustBeSeller(db,user);
       const v=z.object({
@@ -132,11 +190,12 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
       const uploaded=await head(v.file);
       check(uploaded.pathname===v.file && uploaded.size>0 && uploaded.size<=200*1024*1024,
         "Complete the private file upload before submitting.");
+      const demo=await validateDemo(db,user,b.demo);
       const id=randomUUID();
       db.prepare("INSERT INTO products(id,name,description,kind,tool,price,file,active,created) VALUES(?,?,?,?,?,?,?,0,?)")
         .run(id,v.name,v.description,v.kind,v.tool,v.price,v.file,now);
       db.prepare("INSERT INTO product_details(product,compatibility,contents,demo,bytes) VALUES(?,?,?,?,?)")
-        .run(id,"","Digital editing asset submitted by seller","",uploaded.size);
+        .run(id,"","Digital editing asset submitted by seller",demo,uploaded.size);
       db.prepare("INSERT INTO seller_products(product,seller,status,created,updated) VALUES(?,?,'pending',?,?)")
         .run(id,user.id,now,now);
       db.prepare("INSERT INTO product_releases(product,version,notes,created) VALUES(?,'1.0','Seller original',?)").run(id,now);
@@ -174,6 +233,18 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
       }
       db.prepare("UPDATE products SET active=? WHERE id=?").run(status==="approved"?1:0,product);
       db.prepare("UPDATE seller_products SET status=?,note=?,updated=? WHERE product=?").run(status,note,now,product);
+      return {};
+    }
+    case "adminVerification": {
+      check(user.role==="admin","Admin required.",403);
+      const person=uuid.parse(b.seller),status=z.enum(["verified","needs_changes"]).parse(b.status);
+      const note=z.string().trim().max(350).parse(b.note??"");
+      const ref=z.string().trim().max(120).parse(b.reference??"");
+      if(status==="verified")check(ref.length>=8 && note.length>=15,
+        "Record an external KYC provider reference and a verification note before marking verified.");
+      const row=db.prepare("UPDATE seller_verification SET status=?,note=?,providerReference=?,verifiedAt=? " +
+        "WHERE seller=? AND status='submitted'").run(status,note,status==="verified"?ref:"",status==="verified"?now:0,person);
+      check(row.changes,"Verification request not found.",409);
       return {};
     }
     case "adminRate": {

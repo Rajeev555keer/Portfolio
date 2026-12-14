@@ -3,9 +3,10 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, BadgeCheck, CircleAlert, CircleCheck, Download, FileUp, Package, RefreshCw, ShieldCheck, ShoppingBag, Store, Wallet } from "lucide-react";
 import { requestStudio } from "@/lib/studio-api";
 import { money } from "@/lib/studio";
+import { SellerInsights, SellerTrustAdmin } from "./SellerTrust";
 
 type Seller = { sellerId:string; brand:string; bio:string; status:"pending"|"approved"|"rejected"|"suspended"; note:string };
-type SellerProduct = { id:string; name:string; description:string; kind:string; tool:string; price:number; status:string; note:string };
+type SellerProduct = { id:string; name:string; description:string; kind:string; tool:string; price:number; status:string; note:string; views30?:number; salesCount?:number };
 type SellerSale = {receipt:string; name:string; gross:number; rate:number; commission:number; sellerAmount:number; status:string; payoutReference:string; settled:number};
 type SellerApplication = { person:string; sellerId:string;brand:string;bio:string;status:string;note:string;email:string;name:string };
 type ReviewProduct = { product:string; seller:string;name:string;brand:string;description:string;kind:string;tool:string;price:number;status:string;note:string };
@@ -14,9 +15,11 @@ type MarketState = {
   user:null|{id:string;role:"admin"|"client";name:string;email:string};
   rate:number;
   seller?:Seller|null;
+  verification?:{businessType:string;status:"submitted"|"verified"|"needs_changes";note:string;submitted:number;verifiedAt:number}|null;
+  analytics?:{products:number;views30:number;sales:number;commissionTotal:number}|null;
   products?:SellerProduct[];
   sales?:SellerSale[];
-  admin?:{sellers:SellerApplication[];products:ReviewProduct[];sales:AdminSale[]};
+  admin?:{sellers:SellerApplication[];products:ReviewProduct[];sales:AdminSale[];verifications:{seller:string;sellerId:string;brand:string;legalName:string;businessType:string;status:string;note:string;submitted:number;providerReference:string}[]};
   product?:string;token?:string;path?:string;type?:string;reviewUrl?:string;
   error?:string;
 };
@@ -40,6 +43,7 @@ export default function SellerPortal(){
   const [busy,setBusy]=useState(false);
   const [progress,setProgress]=useState(0);
   const [file,setFile]=useState<File|null>(null);
+  const [demo,setDemo]=useState<File|null>(null);
   const [register,setRegister]=useState(false);
   const [rateInput,setRateInput]=useState("10");
   const active=useRef(true);
@@ -85,13 +89,21 @@ export default function SellerPortal(){
         multipart:file.size>5*1024*1024,
         onUploadProgress:p=>setProgress(Math.round(p.percentage))
       });
+      let demoPath="";
+      if(demo){
+        if(demo.size>30*1024*1024 || demo.size===0)throw new Error("Demo video must be under 30 MB.");
+        const video=await send({action:"sellerDemoUpload",name:demo.name});
+        if(!video.token||!video.path||!video.type)throw new Error("Demo upload permission unavailable.");
+        await put(video.path,demo,{access:"private",token:video.token,contentType:video.type,multipart:demo.size>5*1024*1024});
+        demoPath=video.path;
+      }
       const created=await send({
-        action:"sellerProduct", name:form.get("name"),description:form.get("description"),
+        action:"sellerProduct",demo:demoPath, name:form.get("name"),description:form.get("description"),
         kind:form.get("kind"),tool:form.get("tool"),price:Number(form.get("price")),
         file:session.path,rights:form.get("rights")==="on"
       });
       setData(created);setNotice("Product sent for admin review. It is not public yet.");
-      setFile(null);setProgress(0);formElement.reset();
+      setFile(null);setDemo(null);setProgress(0);formElement.reset();
       if(fieldFile.current)fieldFile.current.value="";
     }catch(err){setError(err instanceof Error?err.message:"Unable to submit product.")}
     finally{setBusy(false)}
@@ -135,6 +147,7 @@ export default function SellerPortal(){
       {seller.status==="rejected"&&<p>Your application was rejected. Contact support and apply again with corrected details.</p>}
       {seller.status==="suspended"&&<p>Your seller account is suspended. New uploads and product sales are disabled.</p>}
     </section>
+    <SellerInsights verification={data?.verification} analytics={data?.analytics} products={data?.products??[]} run={run} busy={busy}/>
     <div className="ps-market-stats"><div><small>Earned (all verified sales)</small><strong>{money(earnings)}</strong></div><div><small>Marked externally paid</small><strong>{money(settled)}</strong></div><div><small>Unsettled</small><strong>{money(earnings-settled)}</strong></div></div>
     {seller.status==="approved"&&<section className="ps-market-panel"><h2><FileUp/> Upload an editing product</h2>
       <p>Select a private digital asset. Products stay hidden until admin reviews and approves them. Price includes {data.rate}% PreStore commission.</p>
@@ -145,6 +158,7 @@ export default function SellerPortal(){
         <label>Editing software<select name="tool">{Object.entries(editorLabels).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label></div>
         <label>Price in INR (₹29–₹50,000)<input type="number" name="price" min="29" max="50000" step="1" required defaultValue={499}/></label>
         <label>Product file (up to 200 MB)<input type="file" ref={fieldFile} required accept=".zip,.rar,.7z,.cube,.prfpset,.mogrt,.ffx,.drfx,.pdf,.mp4,.webm,.mov" onChange={e=>setFile(e.target.files?.[0]??null)}/></label>
+        <label>Optional real product demo (MP4/WebM, max 30 MB)<input type="file" accept=".mp4,.webm,video/mp4,video/webm" onChange={e=>setDemo(e.target.files?.[0]??null)}/></label>
         {progress>0&&<p role="status">Uploading: {progress}%</p>}
         <label className="ps-market-check"><input type="checkbox" name="rights" required/> I created or am licensed to resell this file.</label>
         <button className="ps-market-primary" disabled={busy||!file}>{busy?"Saving…":"Submit product for approval"}<ArrowRight/></button>
@@ -157,7 +171,7 @@ export default function SellerPortal(){
       <p>Commission is calculated on the final discounted purchase price. This is a ledger—not an automatic payout. Refunds reverse earnings.</p>
       {!saleRows.length?<p>No verified sales yet.</p>:saleRows.map(s=><div className="ps-market-item" key={s.receipt}><div><strong>{s.name}</strong><p>Sale {money(s.gross)} · Commission ({s.rate}%) {money(s.commission)}</p><small>{s.status==="refunded"?"Refunded":s.settled?"Paid outside PreStore":"Awaiting manual settlement"}</small></div><strong>{money(s.sellerAmount)}</strong></div>)}
     </section></>}
-    {admin&&<><section className="ps-market-panel"><div className="ps-market-title"><h2><Wallet/> Marketplace commission</h2></div><p>Applies to new purchases only. Past commission records keep their original rate.</p>
+    {admin&&<><SellerTrustAdmin verifications={admin.verifications??[]} run={run} busy={busy}/><section className="ps-market-panel"><div className="ps-market-title"><h2><Wallet/> Marketplace commission</h2></div><p>Applies to new purchases only. Past commission records keep their original rate.</p>
       <form className="ps-market-rate" onSubmit={e=>{e.preventDefault();void run({action:"adminRate",rate:Number(rateInput)},"Commission rate updated for future sales.")}}>
         <input aria-label="Marketplace commission percent" type="number" min={1} max={50} step={1} value={rateInput} onChange={e=>setRateInput(e.target.value)}/><span>%</span><button disabled={busy}>Save rate</button></form></section>
       <section className="ps-market-panel"><h2><BadgeCheck/> Seller applications</h2>

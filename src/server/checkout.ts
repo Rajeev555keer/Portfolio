@@ -263,7 +263,7 @@ function credit(db: DB, o: Order, payment: string, when: number) {
     if (!l.seller) continue;
     const approved = db.prepare(
       "SELECT sp.seller FROM seller_products sp JOIN sellers s ON s.person=sp.seller " +
-      "WHERE sp.product=? AND sp.status=\'approved\' AND s.status=\'approved\'"
+      "WHERE sp.product=? AND sp.status='approved' AND s.status='approved'"
     ).get(l.product);
     if (!approved || approved.seller !== l.seller) return mark(db, o, "review", payment);
   }

@@ -114,6 +114,30 @@ CREATE TABLE IF NOT EXISTS seller_sales(
   created INTEGER NOT NULL, payoutReference TEXT NOT NULL DEFAULT '', settled INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS seller_sales_owner ON seller_sales(seller,created);
+CREATE TABLE IF NOT EXISTS product_reviews(
+  product TEXT NOT NULL REFERENCES products(id), person TEXT NOT NULL REFERENCES users(id),
+  rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+  title TEXT NOT NULL, body TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('pending','published','hidden')),
+  created INTEGER NOT NULL, updated INTEGER NOT NULL,
+  PRIMARY KEY(product,person)
+);
+CREATE INDEX IF NOT EXISTS product_review_status ON product_reviews(product,status);
+CREATE TABLE IF NOT EXISTS product_view_keys(
+  product TEXT NOT NULL REFERENCES products(id), day TEXT NOT NULL, digest TEXT NOT NULL,
+  PRIMARY KEY(product,day,digest)
+);
+CREATE TABLE IF NOT EXISTS product_view_totals(
+  product TEXT NOT NULL REFERENCES products(id), day TEXT NOT NULL,
+  views INTEGER NOT NULL CHECK(views>=0),
+  PRIMARY KEY(product,day)
+);
+CREATE TABLE IF NOT EXISTS seller_verification(
+  seller TEXT PRIMARY KEY REFERENCES sellers(person), legalName TEXT NOT NULL,
+  businessType TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('submitted','verified','needs_changes')),
+  note TEXT NOT NULL DEFAULT '', providerReference TEXT NOT NULL DEFAULT '',
+  submitted INTEGER NOT NULL, verifiedAt INTEGER NOT NULL DEFAULT 0
+);
 CREATE INDEX IF NOT EXISTS partner_sales ON referrals(partner);
 CREATE INDEX IF NOT EXISTS by_client ON jobs(client);
 CREATE INDEX IF NOT EXISTS by_job ON payments(job);

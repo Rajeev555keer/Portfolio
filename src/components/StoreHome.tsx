@@ -265,7 +265,7 @@ function ProductCatalogue({ items, ...actions }: Parameters<typeof Products>[0])
 }
 
 function searchPresets(query: string) {
-  return searchCatalog(freePacks, query);
+  return searchCatalog(freePacks, query).flatMap((pack) => pack.grade ? [pack.grade] : []);
 }
 
 export default function StoreHome({

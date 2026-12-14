@@ -10,6 +10,7 @@ type Reply = {
   previous?: boolean;
   id?: string;
   paymentsOnline?: boolean;
+  sellerCheckoutEnabled?: boolean;
   invite?: string;
   order?: string;
   products?: Listing[];

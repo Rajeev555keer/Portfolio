@@ -556,6 +556,7 @@ export async function studio(req: Request) {
         }
         return json({
           paymentsOnline: gateway(db).enabled,
+          sellerCheckoutEnabled: process.env.PRESTORE_SELLER_CHECKOUT_ENABLED === "true",
           products: listings(db),
           offers: offers(db),
           wishlist,

@@ -142,6 +142,7 @@ export function ProductPage({
   pack,
   inCart,
   online,
+  sellerCheckoutEnabled = false,
   add,
   buy,
   related,
@@ -149,6 +150,7 @@ export function ProductPage({
   pack: Pack;
   inCart: boolean;
   online: boolean;
+  sellerCheckoutEnabled?: boolean;
   add: (p: Pack, element: HTMLElement) => void;
   buy: () => void;
   related: Pack[];
@@ -291,6 +293,8 @@ export function ProductPage({
       <div className="shop-dock">
         {grade ? (
           <DownloadPreset grade={grade} cta />
+        ) : page?.sellerOwner && !sellerCheckoutEnabled ? (
+          <div role="status" className="ps-market-alert">Seller purchases are not enabled yet. This product has been reviewed, but checkout is coming soon.</div>
         ) : (
           <>
             <button

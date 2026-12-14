@@ -69,8 +69,10 @@ function Products({
   cart,
   open,
   add,
+  sellerCheckoutEnabled = false,
 }: {
   items: Pack[];
+  sellerCheckoutEnabled?: boolean;
   cart: Pack[];
   open: (p: Pack, source: HTMLElement) => void;
   add: (p: Pack, source: HTMLElement) => void;
@@ -111,6 +113,8 @@ function Products({
             >
               <Play />
             </button>
+          ) : pack.page?.sellerOwner && !sellerCheckoutEnabled ? (
+            <span className="ps-market-status pending">Payments soon</span>
           ) : (
             <button
               type="button"
@@ -287,6 +291,7 @@ export default function StoreHome({
   const [failed, setFailed] = useState(false);
   const [cart, setCart] = useState<Pack[]>([]);
   const [online, setOnline] = useState(false);
+  const [sellerCheckoutEnabled, setSellerCheckoutEnabled] = useState(false);
   const [checkout, setCheckout] = useState<{
     packs: Pack[];
     amount: number;
@@ -340,6 +345,7 @@ export default function StoreHome({
         const stored = loadCart(packs);
         setCart((current) => [...current, ...stored.filter((p) => p.published)]);
         setOnline(!!reply.paymentsOnline);
+        setSellerCheckoutEnabled(!!reply.sellerCheckoutEnabled);
         setPublished(packs);
       })
       .catch(() => {
@@ -440,6 +446,7 @@ export default function StoreHome({
     setShelf(group);
   }
   function add(pack: Pack, source: HTMLElement) {
+    if (pack.page?.sellerOwner && !sellerCheckoutEnabled) return;
     const cover = source
       .closest(".pack-card, .store-dialog, .shop-product")
       ?.querySelector(".pack-art");
@@ -578,6 +585,7 @@ export default function StoreHome({
             <Link to="/marketplace" aria-current={marketplace ? "page" : undefined}><Store /> Seller Marketplace</Link>
           </nav>
         )}
+        {marketplace && catalogue && !sellerCheckoutEnabled && <p className="ps-market-alert" role="status">Seller checkout is currently in preview while marketplace payment and payout verification is completed. Seller applications and listings are open, but buyers cannot purchase seller products yet.</p>}
         {marketplace && catalogue && <div className="ps-market-entry">
           <div><strong>Sell your editing products</strong><p>Get a Seller ID, upload original plugins and presets. Each listing is reviewed.</p></div>
           <Link to="/seller">Become a Seller <ArrowRight /></Link>
@@ -602,6 +610,7 @@ export default function StoreHome({
               pack={selected}
               inCart={cart.some((p) => covers(p, selected))}
               online={online}
+              sellerCheckoutEnabled={sellerCheckoutEnabled}
               add={add}
               buy={() => setCheckout({ packs: [selected], amount: selected.price })}
               related={products.filter((p) => p.id !== selected.id).slice(0, 3)}
@@ -677,7 +686,7 @@ export default function StoreHome({
           </>
         ) : catalogue ? (
           <>
-            <ProductCatalogue items={all.items} marketplace={marketplace} cart={cart} open={openPack} add={add} />
+            <ProductCatalogue items={all.items} marketplace={marketplace} sellerCheckoutEnabled={sellerCheckoutEnabled} cart={cart} open={openPack} add={add} />
           </>
         ) : (
           <>

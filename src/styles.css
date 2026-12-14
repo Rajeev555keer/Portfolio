@@ -11,6 +11,7 @@
 @import "./premium.css";
 @import "./prestore-enhancements.css";
 @import "./marketplace.css";
+@import "./premium-marketplace.css";
 
 @theme {
   --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;

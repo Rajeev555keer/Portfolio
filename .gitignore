@@ -1,1 +1,8 @@
 node_modules
+
+# Never commit Android signing keys or signing passwords
+*.jks
+*.keystore
+*.p12
+*.pfx
+*signing-password*

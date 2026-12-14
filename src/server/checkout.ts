@@ -6,7 +6,7 @@ import { database, StudioError, type DB } from "./studio-db.ts";
 import type { User } from "./studio-auth.ts";
 import { credentials, provider, signature, type Credentials } from "./gateway.ts";
 import { issueAutomaticKey } from "./library.ts";
-import { currentCommission, recordSellerSale, reverseSellerSale } from "./marketplace.ts";
+import { currentCommission, recordSellerSale, reverseSellerSale, sellerCanAcceptPayments } from "./marketplace.ts";
 import { dayIST } from "../lib/studio.ts";
 
 const id = z.string().uuid();
@@ -94,7 +94,8 @@ function quote(db: DB, user: User, input: Record<string, unknown>) {
     const seller = db.prepare("SELECT sp.seller FROM seller_products sp JOIN sellers s ON s.person=sp.seller WHERE sp.product=? AND sp.status='approved' AND s.status='approved'").get(product); 
     const isSellerListing = !!db.prepare("SELECT 1 FROM seller_products WHERE product=?").get(product);
     check(!isSellerListing || seller, "Seller listing is not approved. Refresh your cart.", 409);
-    check(!isSellerListing || process.env.PRESTORE_SELLER_CHECKOUT_ENABLED === "true",
+    check(!isSellerListing || sellerCanAcceptPayments(db,String(seller?.seller)), "Seller verification is required for checkout.",409);
+    check(!isSellerListing || (process.env.PRESTORE_SELLER_CHECKOUT_ENABLED === "true" && process.env.PRESTORE_PAYOUT_PROVIDER_APPROVED === "true"),
       "Seller checkout is not available yet. Please try again after seller payments launch.", 409);
     check(!seller || seller.seller !== user.id, "You cannot purchase your own seller product.", 403);
     check(item, "A selected product is unavailable. Refresh your cart.", 409);

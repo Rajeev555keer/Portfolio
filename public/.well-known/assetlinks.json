@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.editor_rajeev_keer.twa",
+      "sha256_cert_fingerprints": [
+        "9E:19:F9:F2:BD:28:83:27:41:2B:4E:67:D4:57:A1:97:9E:1E:FD:A7:A4:9C:C3:6B:D5:BA:53:07:74:FE:BD:FF"
+      ]
+    }
+  }
+]

@@ -168,14 +168,19 @@ export function ProductPage({
         <WishButton pack={pack} />
       </div>
       <VideoDemo pack={pack} />
-      {grade && (
-        <Link
-          className="hub-secondary finder-product-link"
-          to="/finder"
-          search={{ look: grade.id }}
-        >
-          <Film /> Try on my footage <ArrowRight />
+      {grade ? (
+        <Link className="hub-secondary finder-product-link" to="/finder" search={{ look: grade.id }}>
+          <Film /> Try this LUT on my footage <ArrowRight />
         </Link>
+      ) : (
+        <section className="ps-paid-preview-note" aria-label="Preview availability">
+          <strong>{page?.demo ? "Watch the product demo above" : "Exact product preview unavailable"}</strong>
+          <p>{page?.demo
+            ? "This seller demo shows the product, but we don't have an original comparison file."
+            : "An exact before/after needs a verified preview from the creator. We won't simulate a paid preset."}</p>
+          <Link to="/ai-studio"><Film aria-hidden="true" /> Try free sample LUTs on my video <ArrowRight aria-hidden="true" /></Link>
+          <small>Free LUT examples are not a preview of this paid product.</small>
+        </section>
       )}
       <p className="shop-description">{pack.description}</p>
       <section className="shop-specs">

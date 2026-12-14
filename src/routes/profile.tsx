@@ -17,6 +17,7 @@ import {
   Video,
 } from "lucide-react";
 import { AppSettings } from "@/components/AppSettings";
+import { AppReleaseNotices } from "@/components/PreStoreNotices";
 import { AccountPanel } from "@/components/studio/AccountPanel";
 
 export const Route = createFileRoute("/profile")({
@@ -84,6 +85,7 @@ function Profile() {
           </Link>
         ))}
       </nav>
+      <AppReleaseNotices />
       <AppSettings />
     </section>
   );

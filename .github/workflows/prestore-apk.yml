@@ -1,8 +1,5 @@
 name: Build PreStore Android APK
 on:
-  push:
-    paths:
-      - .github/workflows/prestore-apk.yml
   workflow_dispatch:
 
 permissions:
@@ -71,24 +68,32 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > "$BUILD_DIR/local.properties"
           cd "$BUILD_DIR"
           ./gradlew assembleRelease --no-daemon
-      - name: Sign and verify APK
+      - name: Sign and verify APK with permanent key
         env:
           BUILD_DIR: ${{ runner.temp }}/prestore
+          KEYSTORE_BASE64: ${{ secrets.PRESTORE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PRESTORE_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.PRESTORE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ] || [ -z "${KEYSTORE_PASSWORD:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
+            echo "::error::A reusable signing keystore and passwords must be configured as GitHub Actions secrets before a native APK update can be published."
+            exit 1
+          fi
           umask 077
-          PASSWORD="$(openssl rand -hex 24)"
-          keytool -genkeypair -alias android -keyalg RSA -keysize 3072 -validity 10000 -storetype PKCS12 \
-            -keystore "$RUNNER_TEMP/prestore-signing.keystore" \
-            -storepass "$PASSWORD" -keypass "$PASSWORD" \
-            -dname "CN=PreStore, OU=Apps, O=Rajeev, L=India, C=IN" -noprompt
-          export APK_STOREPASS="$PASSWORD"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/prestore-signing.keystore"
           SDK="$ANDROID_HOME/build-tools/35.0.0"
           "$SDK/zipalign" -f -p 4 "$BUILD_DIR/app/build/outputs/apk/release/app-release-unsigned.apk" "$RUNNER_TEMP/PreStore-aligned.apk"
           "$SDK/apksigner" sign --ks "$RUNNER_TEMP/prestore-signing.keystore" --ks-key-alias android \
-            --ks-pass env:APK_STOREPASS --key-pass env:APK_STOREPASS \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
             --out "$RUNNER_TEMP/PreStore-v1.apk" "$RUNNER_TEMP/PreStore-aligned.apk"
-          "$SDK/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/PreStore-v1.apk" | grep -E "Verified using v2|Verified using v3|Signer #1 certificate SHA-256"
+          "$SDK/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/PreStore-v1.apk"
+          ACTUAL_FINGERPRINT="$("$SDK/apksigner" verify --print-certs "$RUNNER_TEMP/PreStore-v1.apk" | sed -n 's/.*Signer #1 certificate SHA-256 digest: //p')"
+          EXPECTED_FINGERPRINT="9e19f9f2bd288327412b4e67d457a1979e1efda7a49cc36bd5ba530774febdff"
+          if [ "$ACTUAL_FINGERPRINT" != "$EXPECTED_FINGERPRINT" ]; then
+            echo "::error::Signing certificate does not match PreStore v1. In-place Android upgrades would fail, so publishing is blocked."
+            exit 1
+          fi
           sha256sum "$RUNNER_TEMP/PreStore-v1.apk"
       - name: Publish downloadable APK
         env:

@@ -1,13 +1,13 @@
 import { useAppWindow } from "@/lib/installed";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { motion } from "motion/react";
-import { Download, Clapperboard, Package, House, ShoppingBag, UserRound } from "lucide-react";
+import { Download, Sparkles, Package, House, ShoppingBag, UserRound } from "lucide-react";
 
 const tabs = [
   { to: "/", label: "Home", icon: House },
   { to: "/store", label: "Store", icon: ShoppingBag },
   { to: "/library", label: "My Library", icon: Package },
-  { to: "/portfolio", label: "Portfolio", icon: Clapperboard },
+  { to: "/ai-studio", label: "AI Studio", icon: Sparkles },
   { to: "/profile", label: "Profile", icon: UserRound },
 ] as const;
 
@@ -15,10 +15,12 @@ export function AppNavigation() {
   const standalone = useAppWindow();
   const path = useRouterState({ select: (state) => state.location.pathname });
   const active =
-    path.startsWith("/product/") || path === "/wishlist" || path === "/finder"
-      ? "/store"
-      : path.startsWith("/work/") || path === "/showcase"
-        ? "/portfolio"
+    path === "/finder" || path === "/ai-studio"
+      ? "/ai-studio"
+      : path.startsWith("/product/") || path === "/wishlist"
+        ? "/store"
+        : path.startsWith("/work/") || path === "/showcase" || path === "/portfolio"
+          ? "/profile"
         : path === "/free-resources"
           ? "/library"
           : tabs.some((tab) => tab.to === path)

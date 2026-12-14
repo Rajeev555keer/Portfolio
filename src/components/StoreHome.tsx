@@ -204,12 +204,13 @@ function ProductCatalogue({ items, ...actions }: Parameters<typeof Products>[0])
         <input
           type="search"
           aria-label="Search store"
-          placeholder="Search plugins and presets"
+          placeholder="Search: cinematic, shaadi, LUT, plugin…"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
       </label>
       <SoftwareFilters active={filter ?? "all"} select={setFilter} />
+      <p className="ps-search-hint">Try Hindi, Hinglish or English · e.g. shaadi, wedding, blue, मुफ्त LUT</p>
       {!query && !filter && <FinderShortcut />}
       {available.length > 0 && (
         <section className="catalog-group">
@@ -264,11 +265,7 @@ function ProductCatalogue({ items, ...actions }: Parameters<typeof Products>[0])
 }
 
 function searchPresets(query: string) {
-  return grades.filter((g) =>
-    (g.name + " " + g.detail + " free presets LUT cube")
-      .toLowerCase()
-      .includes(query.toLowerCase().trim()),
-  );
+  return searchCatalog(freePacks, query);
 }
 
 export default function StoreHome({

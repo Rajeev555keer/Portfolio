@@ -117,20 +117,49 @@ export const featured = [bestPicks[2], releases[0], bestPicks[1]];
 export const catalog = [...bestPicks, ...releases, ...bundles];
 export const reviews: { name: string; quote: string }[] = [];
 
+// Local bilingual aliases for product discovery (no AI/network call).
+// "nahi / नहीं" directly after a colour word excludes that tone instead of recommending it.
+const words: Record<string, string> = {
+  shaadi: "wedding", shadi: "wedding", शादी: "wedding", विवाह: "wedding",
+  dulhan: "wedding", dulha: "wedding", wedding: "wedding",
+  rang: "color", colour: "color", रंग: "color", kaler: "color",
+  cinematic: "cinematic", sinematik: "cinematic", सिनेमैटिक: "cinematic",
+  garam: "warm", वॉर्म: "warm", गरम: "warm", golden: "warm", peela: "warm",
+  thanda: "cool", ठंडा: "cool", neela: "blue", नीला: "blue",
+  kala: "black", काला: "black", safed: "white", सफेद: "white",
+  gulabi: "pink", गुलाबी: "pink", raat: "night", रात: "night",
+  lut: "luts", luts: "luts", लट: "luts", preset: "presets", प्रीसेट: "presets",
+  plugin: "plugin", प्लगइन: "plugin", transition: "transitions", ट्रांजिशन: "transitions",
+  free: "free", muft: "free", मुफ्त: "free", फ्री: "free",
+  capcut: "capcut", premiere: "premiere", davinci: "davinci",
+};
+const filler = new Set(["mujhe","mere","me","mein","ka","ki","ke","hai","chahiye","dikhao","dikhana","do","for","please","look","लुक","मुझे","का","की","के","चाहिए","को","जैसा","jaisa","wala","wali","वाला","वाली"]);
+export function searchTerms(query: string) {
+  const parts = query.toLocaleLowerCase().normalize("NFKC").match(/[\\p{L}\\p{N}]+/gu) ?? [];
+  const positives: string[] = [];
+  const negatives: string[] = [];
+  for (let i=0;i<parts.length;i++) {
+    const raw=parts[i], next=parts[i+1];
+    if (filler.has(raw)) continue;
+    if (["nahi","nahin","nhi","नहीं","मत","no","not","without","avoid"].includes(raw)) continue;
+    const term=words[raw] ?? raw;
+    if (["nahi","nahin","nhi","नहीं","no","not"].includes(next) || (["no","not","without","avoid","मत"].includes(parts[i-1]))) {
+      negatives.push(term);
+    } else positives.push(term);
+  }
+  return { positives: [...new Set(positives)], negatives: [...new Set(negatives)] };
+}
 export function searchCatalog(items: Pack[], query: string, tool?: Tool) {
-  const terms = query.trim().toLowerCase().split(/\s+/);
+  const { positives, negatives } = searchTerms(query);
   return items.filter((p) => {
     if (tool && !p.tools.includes(tool)) return false;
     const index = [
-      p.name,
-      p.description,
-      p.kind,
-      p.grade ? "free preset presets cube " + p.grade.detail : "",
+      p.name, p.description, p.kind,
+      p.grade ? "free preset presets luts cube " + p.grade.detail : "",
       ...p.tools.flatMap((t) => [t, software[t]]),
-    ]
-      .join(" ")
-      .toLowerCase();
-    return terms.every((term) => index.includes(term));
+    ].join(" ").toLowerCase();
+    // An all-negative prompt is a valid filter.
+    return positives.every((term) => index.includes(term)) && negatives.every((term) => !index.includes(term));
   });
 }
 

@@ -20,6 +20,7 @@ import {
   Search,
   ShoppingCart,
   ShoppingBag,
+  Store,
   Plus,
   Sparkles,
   Trash2,
@@ -90,6 +91,7 @@ function Products({
             {pack.name}
             {pack.published && <small className="hub-pack-tag">Available</small>}
           </strong>
+          {pack.page?.sellerName && <small className="ps-market-maker">By {pack.page.sellerName}</small>}
           <span>
             {pack.grade
               ? pack.grade.detail + " · .cube"
@@ -190,13 +192,13 @@ function SoftwareFilters({
   );
 }
 
-function ProductCatalogue({ items, ...actions }: Parameters<typeof Products>[0]) {
+function ProductCatalogue({ items, marketplace = false, ...actions }: Parameters<typeof Products>[0] & { marketplace?: boolean }) {
   const [filter, setFilter] = useState<Tool>();
   const [query, setQuery] = useState("");
   const matches = searchCatalog(items, query, filter);
   const available = matches.filter((item) => item.published);
-  const samples = matches.filter((item) => !item.published);
-  const presets = searchCatalog(freePacks, query, filter);
+  const samples = marketplace ? [] : matches.filter((item) => !item.published);
+  const presets = marketplace ? [] : searchCatalog(freePacks, query, filter);
   return (
     <>
       <label className="store-search">
@@ -211,10 +213,10 @@ function ProductCatalogue({ items, ...actions }: Parameters<typeof Products>[0])
       </label>
       <SoftwareFilters active={filter ?? "all"} select={setFilter} />
       <p className="ps-search-hint">Try Hindi, Hinglish or English · e.g. shaadi, wedding, blue, मुफ्त LUT</p>
-      {!query && !filter && <FinderShortcut />}
+      {!query && !filter && !marketplace && <FinderShortcut />}
       {available.length > 0 && (
         <section className="catalog-group">
-          <h2>Available now</h2>
+          <h2>{marketplace ? "Approved seller products" : "Rajeev’s products"}</h2>
           <div className="store-grid">
             <Products items={available} {...actions} />
           </div>
@@ -233,7 +235,7 @@ function ProductCatalogue({ items, ...actions }: Parameters<typeof Products>[0])
           </div>
         </section>
       )}
-      {!query && !filter && <StoreExtras />}
+      {!query && !filter && !marketplace && <StoreExtras />}
       {samples.length > 0 && (
         <section className="catalog-group">
           <div>
@@ -272,10 +274,12 @@ export default function StoreHome({
   catalogue = false,
   productId,
   saved = false,
+  marketplace = false,
 }: {
   catalogue?: boolean;
   productId?: string;
   saved?: boolean;
+  marketplace?: boolean;
 }) {
   const navigate = useNavigate();
   const wishes = useWishlist();
@@ -294,11 +298,11 @@ export default function StoreHome({
   const [couponError, setCouponError] = useState("");
   const [applying, setApplying] = useState(false);
   const all = useMemo<Shelf>(
-    () => ({ title: "All products", items: [...(published ?? []), ...catalog] }),
-    [published],
+    () => ({ title: marketplace ? "Seller Marketplace" : "All products", items: [...(published ?? []).filter(p => marketplace ? !!p.page?.sellerOwner : !p.page?.sellerOwner), ...(marketplace ? [] : catalog)] }),
+    [published, marketplace],
   );
   const live = useMemo<Shelf>(
-    () => ({ title: "Available now", items: published ?? [] }),
+    () => ({ title: "Available now", items: (published ?? []).filter(p => !p.page?.sellerOwner) }),
     [published],
   );
   const hasPublished = cart.some((p) => p.published);
@@ -497,7 +501,7 @@ export default function StoreHome({
         }}
       />
     );
-  const products = [...live.items, ...freePacks];
+  const products = [...(published ?? []), ...freePacks];
   const selected = products.find((p) => p.id === productId);
   const savedPacks = wishes.items.flatMap((id) =>
     [...products, ...catalog].filter((p) => p.id === id),
@@ -515,8 +519,8 @@ export default function StoreHome({
             </Link>
           ) : catalogue ? (
             <div className="catalog-title">
-              <h1>PreStore</h1>
-              <p>Made by rajeev</p>
+              <h1>{marketplace ? "Seller Marketplace" : "PreStore"}</h1>
+              <p>{marketplace ? "Independent editing creators" : "Made by rajeev"}</p>
             </div>
           ) : (
             <>
@@ -568,6 +572,16 @@ export default function StoreHome({
           </button>
           <ThemeButton />
         </header>
+        {!productId && !saved && (
+          <nav className="ps-store-sections" aria-label="Store sections">
+            <Link to="/store" aria-current={!marketplace ? "page" : undefined}><ShoppingBag /> My Products</Link>
+            <Link to="/marketplace" aria-current={marketplace ? "page" : undefined}><Store /> Seller Marketplace</Link>
+          </nav>
+        )}
+        {marketplace && catalogue && <div className="ps-market-entry">
+          <div><strong>Sell your editing products</strong><p>Get a Seller ID, upload original plugins and presets. Each listing is reviewed.</p></div>
+          <Link to="/seller">Become a Seller <ArrowRight /></Link>
+        </div>}
         <ReferralNotice />
         {failed && (
           <p className="store-note" role="alert">
@@ -663,7 +677,7 @@ export default function StoreHome({
           </>
         ) : catalogue ? (
           <>
-            <ProductCatalogue items={all.items} cart={cart} open={openPack} add={add} />
+            <ProductCatalogue items={all.items} marketplace={marketplace} cart={cart} open={openPack} add={add} />
           </>
         ) : (
           <>

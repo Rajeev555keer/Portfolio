@@ -161,7 +161,7 @@ export function ProductPage({
     <article className="shop-product">
       <div className="shop-title">
         <div>
-          <span>{grade ? "Free preset" : pack.kind} · RK EDITS</span>
+          <span>{grade ? "Free preset" : pack.kind} · {pack.page?.sellerName || "RK EDITS"}</span>
           <h1>{pack.name}</h1>
         </div>
         <ShareProduct pack={pack} />

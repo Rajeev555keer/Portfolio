@@ -15,6 +15,7 @@ import {
   Send,
   UserRound,
   Video,
+  Store,
 } from "lucide-react";
 import { AppSettings } from "@/components/AppSettings";
 import { AppReleaseNotices } from "@/components/PreStoreNotices";
@@ -32,6 +33,7 @@ const links = [
   { to: "/library", label: "My Library", icon: Package },
   { to: "/finder", label: "AI Preset Finder", icon: Sparkles },
   { to: "/membership", label: "Studio Pass", icon: Crown },
+  { to: "/seller", label: "Seller Center / Marketplace Admin", icon: Store },
   { to: "/affiliates", label: "Affiliate programme", icon: Users },
   { to: "/wishlist", label: "Wishlist", icon: Heart },
   { to: "/support", label: "Order support", icon: LifeBuoy },

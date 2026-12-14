@@ -1,0 +1,14 @@
+# PreStore Seller Marketplace (MVP)
+- Owner products and verified seller marketplace products are shown in separate Store sections.
+- A seller uses their existing PreStore customer account or creates an account, then applies with a creator brand and confirmation of content rights.
+- Seller ID format: PS- followed by a random hex ID. The owner must approve an account before uploads.
+- The seller uploads an original product to private object storage. The seller's ownership of the upload path is checked server-side.
+- Every submitted product is inactive/pending until the owner reviews and approves it. Only approved products of currently approved sellers can be publicly listed or purchased.
+- Initially supports digital editing assets: presets, plugins, LUTs, templates, transitions, overlays, motion graphics, sound effects, fonts, stock footage. Allowed file types are ZIP, RAR, 7z, CUBE, PRFPSET, MOGRT, FFX, DRFX, PDF, MP4, WebM, MOV.
+- Default PreStore commission: 10%, adjustable by admin between 1% and 50%.
+- For seller purchases, checkout snapshots seller ID and commission rate; verified captured payments write per-item ledger entries using actual discounted sale price. Refunds reverse the seller earnings.
+- Seller dashboard shows products, approvals and earnings; it does NOT transfer money.
+- Admin can approve/reject/suspend sellers, review private files, approve/reject products, set the commission rate and mark **real external payouts** as settled after 7 days.
+- **Before public seller launch:** legal and compliance review for seller identity/KYC, GST and invoices, payouts/settlement/tax treatment, refund policy, copyright takedowns, data retention and chargeback/disputes. Razorpay marketplace/split settlement features require provider-specific onboarding and approval.
+- Product moderation must include a manual content inspection; file format validation is not malware scanning.
+- Existing signed Android v2 app displays deployed website changes automatically, subject to connectivity and cache refresh. Native package rebuild is not required for website UI updates.

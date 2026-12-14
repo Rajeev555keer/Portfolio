@@ -6,6 +6,7 @@ import { WishButton } from "./Wishlist";
 import { WishContext, useWishlist } from "@/lib/wishlist";
 import { freePacks, listingPack } from "@/lib/free-packs";
 import { ProductPage, ShopLinks } from "./ProductPage";
+import { SmartRecommendations } from "./ProductExperience";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -24,6 +25,10 @@ import {
   Plus,
   Sparkles,
   Trash2,
+  Layers,
+  Clapperboard,
+  Puzzle,
+  WandSparkles,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { site } from "@/data/site";
@@ -590,6 +595,15 @@ export default function StoreHome({
           <div><strong>Sell your editing products</strong><p>Get a Seller ID, upload original plugins and presets. Each listing is reviewed.</p></div>
           <Link to="/seller">Become a Seller <ArrowRight /></Link>
         </div>}
+        {catalogue && !productId && !saved && <section className="ps-premium-store-intro">
+          <div className="ps-premium-glow" aria-hidden="true"/><div className="ps-premium-headline"><span><WandSparkles/> PRESTORE CREATOR MARKET</span>
+          <h2>Make every edit <em>extraordinary.</em></h2><p>Discover original presets, LUTs, plugins and creative tools from creators.</p>
+          <Link to="/ai-studio">Explore AI Studio <ArrowRight/></Link></div>
+          <div className="ps-premium-tiles" aria-label="Editing categories">
+            <Link to="/store"><WandSparkles/> Presets</Link><Link to="/store"><Layers/> LUTs</Link>
+            <Link to="/marketplace"><Puzzle/> Plugins</Link><Link to="/marketplace"><Clapperboard/> Templates</Link>
+          </div>
+        </section>}
         <ReferralNotice />
         {failed && (
           <p className="store-note" role="alert">
@@ -686,6 +700,7 @@ export default function StoreHome({
           </>
         ) : catalogue ? (
           <>
+            <SmartRecommendations items={(published ?? []).filter(p => marketplace ? !!p.page?.sellerOwner : !p.page?.sellerOwner)} />
             <ProductCatalogue items={all.items} marketplace={marketplace} sellerCheckoutEnabled={sellerCheckoutEnabled} cart={cart} open={openPack} add={add} />
           </>
         ) : (
@@ -695,6 +710,7 @@ export default function StoreHome({
               select={(tool) => browse(tool ? { ...all, tool, title: software[tool] } : all)}
             />
             <FinderShortcut />
+            <SmartRecommendations items={published ?? []} />
             {live.items.length > 0 && section(live)}
             <section className="catalog-group looks-collection">
               <div className="store-heading">

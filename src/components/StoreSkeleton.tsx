@@ -1,7 +1,7 @@
 export function StoreSkeleton() {
   return (
     <div role="status" aria-busy="true" className="store-home store-skeleton">
-      <span className="sr-only">Loading store…</span>
+      <span className="sr-only">Loading PreStore…</span>
       <div className="skeleton-header" aria-hidden="true">
         <i />
         <span>

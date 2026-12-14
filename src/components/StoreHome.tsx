@@ -25,7 +25,6 @@ import {
   Trash2,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import profile from "@/assets/profile.png";
 import { site } from "@/data/site";
 import { grades } from "@/lib/color-presets";
 import {
@@ -519,19 +518,19 @@ export default function StoreHome({
             </Link>
           ) : catalogue ? (
             <div className="catalog-title">
-              <h1>Store</h1>
-              <p>Editing plugins &amp; presets</p>
+              <h1>PreStore</h1>
+              <p>Made by rajeev</p>
             </div>
           ) : (
             <>
-              <Link to="/about" aria-label="About Rajeev Keer">
-                <img src={profile} alt="" className="studio-portrait" />
+              <Link to="/about" aria-label="About PreStore and Rajeev">
+                <img src="/app/prestore-192.png" alt="" className="studio-portrait" />
                 <div>
                   <h1>
-                    {site.name}
+                    PreStore
                     <ChevronRight />
                   </h1>
-                  <p>Plugins &amp; presets</p>
+                  <p>Made by rajeev</p>
                 </div>
               </Link>
               <button

@@ -117,9 +117,9 @@ export function InstallApp() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm gap-5 overflow-y-auto rounded-3xl bg-card p-6 sm:rounded-3xl">
           <div className="flex items-center gap-3 pr-5">
-            <img src="/app/rk-192.png" width={48} height={48} className="rounded-xl" alt="" />
+            <img src="/app/prestore-192.png" width={48} height={48} className="rounded-xl" alt="" />
             <div>
-              <DialogTitle>Install Rajeev Keer</DialogTitle>
+              <DialogTitle>Install PreStore</DialogTitle>
               <DialogDescription className="mt-1">
                 {platform === "ios" ? "Safari on iPhone or iPad" : "Chrome on Android"}
               </DialogDescription>

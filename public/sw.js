@@ -1,12 +1,12 @@
 // Only the connection fallback and its icon belong in this cache.
 // Leave portfolio updates, media range requests and project briefs to the browser.
 const prefix = "rk-portfolio-offline-";
-const version = prefix + "v4";
+const version = prefix + "v5-prestore";
 const fallback = "/app/offline.html";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(version).then((cache) => cache.addAll([fallback, "/app/rk-192.png"])),
+    caches.open(version).then((cache) => cache.addAll([fallback, "/app/prestore-192.png"])),
   );
 });
 
@@ -28,7 +28,7 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
-  if (request.mode !== "navigate" && url.pathname !== "/app/rk-192.png") return;
+  if (request.mode !== "navigate" && url.pathname !== "/app/prestore-192.png") return;
 
   event.respondWith(
     fetch(request).catch(async () => {

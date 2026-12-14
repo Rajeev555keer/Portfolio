@@ -9,7 +9,7 @@ export function AppReleaseNotices() {
   const [products, setProducts] = useState<string[]>([]);
   const [error, setError] = useState("");
   useEffect(() => {
-    try { setEnabled(localStorage.getItem(key) === "true"); } catch {}
+    try { setEnabled(localStorage.getItem(key) === "true"); } catch { /* Storage may be blocked. */ }
     setReady(true);
     let active = true;
     requestStudio(undefined,true).then(reply => {

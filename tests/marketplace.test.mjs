@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { randomUUID } from "node:crypto";
-const blobFake = String.raw\`
+const blobFake = String.raw`
 let bytes; let version=0;
 export class BlobPreconditionFailedError extends Error{}
 export async function get(path,opts){
@@ -23,7 +23,7 @@ export const generateClientTokenFromReadWriteToken=async options=>{
  if(options.access!=="private"||options.allowOverwrite||!options.pathname.startsWith("assets/"))throw Error("unsafe upload");
  return "test-upload-token";
 };
-\`;
+`;
 const hooks=registerHooks({
  resolve(spec,ctx,next){
   if(spec==="@vercel/blob"||spec==="@vercel/blob/client")return {shortCircuit:true,url:"data:text/javascript,"+encodeURIComponent(blobFake)};

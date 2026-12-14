@@ -56,7 +56,8 @@ export function AppNavigation() {
 export function InstallApp() {
   return (
     <a
-      href="https://github.com/Rajeev555keer/Portfolio/releases/download/prestore-v1/PreStore-v1.apk"
+      href="/downloads/PreStore-v1.apk"
+      download="PreStore-v1.apk"
       className="studio-install inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-primary lg:hidden"
       aria-label="Download PreStore APK for Android"
     >

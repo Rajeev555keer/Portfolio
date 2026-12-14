@@ -1,0 +1,182 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft, ArrowRight, BadgeCheck, CircleAlert, CircleCheck, Download, FileUp, Package, RefreshCw, ShieldCheck, ShoppingBag, Store, Wallet } from "lucide-react";
+import { requestStudio } from "@/lib/studio-api";
+import { money } from "@/lib/studio";
+
+type Seller = { sellerId:string; brand:string; bio:string; status:"pending"|"approved"|"rejected"|"suspended"; note:string };
+type SellerProduct = { id:string; name:string; description:string; kind:string; tool:string; price:number; status:string; note:string };
+type SellerSale = {receipt:string; name:string; gross:number; rate:number; commission:number; sellerAmount:number; status:string; payoutReference:string; settled:number};
+type SellerApplication = { person:string; sellerId:string;brand:string;bio:string;status:string;note:string;email:string;name:string };
+type ReviewProduct = { product:string; seller:string;name:string;brand:string;description:string;kind:string;tool:string;price:number;status:string;note:string };
+type AdminSale = {receipt:string;seller:string;product:string;brand:string;name:string;gross:number;commission:number;sellerAmount:number;status:string;settled:number;orderState:string};
+type MarketState = {
+  user:null|{id:string;role:"admin"|"client";name:string;email:string};
+  rate:number;
+  seller?:Seller|null;
+  products?:SellerProduct[];
+  sales?:SellerSale[];
+  admin?:{sellers:SellerApplication[];products:ReviewProduct[];sales:AdminSale[]};
+  product?:string;token?:string;path?:string;type?:string;reviewUrl?:string;
+  error?:string;
+};
+const kinds = ["Plugin","Presets","LUTs","Templates","Transitions","Overlays","Motion Graphics","Sound Effects","Fonts","Stock Footage"];
+const editorLabels:{[k:string]:string}={pr:"Premiere Pro",ae:"After Effects",dr:"DaVinci Resolve",cc:"CapCut"};
+const fields:{[k:string]:string}={pending:"Pending review",approved:"Approved",rejected:"Rejected",suspended:"Suspended",withdrawn:"Withdrawn",refunded:"Refunded",earned:"Earned"};
+const endpoint="/api/marketplace";
+async function send(body?:Record<string,unknown>):Promise<MarketState> {
+  const response=await fetch(endpoint,{
+    cache:"no-store", credentials:"same-origin",
+    ...(body?{method:"POST",headers:{"Content-Type":"application/json","X-PreStore-Marketplace":"1"},body:JSON.stringify(body)}:{})
+  });
+  const data:MarketState=await response.json();
+  if(!response.ok)throw new Error(data.error||"Unable to open seller marketplace.");
+  return data;
+}
+export default function SellerPortal(){
+  const [data,setData]=useState<MarketState|null>(null);
+  const [error,setError]=useState("");
+  const [notice,setNotice]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [progress,setProgress]=useState(0);
+  const [file,setFile]=useState<File|null>(null);
+  const [register,setRegister]=useState(false);
+  const [rateInput,setRateInput]=useState("10");
+  const active=useRef(true);
+  const fieldFile=useRef<HTMLInputElement>(null);
+  useEffect(()=>{active.current=true;void reload();return()=>{active.current=false}},[]);
+  async function reload(){
+    try{const result=await send();if(active.current){setData(result);setRateInput(String(result.rate));setError("")}}
+    catch(e){if(active.current)setError(e instanceof Error?e.message:"Unable to load seller dashboard.")}
+  }
+  async function run(body:Record<string,unknown>,message:string){
+    setBusy(true);setError("");setNotice("");
+    try{const result=await send(body);setData(result);setRateInput(String(result.rate));setNotice(message);return result}
+    catch(e){setError(e instanceof Error?e.message:"Action failed.");return null}
+    finally{setBusy(false)}
+  }
+  function handleAccount(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    const form=new FormData(event.currentTarget);
+    setBusy(true);setError("");
+    requestStudio({
+      action:register?"register":"login",programme:"seller",
+      name:form.get("name"),email:form.get("email"),password:form.get("password")
+    }).then(async result=>{
+      if(!result.workspace)throw new Error("Unable to sign in.");
+      try{localStorage.setItem("rk.account.changed",crypto.randomUUID())}catch{ /* optional */ }
+      setRegister(false);await reload();
+    }).catch(e=>setError(e instanceof Error?e.message:"Could not sign in."))
+      .finally(()=>setBusy(false));
+  }
+  async function createProduct(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    if(!file){setError("Choose a real editing product file before submitting.");return}
+    const formElement=e.currentTarget;
+    const form=new FormData(formElement);
+    setBusy(true);setError("");setNotice("");setProgress(0);
+    try{
+      if(file.size>200*1024*1024||file.size===0)throw new Error("Choose a file between 1 byte and 200 MB.");
+      const session=await send({action:"sellerUpload",name:file.name});
+      if(!session.token||!session.path)throw new Error("Upload permission was not issued.");
+      const {put}=await import("@vercel/blob/client");
+      await put(session.path,file,{
+        access:"private",token:session.token,contentType:"application/octet-stream",
+        multipart:file.size>5*1024*1024,
+        onUploadProgress:p=>setProgress(Math.round(p.percentage))
+      });
+      const created=await send({
+        action:"sellerProduct", name:form.get("name"),description:form.get("description"),
+        kind:form.get("kind"),tool:form.get("tool"),price:Number(form.get("price")),
+        file:session.path,rights:form.get("rights")==="on"
+      });
+      setData(created);setNotice("Product sent for admin review. It is not public yet.");
+      setFile(null);setProgress(0);formElement.reset();
+      if(fieldFile.current)fieldFile.current.value="";
+    }catch(err){setError(err instanceof Error?err.message:"Unable to submit product.")}
+    finally{setBusy(false)}
+  }
+  const seller=data?.seller,admin=data?.admin;
+  const saleRows=data?.sales??[];
+  const earnings=saleRows.filter(s=>s.status==="earned").reduce((sum,s)=>sum+s.sellerAmount,0);
+  const settled=saleRows.filter(s=>s.status==="earned"&&s.settled).reduce((sum,s)=>sum+s.sellerAmount,0);
+  return <main className="app-page ps-seller">
+    <div className="ps-seller-top"><Link to="/marketplace"><ArrowLeft/> Marketplace</Link><button type="button" onClick={()=>void reload()} aria-label="Refresh seller dashboard"><RefreshCw/></button></div>
+    <header className="ps-market-head"><span className="ps-market-eyebrow"><Store/> PRESTORE CREATORS</span><h1>{admin?"Marketplace Admin":"Sell on PreStore"}</h1>
+      <p>{admin?"Approve creators, check product files and track commissions.":"Create your seller ID, upload editing products, and earn from verified sales."}</p></header>
+    <div className="ps-market-split"><span><ShieldCheck/> Admin-reviewed sellers and files</span><span><Wallet/> {data?data.rate:10}% platform commission</span></div>
+    {error&&<p className="ps-market-alert" role="alert"><CircleAlert/>{error}</p>}
+    {notice&&<p className="ps-market-success" role="status"><CircleCheck/>{notice}</p>}
+    {!data&&!error&&<p role="status">Loading marketplace account…</p>}
+    {data&&!data.user&&<section className="ps-market-panel">
+      <h2>Sign in or create a seller account</h2><p>Existing PreStore customers can use the same email and password. New sellers can create a customer account here.</p>
+      <div className="ps-market-buttons"><button type="button" aria-pressed={!register} onClick={()=>setRegister(false)}>Sign in</button><button type="button" aria-pressed={register} onClick={()=>setRegister(true)}>Create account</button></div>
+      <form onSubmit={handleAccount} className="ps-market-form">
+        {register&&<label>Full name<input name="name" required minLength={2} maxLength={90} autoComplete="name"/></label>}
+        <label>Email<input name="email" type="email" required autoComplete="email"/></label>
+        <label>Password<input name="password" type="password" required minLength={12} maxLength={160} autoComplete={register?"new-password":"current-password"}/></label>
+        <button disabled={busy} className="ps-market-primary">{busy?"Working…":register?"Create seller login":"Sign in"}</button>
+      </form><p className="ps-market-note">Your seller ID will be issued after submitting an application. Account creation alone does not authorize selling.</p>
+    </section>}
+    {data?.user?.role==="client"&&!seller&&<section className="ps-market-panel"><h2>Apply for your Seller ID</h2>
+      <p>We review each application before enabling uploads. Only sell files you created or have permission to redistribute.</p>
+      <form className="ps-market-form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run({action:"sellerApply",brand:f.get("brand"),bio:f.get("bio"),rights:f.get("rights")==="on"},"Seller application submitted for review.")}}>
+        <label>Shop / Creator name<input name="brand" required minLength={3} maxLength={65} placeholder="Your editing brand"/></label>
+        <label>About your editing products<textarea name="bio" required minLength={20} maxLength={500} rows={4} placeholder="Which products will you sell, and which tools do they support?"/></label>
+        <label className="ps-market-check"><input name="rights" type="checkbox" required/> I confirm I own these products or have distribution rights, and accept the review and commission process.</label>
+        <button className="ps-market-primary" disabled={busy}>Submit application</button>
+      </form>
+    </section>}
+    {seller&&<><section className="ps-market-panel">
+      <div className="ps-seller-identity"><div><small>YOUR SELLER ID</small><h2>{seller.sellerId}</h2><p>{seller.brand}</p></div>
+        <span className={"ps-market-status "+seller.status}>{fields[seller.status]||seller.status}</span></div>
+      {seller.note&&<p className="ps-market-note">Admin feedback: {seller.note}</p>}
+      {seller.status==="pending"&&<p>We are reviewing your seller application. You can upload products only after approval.</p>}
+      {seller.status==="rejected"&&<p>Your application was rejected. Contact support and apply again with corrected details.</p>}
+      {seller.status==="suspended"&&<p>Your seller account is suspended. New uploads and product sales are disabled.</p>}
+    </section>
+    <div className="ps-market-stats"><div><small>Earned (all verified sales)</small><strong>{money(earnings)}</strong></div><div><small>Marked externally paid</small><strong>{money(settled)}</strong></div><div><small>Unsettled</small><strong>{money(earnings-settled)}</strong></div></div>
+    {seller.status==="approved"&&<section className="ps-market-panel"><h2><FileUp/> Upload an editing product</h2>
+      <p>Select a private digital asset. Products stay hidden until admin reviews and approves them. Price includes {data.rate}% PreStore commission.</p>
+      <form className="ps-market-form" onSubmit={e=>void createProduct(e)}>
+        <label>Product title<input name="name" required minLength={4} maxLength={100} placeholder="Cinematic LUT Pack"/></label>
+        <label>Description<textarea name="description" required minLength={30} maxLength={1000} rows={4} placeholder="Describe files, editor compatibility and what buyers receive."/></label>
+        <div className="ps-market-columns"><label>Product category<select name="kind">{kinds.map(k=><option key={k} value={k}>{k}</option>)}</select></label>
+        <label>Editing software<select name="tool">{Object.entries(editorLabels).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label></div>
+        <label>Price in INR (₹29–₹50,000)<input type="number" name="price" min="29" max="50000" step="1" required defaultValue={499}/></label>
+        <label>Product file (up to 200 MB)<input type="file" ref={fieldFile} required accept=".zip,.rar,.7z,.cube,.prfpset,.mogrt,.ffx,.drfx,.pdf,.mp4,.webm,.mov" onChange={e=>setFile(e.target.files?.[0]??null)}/></label>
+        {progress>0&&<p role="status">Uploading: {progress}%</p>}
+        <label className="ps-market-check"><input type="checkbox" name="rights" required/> I created or am licensed to resell this file.</label>
+        <button className="ps-market-primary" disabled={busy||!file}>{busy?"Saving…":"Submit product for approval"}<ArrowRight/></button>
+      </form></section>}
+    <section className="ps-market-panel"><h2><Package/> My products</h2>
+      {!(data.products??[]).length?<p>No products yet.</p>:
+      (data.products??[]).map(p=><article className="ps-market-item" key={p.id}><div><strong>{p.name}</strong><p>{editorLabels[p.tool]||p.tool} · {p.kind} · {money(p.price)}</p><small>{p.note||"Review status is shown on the right."}</small></div>
+        <div><span className={"ps-market-status "+p.status}>{fields[p.status]||p.status}</span>{(p.status==="approved"||p.status==="pending")&&<button type="button" disabled={busy} onClick={()=>void run({action:"sellerWithdraw",product:p.id},"Product withdrawn from marketplace.")}>Withdraw</button>}</div></article>)}</section>
+    <section className="ps-market-panel"><h2><Wallet/> Seller earnings</h2>
+      <p>Commission is calculated on the final discounted purchase price. This is a ledger—not an automatic payout. Refunds reverse earnings.</p>
+      {!saleRows.length?<p>No verified sales yet.</p>:saleRows.map(s=><div className="ps-market-item" key={s.receipt}><div><strong>{s.name}</strong><p>Sale {money(s.gross)} · Commission ({s.rate}%) {money(s.commission)}</p><small>{s.status==="refunded"?"Refunded":s.settled?"Paid outside PreStore":"Awaiting manual settlement"}</small></div><strong>{money(s.sellerAmount)}</strong></div>)}
+    </section></>}
+    {admin&&<><section className="ps-market-panel"><div className="ps-market-title"><h2><Wallet/> Marketplace commission</h2></div><p>Applies to new purchases only. Past commission records keep their original rate.</p>
+      <form className="ps-market-rate" onSubmit={e=>{e.preventDefault();void run({action:"adminRate",rate:Number(rateInput)},"Commission rate updated for future sales.")}}>
+        <input aria-label="Marketplace commission percent" type="number" min={1} max={50} step={1} value={rateInput} onChange={e=>setRateInput(e.target.value)}/><span>%</span><button disabled={busy}>Save rate</button></form></section>
+      <section className="ps-market-panel"><h2><BadgeCheck/> Seller applications</h2>
+      {!admin.sellers.length?<p>No seller applications.</p>:admin.sellers.map(s=><article className="ps-market-item" key={s.person}><div><strong>{s.brand}</strong><small>{s.sellerId} · {s.name}</small><p>{s.bio}</p><small>{s.note||s.status}</small></div><div className="ps-market-admin-actions">
+      {s.status!=="approved"&&<button disabled={busy} onClick={()=>void run({action:"adminSeller",person:s.person,status:"approved",note:""},"Seller approved.")}>Approve</button>}
+      {s.status!=="rejected"&&<button disabled={busy} onClick={()=>void run({action:"adminSeller",person:s.person,status:"rejected",note:"Application did not meet seller requirements."},"Seller rejected.")}>Reject</button>}
+      {s.status==="approved"&&<button disabled={busy} onClick={()=>void run({action:"adminSeller",person:s.person,status:"suspended",note:"Account paused for review."},"Seller suspended.")}>Suspend</button>}
+      </div></article>)}</section>
+      <section className="ps-market-panel"><h2><FileUp/> Product moderation</h2>
+      {!admin.products.length?<p>No seller products submitted.</p>:admin.products.map(p=><article key={p.product} className="ps-market-item"><div><strong>{p.name}</strong><small>By {p.brand}</small><p>{p.description}</p><small>{p.kind} · {editorLabels[p.tool]} · {money(p.price)} · {fields[p.status]||p.status}</small></div><div className="ps-market-admin-actions">
+      <button type="button" disabled={busy} onClick={async()=>{const res=await run({action:"adminReviewFile",product:p.product},"Private review link ready.");if(res?.reviewUrl)window.open(res.reviewUrl,"_blank","noopener,noreferrer")}}>Review file</button>
+      {p.status!=="approved"&&<button type="button" disabled={busy} onClick={()=>void run({action:"adminProduct",product:p.product,status:"approved",note:""},"Product approved and published.")}>Publish</button>}
+      {p.status!=="rejected"&&<button type="button" disabled={busy} onClick={()=>void run({action:"adminProduct",product:p.product,status:"rejected",note:"Please submit an original, compatible editing file."},"Product rejected.")}>Reject</button>}
+      </div></article>)}</section>
+      <section className="ps-market-panel"><h2><Wallet/> Seller commission & settlement</h2>
+      <p>Mark a payout only after you actually pay the seller outside PreStore and verify the transaction. Eligible sales must be 7+ days old and not refunded.</p>
+      {!admin.sales.length?<p>No seller sales yet.</p>:admin.sales.map(s=><article key={s.receipt} className="ps-market-item"><div><strong>{s.brand}: {s.name}</strong><p>Sale {money(s.gross)} · Your commission {money(s.commission)}</p><small>Seller share {money(s.sellerAmount)} · {s.status} · {s.settled?"Settled":"Not settled"}</small></div>
+      {s.status==="earned"&&!s.settled&&s.orderState==="paid"&&<form className="ps-market-settle" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run({action:"adminSettle",receipt:s.receipt,reference:f.get("reference")},"Manual payout recorded.")}}><input name="reference" minLength={6} required placeholder="Actual payout reference"/><button disabled={busy}>Mark paid</button></form>}
+      </article>)}</section></>}
+    <p className="ps-market-disclaimer">Seller payouts require separate identity, tax, compliance and payment-provider onboarding. This dashboard records earnings and manually confirmed payouts; it does not transfer money or promise settlement.</p>
+  </main>;
+}

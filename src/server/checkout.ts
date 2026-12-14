@@ -6,6 +6,7 @@ import { database, StudioError, type DB } from "./studio-db.ts";
 import type { User } from "./studio-auth.ts";
 import { credentials, provider, signature, type Credentials } from "./gateway.ts";
 import { issueAutomaticKey } from "./library.ts";
+import { currentCommission, recordSellerSale, reverseSellerSale } from "./marketplace.ts";
 import { dayIST } from "../lib/studio.ts";
 
 const id = z.string().uuid();
@@ -19,6 +20,8 @@ type Line = {
   original: number;
   coupon: string;
   file: string;
+  seller?: string;
+  sellerRate?: number;
 };
 type Order = {
   id: string;
@@ -88,6 +91,12 @@ function quote(db: DB, user: User, input: Record<string, unknown>) {
   const rate = coupon ? couponPercent(db, coupon) : 0;
   return [...list].sort().map((product) => {
     const item = db.prepare("SELECT * FROM products WHERE id=? AND active=1").get(product);
+    const seller = db.prepare("SELECT sp.seller FROM seller_products sp JOIN sellers s ON s.person=sp.seller WHERE sp.product=? AND sp.status='approved' AND s.status='approved'").get(product); 
+    const isSellerListing = !!db.prepare("SELECT 1 FROM seller_products WHERE product=?").get(product);
+    check(!isSellerListing || seller, "Seller listing is not approved. Refresh your cart.", 409);
+    check(!isSellerListing || process.env.PRESTORE_SELLER_CHECKOUT_ENABLED === "true",
+      "Seller checkout is not available yet. Please try again after seller payments launch.", 409);
+    check(!seller || seller.seller !== user.id, "You cannot purchase your own seller product.", 403);
     check(item, "A selected product is unavailable. Refresh your cart.", 409);
     const existing = db
       .prepare("SELECT stage FROM jobs WHERE client=? AND product=? ORDER BY stage DESC LIMIT 1")
@@ -106,6 +115,7 @@ function quote(db: DB, user: User, input: Record<string, unknown>) {
       fee: Math.max(1, Math.round((Number(item.price) * (100 - rate)) / 100)),
       title: String(item.name),
       file: String(item.file),
+      ...(seller ? { seller: String(seller.seller), sellerRate: currentCommission(db) } : {}),
       coupon,
     };
   });
@@ -226,6 +236,7 @@ function refund(db: DB, o: Order) {
     .all(o.id);
   for (const p of rows) {
     db.prepare("UPDATE payments SET voided=? WHERE id=?").run(now, p.id);
+    reverseSellerSale(db, String(p.id));
     db.prepare(
       "UPDATE jobs SET stage=CASE WHEN product!='' THEN 0 ELSE stage END,updated=?,version=version+1 WHERE id=?",
     ).run(now, p.job);
@@ -251,6 +262,14 @@ function credit(db: DB, o: Order, payment: string, when: number) {
       return mark(db, o, "review", payment);
   }
   for (const l of lines) {
+    if (!l.seller) continue;
+    const approved = db.prepare(
+      "SELECT sp.seller FROM seller_products sp JOIN sellers s ON s.person=sp.seller " +
+      "WHERE sp.product=? AND sp.status='approved' AND s.status='approved'"
+    ).get(l.product);
+    if (!approved || approved.seller !== l.seller) return mark(db, o, "review", payment);
+  }
+  for (const l of lines) {
     const receipt = randomUUID(),
       job = l.job || randomUUID();
     if (!l.job)
@@ -265,6 +284,7 @@ function credit(db: DB, o: Order, payment: string, when: number) {
       "INSERT INTO payments(id,job,amount,day,method,reference,created) VALUES(?,?,?,?,'Razorpay',?,?)",
     ).run(receipt, job, l.fee, dayIST(when), payment, now);
     db.prepare("INSERT INTO pay_lines(receipt,checkout) VALUES(?,?)").run(receipt, o.id);
+    if (l.product && l.seller && l.sellerRate) recordSellerSale(db, receipt, l.product, l.seller, l.fee, l.sellerRate);
     if (l.product) issueAutomaticKey(db, job);
   }
   return mark(db, o, "paid", payment);

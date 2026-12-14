@@ -52,7 +52,7 @@ export type Listing = {
   id: string;
   name: string;
   price: number;
-  kind: "Plugin" | "Presets" | "LUTs";
+  kind: "Plugin" | "Presets" | "LUTs" | "Templates" | "Transitions" | "Overlays" | "Motion Graphics" | "Sound Effects" | "Fonts" | "Stock Footage";
   tool: Tool;
   description: string;
   contents: string;
@@ -64,6 +64,9 @@ export type Listing = {
   licensing: Licensing;
   active: number;
   created: number;
+  sellerName?: string;
+  sellerId?: string;
+  sellerOwner?: string;
 };
 export type Licensing = "none" | "automatic" | "provided";
 export type ManagedProduct = Listing & {

@@ -46,8 +46,11 @@ export function listings(db: DB) {
   COALESCE(d.compatibility,'') compatibility,COALESCE(d.contents,'') contents,COALESCE(d.bytes,0) bytes,
   COALESCE(d.demo,'')!='' demo,COALESCE(s.licensing,'none') licensing,
   COALESCE((SELECT version FROM product_releases WHERE product=p.id ORDER BY id DESC LIMIT 1),'1.0') version,
-  p.file FROM products p LEFT JOIN product_details d ON d.product=p.id
-  LEFT JOIN library_settings s ON s.product=p.id WHERE p.active=1 ORDER BY p.created DESC`,
+  p.file,COALESCE(sp.seller,'') sellerOwner,COALESCE(se.brand,'') sellerName,
+  COALESCE(se.sellerId,'') sellerId FROM products p LEFT JOIN product_details d ON d.product=p.id
+  LEFT JOIN library_settings s ON s.product=p.id LEFT JOIN seller_products sp ON sp.product=p.id
+  LEFT JOIN sellers se ON se.person=sp.seller WHERE p.active=1 AND
+  (sp.product IS NULL OR (sp.status='approved' AND se.status='approved')) ORDER BY p.created DESC`,
     )
     .all()
     .map(({ file, ...listing }) => ({

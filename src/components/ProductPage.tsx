@@ -142,6 +142,7 @@ export function ProductPage({
   pack,
   inCart,
   online,
+  sellerCheckoutEnabled = false,
   add,
   buy,
   related,
@@ -149,6 +150,7 @@ export function ProductPage({
   pack: Pack;
   inCart: boolean;
   online: boolean;
+  sellerCheckoutEnabled?: boolean;
   add: (p: Pack, element: HTMLElement) => void;
   buy: () => void;
   related: Pack[];
@@ -161,7 +163,7 @@ export function ProductPage({
     <article className="shop-product">
       <div className="shop-title">
         <div>
-          <span>{grade ? "Free preset" : pack.kind} · RK EDITS</span>
+          <span>{grade ? "Free preset" : pack.kind} · {pack.page?.sellerName || "RK EDITS"}</span>
           <h1>{pack.name}</h1>
         </div>
         <ShareProduct pack={pack} />
@@ -291,6 +293,8 @@ export function ProductPage({
       <div className="shop-dock">
         {grade ? (
           <DownloadPreset grade={grade} cta />
+        ) : page?.sellerOwner && !sellerCheckoutEnabled ? (
+          <div role="status" className="ps-market-alert">Seller purchases are not enabled yet. This product has been reviewed, but checkout is coming soon.</div>
         ) : (
           <>
             <button

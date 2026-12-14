@@ -8,7 +8,7 @@ import { useAppWindow } from "@/lib/installed";
 export const Route = createFileRoute("/store")({
   head: () =>
     pageMeta({
-      title: "Editing plugins & presets — Rajeev Keer",
+      title: "My Products | PreStore",
       description:
         "Explore Rajeev Keer’s plugins, editing presets and free LUTs. Compare looks, check editing prices and open your purchases.",
       path: "/store",

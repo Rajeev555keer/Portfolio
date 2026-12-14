@@ -32,7 +32,7 @@ export function AppNavigation() {
         <Link
           key={to}
           to={to}
-          search={{ app: !standalone && (to === "/" || to === "/portfolio") ? 1 : undefined }}
+          search={{ app: !standalone && to === "/" ? 1 : undefined }}
           activeOptions={{ exact: true, includeSearch: false }}
           aria-current={active === to ? "page" : undefined}
           className="relative isolate flex h-16 flex-col items-center justify-center gap-1 text-center text-xs leading-tight font-medium text-muted-foreground data-[status=active]:text-primary"

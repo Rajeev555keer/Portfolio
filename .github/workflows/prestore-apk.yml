@@ -42,8 +42,10 @@ jobs:
           node <<'JS'
           const path = require('node:path');
           const {init} = require(path.join(process.env.BUILDER_DIR, 'node_modules/@bubblewrap/cli/dist/lib/cmds/init.js'));
-          const {Config} = require(path.join(process.env.BUILDER_DIR, 'node_modules/@bubblewrap/cli/node_modules/@bubblewrap/core'));
-          const Color = require(path.join(process.env.BUILDER_DIR, 'node_modules/@bubblewrap/cli/node_modules/color'));
+          const {createRequire} = require('node:module');
+          const cliRequire = createRequire(path.join(process.env.BUILDER_DIR, 'node_modules/@bubblewrap/cli/package.json'));
+          const {Config} = cliRequire('@bubblewrap/core');
+          const Color = cliRequire('color');
           const config = new Config(process.env.JAVA_HOME, process.env.ANDROID_HOME);
           const prompt = {
             printMessage(msg) { console.log(String(msg).slice(0, 100)); },

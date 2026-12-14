@@ -90,6 +90,30 @@ CREATE TABLE IF NOT EXISTS referrals(
  checkout TEXT PRIMARY KEY REFERENCES pay_orders(id), partner TEXT NOT NULL REFERENCES partners(person),
  percent INTEGER NOT NULL, commission INTEGER NOT NULL, paid INTEGER NOT NULL DEFAULT 0, reference TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS seller_settings(id INTEGER PRIMARY KEY CHECK(id=1), commissionPercent INTEGER NOT NULL CHECK(commissionPercent BETWEEN 1 AND 50));
+INSERT OR IGNORE INTO seller_settings(id,commissionPercent) VALUES(1,10);
+CREATE TABLE IF NOT EXISTS sellers(
+  person TEXT PRIMARY KEY REFERENCES users(id), sellerId TEXT UNIQUE NOT NULL,
+  brand TEXT NOT NULL, bio TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected','suspended')),
+  created INTEGER NOT NULL, updated INTEGER NOT NULL, note TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS seller_uploads(
+  path TEXT PRIMARY KEY, seller TEXT NOT NULL REFERENCES users(id), created INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS seller_products(
+  product TEXT PRIMARY KEY REFERENCES products(id), seller TEXT NOT NULL REFERENCES users(id),
+  status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected','withdrawn')),
+  note TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, updated INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS seller_product_owner ON seller_products(seller,status);
+CREATE TABLE IF NOT EXISTS seller_sales(
+  receipt TEXT PRIMARY KEY REFERENCES payments(id), seller TEXT NOT NULL REFERENCES users(id),
+  product TEXT NOT NULL REFERENCES products(id), gross INTEGER NOT NULL, rate INTEGER NOT NULL,
+  commission INTEGER NOT NULL, sellerAmount INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('earned','refunded')),
+  created INTEGER NOT NULL, payoutReference TEXT NOT NULL DEFAULT '', settled INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS seller_sales_owner ON seller_sales(seller,created);
 CREATE INDEX IF NOT EXISTS partner_sales ON referrals(partner);
 CREATE INDEX IF NOT EXISTS by_client ON jobs(client);
 CREATE INDEX IF NOT EXISTS by_job ON payments(job);

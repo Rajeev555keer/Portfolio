@@ -123,8 +123,13 @@ async function createUpload(db: DB, user: User, raw: unknown, sizeRaw?: unknown)
   check(count < 15, "Daily upload limit reached.", 429);
   if (isB2Asset(path)) {
     const size = z.number().int().min(1).max(MAX_B2_ASSET_BYTES).parse(sizeRaw);
+    const reserved = Number(db.prepare("SELECT COALESCE(SUM(bytes),0) AS total FROM seller_b2_budget").get()?.total ?? 0);
+    const safeAllowance = 8 * 1024 * 1024 * 1024;
+    check(reserved + size <= safeAllowance,
+      "PreStore B2 safety limit reached (8 GiB reserved). New uploads are paused to avoid charges.",429);
     const uploadUrl = b2UploadUrl(path, size);
     db.prepare("INSERT INTO seller_uploads(path,seller,created) VALUES(?,?,?)").run(path,user.id,Date.now());
+    db.prepare("INSERT INTO seller_b2_budget(path,bytes,created) VALUES(?,?,?)").run(path,size,Date.now());
     return { uploadUrl, path, type:"application/octet-stream", storage:"b2" };
   }
   const token = await generateClientTokenFromReadWriteToken({

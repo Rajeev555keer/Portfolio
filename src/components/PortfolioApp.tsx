@@ -17,7 +17,7 @@ export function AppNavigation() {
   const active =
     path === "/finder" || path === "/ai-studio"
       ? "/ai-studio"
-      : path.startsWith("/product/") || path === "/wishlist"
+      : path === "/seller" || path === "/marketplace" || path.startsWith("/creator/") || path.startsWith("/product/") || path === "/wishlist"
         ? "/store"
         : path.startsWith("/work/") || path === "/showcase" || path === "/portfolio"
           ? "/profile"

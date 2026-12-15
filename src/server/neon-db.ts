@@ -101,15 +101,16 @@ async function projectRelationalTables(sql: SqlClient, db: DatabaseSync) {
   }
 }
 
-/** One serializable transaction for all account, product and approval changes.
- * Row/advisory locks are held while the legacy synchronous callback executes.
- * On any failure the SQL transaction rolls back, without a partial snapshot.
+/** One atomic transaction for all account, product and approval changes.
+ * The same advisory lock serializes PreStore writers across serverless instances.
+ * On any failure SQL rolls back, without a partial snapshot.
+ * This is a transitional SQLite-to-PostgreSQL bridge, not a fully normalized DB.
  */
 export async function executeNeonSnapshot<T>(
   sql: SqlClient,
   schema: string,
   fn: (db: DatabaseSync) => Promise<T>,
-  legacyImage?: Uint8Array,
+  legacyImage?: Uint8Array | (() => Promise<Uint8Array | undefined>),
 ): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), "prestore-pg-"));
   const localPath = join(dir, "snapshot.sqlite");
@@ -129,9 +130,12 @@ export async function executeNeonSnapshot<T>(
     if (image) {
       const data = image as Uint8Array;
       writeFileSync(localPath, Buffer.from(data));
-    } else if (legacyImage?.length) {
-      writeFileSync(localPath, legacyImage);
-      seeded = true;
+    } else if (legacyImage) {
+      const source = typeof legacyImage === "function" ? await legacyImage() : legacyImage;
+      if (source?.length) {
+        writeFileSync(localPath, source);
+        seeded = true;
+      }
     }
     database = new DatabaseSync(localPath);
     database.exec(schema);
@@ -183,17 +187,17 @@ export async function neonDatabase<T>(
         return { rows: result.rows as Record<string, unknown>[] };
       },
     };
-    let legacyImage: Uint8Array | undefined;
-    if (process.env.PRESTORE_NEON_IMPORT_PREVIEW_BLOB === "1" &&
-        process.env.VERCEL_ENV === "preview") {
-      // Import only from the separate Preview Blob store, never Production.
-      // The Postgres snapshot, if present, always takes precedence.
-      const old = await get("studio/v1.sqlite", { access: "private", useCache: false });
-      if (old?.statusCode === 200) {
-        legacyImage = new Uint8Array(await new Response(old.stream).arrayBuffer());
-      }
-    }
-    return await executeNeonSnapshot(query, schema, fn, legacyImage);
+    const importPreviewBlob = process.env.PRESTORE_NEON_IMPORT_PREVIEW_BLOB === "1" &&
+      process.env.VERCEL_ENV === "preview"
+      ? async () => {
+          // Only import when Postgres is empty; never read Production Blob.
+          const old = await get("studio/v1.sqlite", { access: "private", useCache: false });
+          return old?.statusCode === 200
+            ? new Uint8Array(await new Response(old.stream).arrayBuffer())
+            : undefined;
+        }
+      : undefined;
+    return await executeNeonSnapshot(query, schema, fn, importPreviewBlob);
   } finally {
     client?.release();
     await pool.end();

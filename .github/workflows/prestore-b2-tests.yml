@@ -9,6 +9,8 @@ on:
       - "src/server/marketplace.ts"
       - "src/server/studio.ts"
       - "src/server/studio-db.ts"
+      - "src/server/neon-db.ts"
+      - "tests/neon-db.test.mjs"
       - "src/components/SellerPortal.tsx"
       - "tests/b2-storage.test.mjs"
       - ".github/workflows/prestore-b2-tests.yml"
@@ -41,6 +43,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: B2 private storage tests
         run: node --test tests/b2-storage.test.mjs
+      - name: Neon transactional migration tests
+        run: npm run test:neon
       - name: Seller Assistant regression tests
         run: npm run test:seller
       - name: Build app and generate routes

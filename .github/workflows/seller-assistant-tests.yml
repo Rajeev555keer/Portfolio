@@ -45,7 +45,7 @@ jobs:
           node-version: "22"
           cache: npm
       - name: Install dependencies
-        run: npm ci --no-audit --no-fund
+        run: npm install --no-audit --no-fund
       - name: Seller Assistant unit and API tests
         run: npm run test:seller
       - name: Production bundle build

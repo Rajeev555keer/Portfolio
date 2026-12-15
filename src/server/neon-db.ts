@@ -178,12 +178,13 @@ export async function neonDatabase<T>(
   const url = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.NEON_DATABASE_URL;
   if (!url) throw new Error("Transactional database connection is missing. Set DATABASE_URL for the Preview branch.");
   const pool = new Pool({ connectionString: url, max: 1, connectionTimeoutMillis: 10000 });
-  let client: Awaited<ReturnType<typeof pool.connect>> | undefined;
+  let release: (() => void) | undefined;
   try {
-    client = await pool.connect();
+    const client = await pool.connect();
+    release = () => client.release();
     const query: SqlClient = {
       query: async (statement, params) => {
-        const result = await client!.query(statement, params);
+        const result = await client.query(statement, params);
         return { rows: result.rows as Record<string, unknown>[] };
       },
     };
@@ -199,7 +200,7 @@ export async function neonDatabase<T>(
       : undefined;
     return await executeNeonSnapshot(query, schema, fn, importPreviewBlob);
   } finally {
-    client?.release();
+    release?.();
     await pool.end();
   }
 }

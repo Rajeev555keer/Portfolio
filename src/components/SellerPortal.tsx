@@ -78,8 +78,8 @@ export default function SellerPortal(){
     }).catch(e=>setError(e instanceof Error?e.message:"Could not sign in."))
       .finally(()=>setBusy(false));
   }
-  async function suggestProduct(){
-    if(!file){setError("Select your product file before generating suggestions.");return}
+  async function suggestProduct(selectedFile:File|null=file){
+    if(!selectedFile){setError("Select your product file before generating suggestions.");return}
     const form=productForm.current;
     if(!form)return;
     const fields=new FormData(form);
@@ -88,7 +88,7 @@ export default function SellerPortal(){
       const response=await fetch("/api/seller-assistant",{
         method:"POST",credentials:"same-origin",cache:"no-store",
         headers:{"Content-Type":"application/json","X-PreStore-Seller-AI":"1"},
-        body:JSON.stringify({fileName:file.name,editor:fields.get("tool"),brief:fields.get("aiBrief")||""}),
+        body:JSON.stringify({fileName:selectedFile.name,editor:fields.get("tool"),brief:fields.get("aiBrief")||""}),
       });
       const result: {suggestion?:SellerDraft;source?:string;remaining?:number;error?:string} = await response.json();
       if(!response.ok || !result.suggestion)throw Error(result.error||"Unable to generate a draft.");
@@ -189,7 +189,7 @@ export default function SellerPortal(){
         <label>Editing software<select name="tool">{Object.entries(editorLabels).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label></div>
         <label>Price in INR (₹29–₹50,000)<input type="number" name="price" min="29" max="50000" step="1" required defaultValue={499}/></label>
         <label>Search tags (up to 8, separated by commas)<input name="tags" maxLength={240} placeholder="cinematic, color grading, reels"/></label>
-        <label>Product file (up to 200 MB)<input type="file" ref={fieldFile} required accept=".zip,.rar,.7z,.cube,.prfpset,.mogrt,.ffx,.drfx,.pdf,.mp4,.webm,.mov" onChange={e=>{setFile(e.target.files?.[0]??null);setAiRange(null);setAiMessage("")}}/></label>
+        <label>Product file (up to 200 MB)<input type="file" ref={fieldFile} required accept=".zip,.rar,.7z,.cube,.prfpset,.mogrt,.ffx,.drfx,.pdf,.mp4,.webm,.mov" onChange={e=>{const picked=e.target.files?.[0]??null;setFile(picked);setAiRange(null);setAiMessage("");if(picked)void suggestProduct(picked)}}/></label>
         <label>Optional real product demo (MP4/WebM, max 30 MB)<input type="file" accept=".mp4,.webm,video/mp4,video/webm" onChange={e=>setDemo(e.target.files?.[0]??null)}/></label>
         <div className="ps-market-panel"><h3>✨ AI Seller Assistant</h3><p className="ps-market-note">Automatically suggest title, description, category, tags and a starting price based on the filename and your notes. AI cannot inspect the contents of your file.</p>
           <label>Product notes for AI (optional)<textarea name="aiBrief" maxLength={450} rows={2} placeholder="What is this editing product for? Only share non-private details."/></label>

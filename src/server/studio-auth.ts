@@ -32,7 +32,7 @@ export function session(req: Request) {
     .map((s) => s.trim())
     .find((s) => s.startsWith(key))
     ?.slice(key.length);
-  return digest(token ?? "");
+  return digest(token && token.length <= 128 && /^[A-Za-z0-9_-]+$/.test(token) ? token : "");
 }
 function derive(password: string, salt: string) {
   return new Promise<Buffer>((resolve, reject) =>
@@ -74,7 +74,7 @@ export async function authenticate(db: DB, req: Request, input: unknown, registe
       db.prepare("SELECT 1 FROM attempts WHERE bucket=? AND hits>=6 AND until>?").get(bucket, now)
     )
       throw new StudioError("Try again later.", 429);
-    if (db.prepare("SELECT 1 FROM users WHERE email=?").get(data.email))
+    if (db.prepare("SELECT 1 FROM users WHERE lower(email)=?").get(data.email))
       throw new StudioError(
         "Account unavailable. Sign in or use your invitation in Projects.",
         409,
@@ -90,9 +90,11 @@ export async function authenticate(db: DB, req: Request, input: unknown, registe
     ).run(buyer, data.email, name, digest(data.code), now + 60000);
     db.prepare("INSERT INTO shoppers(person) VALUES(?)").run(buyer);
   }
-  const row = db.prepare("SELECT * FROM users WHERE email=?").get(data.email);
-  const [salt, stored] = String(row?.password || "").split(".");
-  const hash = await derive(data.password, data.code || !salt ? code() : salt);
+  const row = db.prepare("SELECT * FROM users WHERE lower(email)=?").get(data.email);
+  const [salt = "", stored = ""] = String(row?.password || "").split(".");
+  // Corrupt scrypt records must reject login, never crash timingSafeEqual.
+  const validPasswordRecord = /^[A-Za-z0-9_-]{12,120}$/.test(salt) && /^[0-9a-f]{128}$/i.test(stored);
+  const hash = await derive(data.password, data.code || !validPasswordRecord ? code() : salt);
   let id: string | undefined;
   if (data.code) {
     const proof = digest(data.code);
@@ -130,7 +132,7 @@ export async function authenticate(db: DB, req: Request, input: unknown, registe
       );
       db.prepare("DELETE FROM sessions WHERE person=?").run(id);
     }
-  } else if (row?.enabled && stored && timingSafeEqual(hash, Buffer.from(stored, "hex")))
+  } else if (row?.enabled && validPasswordRecord && timingSafeEqual(hash, Buffer.from(stored, "hex")))
     id = String(row.id);
   db.prepare("DELETE FROM attempts WHERE until<=?").run(now);
   if (!id) {

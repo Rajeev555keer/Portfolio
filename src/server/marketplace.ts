@@ -319,7 +319,7 @@ export async function marketplace(req: Request) {
       check(user,"Sign in to manage a seller account.",401);
       const extra=await mutate(db,user,body);
       return reply({...state(db,user),...extra});
-    });
+    }, !post ? 8 : 0);
   }catch(e){
     if(e instanceof StudioError)return reply({error:e.message},e.status);
     if(e instanceof z.ZodError||e instanceof SyntaxError)return reply({error:"Check the form values."},400);

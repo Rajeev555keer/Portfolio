@@ -77,12 +77,8 @@ jobs:
           # Repeatedly mutate the disposable login-attempt ledger to distinguish
           # stale snapshot errors from a one-time first-write collision.
           for i in 1 2 3 4; do
-            status="$(curl --silent --show-error --max-time 25 --output "$result" --write-out "%{http_code}" \\
-              --request POST "$url/api/studio" \\
-              --header "Origin: $url" \\
-              --header "Content-Type: application/json" \\
-              --header "X-RK-Studio: 1" \\
-              --data "{\\"action\\":\\"login\\",\\"email\\":\\"probe-$GITHUB_RUN_ID-$i@example.invalid\\",\\"password\\":\\"NotAnActualUserPassword1234\\"}")"
+            payload="$(printf '{"action":"login","email":"probe-%s-%s@example.invalid","password":"NotAnActualUserPassword1234"}' "$GITHUB_RUN_ID" "$i")"
+            status="$(curl --silent --show-error --max-time 25 --output "$result" --write-out "%{http_code}" --request POST "$url/api/studio" --header "Origin: $url" --header "Content-Type: application/json" --header "X-RK-Studio: 1" --data "$payload")"
             echo "Sequential write $i: HTTP $status"
             if [ "$status" != "401" ]; then
               head -c 220 "$result"

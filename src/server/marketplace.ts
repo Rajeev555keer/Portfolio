@@ -4,6 +4,7 @@ import { head, issueSignedToken, presignUrl, getDownloadUrl } from "@vercel/blob
 import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
 import { authorize, type User } from "./studio-auth.ts";
 import { database, StudioError, type DB } from "./studio-db.ts";
+import { cleanTags } from "../lib/seller-draft.ts";
 
 const uuid = z.string().uuid();
 const validFile = /^assets\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,72}\.(zip|rar|7z|cube|prfpset|mogrt|ffx|drfx|pdf|mp4|webm|mov)$/i;
@@ -182,6 +183,7 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
         name:z.string().trim().min(4).max(100),description:z.string().trim().min(30).max(1000),
         kind:kinds,tool:tools,price:z.number().int().min(29).max(50000),
         file:z.string().regex(validFile),rights:z.literal(true),
+        tags:z.array(z.string().trim().min(2).max(30)).max(8).optional(),
       }).parse(b);
       const count=Number(db.prepare("SELECT COUNT(*) AS n FROM seller_products WHERE seller=?").get(user.id)?.n??0);
       check(count<60,"Seller listing limit reached.",429);
@@ -198,6 +200,7 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
         .run(id,"","Digital editing asset submitted by seller",demo,uploaded.size);
       db.prepare("INSERT INTO seller_products(product,seller,status,created,updated) VALUES(?,?,'pending',?,?)")
         .run(id,user.id,now,now);
+      db.prepare("INSERT INTO seller_product_tags(product,tags) VALUES(?,?)").run(id,JSON.stringify(cleanTags(v.tags??[])));
       db.prepare("INSERT INTO product_releases(product,version,notes,created) VALUES(?,'1.0','Seller original',?)").run(id,now);
       db.prepare("INSERT INTO library_settings(product,guide,licensing,revision) VALUES(?,'Follow the creator installation instructions.','none',1)").run(id);
       return {product:id};

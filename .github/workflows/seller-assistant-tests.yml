@@ -1,0 +1,57 @@
+name: Seller Assistant Tests
+
+on:
+  push:
+    branches:
+      - feature/prestore-ai-seller-assistant
+    paths:
+      - "src/components/SellerPortal.tsx"
+      - "src/lib/seller-draft.ts"
+      - "src/lib/chat-privacy.ts"
+      - "src/server/seller-ai.ts"
+      - "src/server/seller-assistant.ts"
+      - "src/server/marketplace.ts"
+      - "src/routes/api.seller-assistant.ts"
+      - "src/server/studio-db.ts"
+      - "src/server/studio-auth.ts"
+      - "tests/seller-ai.test.mjs"
+      - "tests/seller-assistant-api.test.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/seller-assistant-tests.yml"
+  pull_request:
+    paths:
+      - "src/**"
+      - "tests/seller-ai.test.mjs"
+      - "tests/seller-assistant-api.test.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/seller-assistant-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  seller-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Seller Assistant unit and API tests
+        run: npm run test:seller
+      - name: Production bundle build
+        run: npm run build
+      - name: TypeScript check after route generation
+        run: npx tsc --noEmit
+      - name: Seller Assistant functional lint
+        run: |
+          npx eslint src/lib/seller-draft.ts src/server/seller-ai.ts src/server/seller-assistant.ts src/server/marketplace.ts src/components/SellerPortal.tsx src/routes/api.seller-assistant.ts --rule "prettier/prettier: off"

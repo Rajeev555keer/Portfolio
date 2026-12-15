@@ -106,6 +106,13 @@ CREATE TABLE IF NOT EXISTS seller_products(
   note TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, updated INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS seller_product_owner ON seller_products(seller,status);
+CREATE TABLE IF NOT EXISTS seller_product_tags(
+  product TEXT PRIMARY KEY REFERENCES products(id), tags TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS seller_ai_daily(
+  seller TEXT NOT NULL REFERENCES users(id), day TEXT NOT NULL, uses INTEGER NOT NULL CHECK(uses >= 0),
+  PRIMARY KEY(seller,day)
+);
 CREATE TABLE IF NOT EXISTS seller_sales(
   receipt TEXT PRIMARY KEY REFERENCES payments(id), seller TEXT NOT NULL REFERENCES users(id),
   product TEXT NOT NULL REFERENCES products(id), gross INTEGER NOT NULL, rate INTEGER NOT NULL,

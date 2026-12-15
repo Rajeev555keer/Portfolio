@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { randomUUID } from "node:crypto";
 import { get, head, put, del } from "@vercel/blob";
+import { database } from "../server/studio-db.ts";
 // Temporary Preview-only diagnostic. Does not read the customer database.
 async function smoke() {
   const headers = {"Cache-Control":"private, no-store","X-Robots-Tag":"noindex"};
@@ -27,6 +28,12 @@ async function smoke() {
     phase = "get-second";
     const updated = await get(path,{access:"private",useCache:false});
     checks.updatedContents = Boolean(updated && await new Response(updated.stream).text() === "second");
+    phase = "database-one-write";
+    // Disposable, non-PII row in the isolated preview database for a real DB save test.
+    await database(async db => {
+      db.prepare("INSERT INTO attempts(bucket,hits,until) VALUES(?,1,0)").run("storage-smoke-" + randomUUID());
+    });
+    checks.databaseSave = true;
     return Response.json({status:"ok",checks},{headers});
   } catch (error) {
     return Response.json({status:"failed",phase,checks,cause:error instanceof Error?error.name:"unknown"},{headers});

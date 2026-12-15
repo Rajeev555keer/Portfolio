@@ -1,0 +1,196 @@
+import { DatabaseSync } from "node:sqlite";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { get } from "@vercel/blob";
+import { Pool } from "@neondatabase/serverless";
+
+// Compatibility transaction adapter: native PostgreSQL holds the durable
+// account/catalogue snapshot AND relational projections of critical tables.
+// Existing synchronous SQLite business rules can be migrated incrementally.
+// Never share or cache an open connection across serverless invocations.
+type SqlClient = {
+  query: (statement: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
+};
+
+const sqlSchema = `
+CREATE TABLE IF NOT EXISTS prestore_state (
+  id smallint PRIMARY KEY CHECK (id = 1),
+  image bytea,
+  generation bigint NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS prestore_users (
+  id text PRIMARY KEY, email text UNIQUE NOT NULL,
+  name text NOT NULL, role text NOT NULL CHECK (role IN ('client','admin')),
+  record jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS prestore_sessions (
+  token text PRIMARY KEY,
+  person text NOT NULL REFERENCES prestore_users(id) ON DELETE CASCADE,
+  expires bigint NOT NULL,
+  record jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS prestore_sellers (
+  person text PRIMARY KEY REFERENCES prestore_users(id) ON DELETE CASCADE,
+  seller_id text UNIQUE NOT NULL,
+  status text NOT NULL CHECK (status IN ('pending','approved','rejected','suspended')),
+  record jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS prestore_products (
+  id text PRIMARY KEY,
+  active boolean NOT NULL,
+  file_path text NOT NULL,
+  record jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS prestore_seller_products (
+  product text PRIMARY KEY REFERENCES prestore_products(id) ON DELETE CASCADE,
+  seller text NOT NULL REFERENCES prestore_sellers(person) ON DELETE CASCADE,
+  status text NOT NULL CHECK (status IN ('pending','approved','rejected','withdrawn')),
+  record jsonb NOT NULL
+);
+`;
+
+// Rebuild the queryable PostgreSQL account, session, product and moderation
+// tables in the SAME transaction that commits the SQLite compatibility image.
+// This prevents half-published listings and stale seller approval metadata.
+async function projectRelationalTables(sql: SqlClient, db: DatabaseSync) {
+  await sql.query(`
+    DELETE FROM prestore_seller_products;
+    DELETE FROM prestore_sessions;
+    DELETE FROM prestore_sellers;
+    DELETE FROM prestore_products;
+    DELETE FROM prestore_users;
+  `);
+
+  const tables = [
+    {
+      source: "users",
+      statement: `INSERT INTO prestore_users(id,email,name,role,record)
+        SELECT j->>'id', lower(j->>'email'), j->>'name', j->>'role', j
+        FROM jsonb_array_elements($1::jsonb) AS j`,
+    },
+    {
+      source: "sessions",
+      statement: `INSERT INTO prestore_sessions(token,person,expires,record)
+        SELECT j->>'token', j->>'person', (j->>'expires')::bigint, j
+        FROM jsonb_array_elements($1::jsonb) AS j`,
+    },
+    {
+      source: "sellers",
+      statement: `INSERT INTO prestore_sellers(person,seller_id,status,record)
+        SELECT j->>'person', j->>'sellerId', j->>'status', j
+        FROM jsonb_array_elements($1::jsonb) AS j`,
+    },
+    {
+      source: "products",
+      statement: `INSERT INTO prestore_products(id,active,file_path,record)
+        SELECT j->>'id', (j->>'active')::int <> 0, j->>'file', j
+        FROM jsonb_array_elements($1::jsonb) AS j`,
+    },
+    {
+      source: "seller_products",
+      statement: `INSERT INTO prestore_seller_products(product,seller,status,record)
+        SELECT j->>'product', j->>'seller', j->>'status', j
+        FROM jsonb_array_elements($1::jsonb) AS j`,
+    },
+  ];
+  for (const table of tables) {
+    const records = db.prepare(`SELECT * FROM "${table.source}"`).all();
+    await sql.query(table.statement, [JSON.stringify(records)]);
+  }
+}
+
+/** One serializable transaction for all account, product and approval changes.
+ * Row/advisory locks are held while the legacy synchronous callback executes.
+ * On any failure the SQL transaction rolls back, without a partial snapshot.
+ */
+export async function executeNeonSnapshot<T>(
+  sql: SqlClient,
+  schema: string,
+  fn: (db: DatabaseSync) => Promise<T>,
+  legacyImage?: Uint8Array,
+): Promise<T> {
+  const dir = mkdtempSync(join(tmpdir(), "prestore-pg-"));
+  const localPath = join(dir, "snapshot.sqlite");
+  let database: DatabaseSync | undefined;
+  let started = false;
+  try {
+    await sql.query("BEGIN");
+    started = true;
+    // Same advisory lock on every instance: never race to initialize schema.
+    await sql.query("SELECT pg_advisory_xact_lock(732034556197::bigint)");
+    await sql.query(sqlSchema);
+    await sql.query("INSERT INTO prestore_state(id) VALUES(1) ON CONFLICT(id) DO NOTHING");
+    const result = await sql.query("SELECT image FROM prestore_state WHERE id=1 FOR UPDATE");
+    if (result.rows.length !== 1) throw new Error("Transactional state is missing.");
+    const image = result.rows[0].image;
+    let seeded = false;
+    if (image) {
+      const data = image as Uint8Array;
+      writeFileSync(localPath, Buffer.from(data));
+    } else if (legacyImage?.length) {
+      writeFileSync(localPath, legacyImage);
+      seeded = true;
+    }
+    database = new DatabaseSync(localPath);
+    database.exec(schema);
+    const response = await fn(database);
+    const changed = Number(database.prepare("SELECT total_changes() AS n").get()?.n) > 0;
+    if (changed || seeded) {
+      database.close();
+      database = undefined;
+      const data = readFileSync(localPath);
+      await projectRelationalTables(sql, new DatabaseSync(localPath));
+      // The relational projections and canonical snapshot commit atomically.
+      await sql.query(
+        "UPDATE prestore_state SET image=$1, generation=generation+1, updated_at=now() WHERE id=1",
+        [data],
+      );
+    }
+    await sql.query("COMMIT");
+    started = false;
+    return response;
+  } catch (error) {
+    if (started) {
+      try { await sql.query("ROLLBACK"); } catch { /* preserve original failure */ }
+    }
+    throw error;
+  } finally {
+    database?.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export async function neonDatabase<T>(
+  schema: string,
+  fn: (db: DatabaseSync) => Promise<T>,
+): Promise<T> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("Transactional database connection is missing.");
+  const pool = new Pool({ connectionString: url, max: 1, connectionTimeoutMillis: 10000 });
+  let client: Awaited<ReturnType<typeof pool.connect>> | undefined;
+  try {
+    client = await pool.connect();
+    const query: SqlClient = {
+      query: async (statement, params) => {
+        const result = await client!.query(statement, params);
+        return { rows: result.rows as Record<string, unknown>[] };
+      },
+    };
+    let legacyImage: Uint8Array | undefined;
+    if (process.env.PRESTORE_NEON_IMPORT_PREVIEW_BLOB === "1" &&
+        process.env.VERCEL_ENV === "preview") {
+      // Import only from the separate Preview Blob store, never Production.
+      // The Postgres snapshot, if present, always takes precedence.
+      const old = await get("studio/v1.sqlite", { access: "private", useCache: false });
+      if (old?.statusCode === 200) {
+        legacyImage = new Uint8Array(await new Response(old.stream).arrayBuffer());
+      }
+    }
+    return await executeNeonSnapshot(query, schema, fn, legacyImage);
+  } finally {
+    client?.release();
+    await pool.end();
+  }
+}

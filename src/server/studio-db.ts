@@ -100,6 +100,10 @@ CREATE TABLE IF NOT EXISTS sellers(
 CREATE TABLE IF NOT EXISTS seller_uploads(
   path TEXT PRIMARY KEY, seller TEXT NOT NULL REFERENCES users(id), created INTEGER NOT NULL
 );
+-- A conservative B2 upload allocation ledger; reservations remain counted even if abandoned.
+CREATE TABLE IF NOT EXISTS seller_b2_budget(
+  path TEXT PRIMARY KEY, bytes INTEGER NOT NULL CHECK(bytes>0), created INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS seller_products(
   product TEXT PRIMARY KEY REFERENCES products(id), seller TEXT NOT NULL REFERENCES users(id),
   status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected','withdrawn')),

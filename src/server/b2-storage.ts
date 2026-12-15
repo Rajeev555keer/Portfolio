@@ -71,7 +71,7 @@ export function signS3Url(
     ["X-Amz-Expires", String(expiresIn)],
     ["X-Amz-SignedHeaders", signedHeaders],
   ].map(([k, v]) => [awsEncode(k), awsEncode(v)] as const)
-    .sort(([a, va], [b, vb]) => a.localeCompare(b) || va.localeCompare(vb))
+    .sort(([a, va], [b, vb]) => a < b ? -1 : a > b ? 1 : va < vb ? -1 : va > vb ? 1 : 0)
     .map(([k, v]) => `${k}=${v}`).join("&");
   const canonicalHeaders = (contentLength === undefined ? "" : `content-length:${contentLength}\n`) +
     `host:${url.host}\n`;

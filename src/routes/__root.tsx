@@ -163,8 +163,11 @@ function RootShell({ children }: { children: ReactNode }) {
   const appRoute = useRouterState({
     select: ({ location }) =>
       location.pathname.startsWith("/product/") ||
+      location.pathname.startsWith("/creator/") ||
       [
         "/store",
+        "/marketplace",
+        "/seller",
         "/library",
         "/profile",
         "/refunds",

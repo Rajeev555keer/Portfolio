@@ -5,9 +5,10 @@ import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
 import { authorize, type User } from "./studio-auth.ts";
 import { database, StudioError, type DB } from "./studio-db.ts";
 import { cleanTags } from "../lib/seller-draft.ts";
+import { b2UploadUrl, b2DownloadUrl, hasB2Storage, inspectB2Asset, isB2Asset, newB2Asset, MAX_B2_ASSET_BYTES } from "./b2-storage.ts";
 
 const uuid = z.string().uuid();
-const validFile = /^assets\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,72}\.(zip|rar|7z|cube|prfpset|mogrt|ffx|drfx|pdf|mp4|webm|mov)$/i;
+const validFile = /^(?:b2:)?assets\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,72}\.(zip|rar|7z|cube|prfpset|mogrt|ffx|drfx|pdf|mp4|webm|mov)$/i;
 const validExt = /\.(zip|rar|7z|cube|prfpset|mogrt|ffx|drfx|pdf|mp4|webm|mov)$/i;
 const validDemo = /^demos\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,72}\.(mp4|webm)$/;
 const days30 = () => new Date(Date.now()-30*86400000).toISOString().slice(0,10);
@@ -107,24 +108,32 @@ function mustBeSeller(db: DB, user: User) {
   const row = db.prepare("SELECT status FROM sellers WHERE person=?").get(user.id);
   check(row?.status === "approved", "Your seller account needs approval.", 403);
 }
-async function createUpload(db: DB, user: User, raw: unknown) {
+async function createUpload(db: DB, user: User, raw: unknown, sizeRaw?: unknown) {
   mustBeSeller(db, user);
   const name = z.string().min(4).max(200).parse(raw);
   check(validExt.test(name), "Unsupported file. Upload a digital editing file.", 400);
   const dot = name.lastIndexOf(".");
   const safe = name.slice(0,dot).replace(/[^A-Za-z0-9_-]+/g,"-").slice(0,64) || "file";
-  const path = "assets/" + randomUUID() + "/" + safe + name.slice(dot).toLowerCase();
+  const path = hasB2Storage()
+    ? newB2Asset(name)
+    : "assets/" + randomUUID() + "/" + safe + name.slice(dot).toLowerCase();
   check(validFile.test(path), "Unsupported file type.");
   const today = Date.now() - 86400000;
   const count = Number(db.prepare("SELECT COUNT(*) AS n FROM seller_uploads WHERE seller=? AND created>?").get(user.id,today)?.n ?? 0);
   check(count < 15, "Daily upload limit reached.", 429);
+  if (isB2Asset(path)) {
+    const size = z.number().int().min(1).max(MAX_B2_ASSET_BYTES).parse(sizeRaw);
+    const uploadUrl = b2UploadUrl(path, size);
+    db.prepare("INSERT INTO seller_uploads(path,seller,created) VALUES(?,?,?)").run(path,user.id,Date.now());
+    return { uploadUrl, path, type:"application/octet-stream", storage:"b2" };
+  }
   const token = await generateClientTokenFromReadWriteToken({
     pathname: path, maximumSizeInBytes: 200 * 1024 * 1024,
     allowedContentTypes: ["application/octet-stream"], addRandomSuffix: false,
     allowOverwrite: false, validUntil: Date.now() + 3600000,
   });
   db.prepare("INSERT INTO seller_uploads(path,seller,created) VALUES(?,?,?)").run(path,user.id,Date.now());
-  return { token, path, type:"application/octet-stream" };
+  return { token, path, type:"application/octet-stream", storage:"blob" };
 }
 async function createDemoUpload(db: DB,user:User,raw:unknown){
   mustBeSeller(db,user);
@@ -138,6 +147,11 @@ async function createDemoUpload(db: DB,user:User,raw:unknown){
   });
   db.prepare("INSERT INTO seller_uploads(path,seller,created) VALUES(?,?,?)").run(path,user.id,Date.now());
   return {token,path,type};
+}
+async function uploadedAsset(path: string) {
+  if (!isB2Asset(path)) return head(path);
+  const file = await inspectB2Asset(path);
+  return file ? { pathname: path, size: file.size, contentType: file.contentType } : null;
 }
 async function validateDemo(db:DB,user:User,raw:unknown){
   if(!raw)return "";
@@ -163,7 +177,7 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
         .run(user.id,"PS-"+randomBytes(6).toString("hex").toUpperCase(),v.brand,v.bio,now,now);
       return {};
     }
-    case "sellerUpload": return createUpload(db,user,b.name);
+    case "sellerUpload": return createUpload(db,user,b.name,b.size);
     case "sellerDemoUpload": return createDemoUpload(db,user,b.name);
     case "sellerVerification": {
       check(user.role==="client","Seller account required.",403);
@@ -189,8 +203,8 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
       check(count<60,"Seller listing limit reached.",429);
       check(!!db.prepare("SELECT 1 FROM seller_uploads WHERE path=? AND seller=?").get(v.file,user.id),"Upload the file from your own seller account.",403);
       check(!db.prepare("SELECT 1 FROM products WHERE file=?").get(v.file),"File already listed.",409);
-      const uploaded=await head(v.file);
-      check(uploaded.pathname===v.file && uploaded.size>0 && uploaded.size<=200*1024*1024,
+      const uploaded=await uploadedAsset(v.file);
+      check(uploaded && uploaded.pathname===v.file && uploaded.size>0 && uploaded.size<=MAX_B2_ASSET_BYTES,
         "Complete the private file upload before submitting.");
       const demo=await validateDemo(db,user,b.demo);
       const id=randomUUID();
@@ -231,8 +245,8 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
       check(row && ["pending","approved","rejected"].includes(String(row.status)),"Seller product not found.",404);
       if(status==="approved"){
         check(row.sellerStatus==="approved","Approve the seller first.",409);
-        const file=await head(String(row.file));
-        check(file.pathname===row.file&&file.size>0,"Seller file is unavailable.",409);
+        const file=await uploadedAsset(String(row.file));
+        check(file && file.pathname===row.file&&file.size>0,"Seller file is unavailable.",409);
       }
       db.prepare("UPDATE products SET active=? WHERE id=?").run(status==="approved"?1:0,product);
       db.prepare("UPDATE seller_products SET status=?,note=?,updated=? WHERE product=?").run(status,note,now,product);
@@ -261,6 +275,7 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
       const product=uuid.parse(b.product);
       const row=db.prepare("SELECT p.file FROM products p JOIN seller_products sp ON sp.product=p.id WHERE p.id=?").get(product);
       check(row && validFile.test(String(row.file)),"Seller file not found.",404);
+      if(isB2Asset(row.file)) return {reviewUrl:b2DownloadUrl(String(row.file),300)};
       const token=await issueSignedToken({pathname:String(row.file),operations:["get"],validUntil:now+300000});
       const signed=await presignUrl(token,{operation:"get",pathname:String(row.file),access:"private"});
       return {reviewUrl:getDownloadUrl(signed.presignedUrl)};

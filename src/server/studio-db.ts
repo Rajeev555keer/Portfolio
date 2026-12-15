@@ -172,6 +172,10 @@ export async function database<T>(fn: (db: DB) => Promise<T>, conflictRetries = 
   // atomically in Neon. No Preview credentials => keep existing Blob backend,
   // never silently switch production or share its database.
   if (process.env.PRESTORE_DB_PROVIDER === "neon") {
+    // This rollout is intentionally Preview-only until a reviewed production
+    // migration with backup, reconciliation, and rollback has been approved.
+    if (process.env.VERCEL_ENV === "production")
+      throw new StudioError("Transactional database rollout is not enabled in Production.", 503);
     const { neonDatabase } = await import("./neon-db.ts");
     return neonDatabase(schema, fn);
   }

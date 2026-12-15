@@ -168,7 +168,9 @@ export type DB = DatabaseSync;
 export async function database<T>(fn: (db: DB) => Promise<T>) {
   const fixture =
     !process.env.VERCEL && process.env.NODE_ENV !== "production" && process.env.RK_STUDIO_TEST_FILE;
-  if (!fixture && !process.env.BLOB_READ_WRITE_TOKEN)
+  // Connected Blob stores may use short-lived Vercel OIDC credentials (BLOB_STORE_ID)
+  // instead of the legacy read-write token. Keep either mode supported.
+  if (!fixture && !process.env.BLOB_READ_WRITE_TOKEN && !process.env.BLOB_STORE_ID)
     throw new StudioError("Cloud storage is unavailable.", 503);
   const dir = mkdtempSync(join(tmpdir(), "rk-"));
   const path = join(dir, "studio.sqlite");

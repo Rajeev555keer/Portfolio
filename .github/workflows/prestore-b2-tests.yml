@@ -85,3 +85,12 @@ jobs:
               exit 1
             fi
           done
+          # Test signup on isolated Preview database using a disposable account.
+          new_email="probe-register-$GITHUB_RUN_ID@example.invalid"
+          payload="$(printf '{"action":"register","programme":"seller","name":"Preview Storage Test","email":"%s","password":"NotAnActualUserPassword1234"}' "$new_email")"
+          signup="$(curl --silent --show-error --max-time 35 --output "$result" --write-out "%{http_code}" --request POST "$url/api/studio" --header "Origin: $url" --header "Content-Type: application/json" --header "X-RK-Studio: 1" --data "$payload")"
+          echo "Disposable seller registration returned HTTP $signup"
+          if [ "$signup" != "200" ]; then
+            head -c 220 "$result"
+            exit 1
+          fi

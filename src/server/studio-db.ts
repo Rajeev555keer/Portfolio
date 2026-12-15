@@ -168,6 +168,13 @@ export type DB = DatabaseSync;
 // Auth requests can be repeated after an optimistic Blob write race: failed snapshots
 // never commit. Do not automatically retry payments, uploads or other side effects.
 export async function database<T>(fn: (db: DB) => Promise<T>, conflictRetries = 0): Promise<T> {
+  // All Preview auth, seller approvals, product and order state can be committed
+  // atomically in Neon. No Preview credentials => keep existing Blob backend,
+  // never silently switch production or share its database.
+  if (process.env.PRESTORE_DB_PROVIDER === "neon") {
+    const { neonDatabase } = await import("./neon-db.ts");
+    return neonDatabase(schema, fn);
+  }
   for (let attempt = 0; ; attempt++) {
     try {
       return await databaseOnce(fn);

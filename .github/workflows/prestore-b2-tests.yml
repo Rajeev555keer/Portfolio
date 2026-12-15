@@ -74,3 +74,18 @@ jobs:
             exit 1
           fi
           echo "Invalid credentials correctly rejected (HTTP 401)."
+          # Repeatedly mutate the disposable login-attempt ledger to distinguish
+          # stale snapshot errors from a one-time first-write collision.
+          for i in 1 2 3 4; do
+            status="$(curl --silent --show-error --max-time 25 --output "$result" --write-out "%{http_code}" \\
+              --request POST "$url/api/studio" \\
+              --header "Origin: $url" \\
+              --header "Content-Type: application/json" \\
+              --header "X-RK-Studio: 1" \\
+              --data "{\\"action\\":\\"login\\",\\"email\\":\\"probe-$GITHUB_RUN_ID-$i@example.invalid\\",\\"password\\":\\"NotAnActualUserPassword1234\\"}")"
+            echo "Sequential write $i: HTTP $status"
+            if [ "$status" != "401" ]; then
+              head -c 220 "$result"
+              exit 1
+            fi
+          done

@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, BadgeCheck, CircleAlert, CircleCheck, Download, 
 import { requestStudio } from "@/lib/studio-api";
 import { money } from "@/lib/studio";
 import { SellerInsights, SellerTrustAdmin } from "./SellerTrust";
+import type { SellerDraft } from "@/lib/seller-draft";
 
 type Seller = { sellerId:string; brand:string; bio:string; status:"pending"|"approved"|"rejected"|"suspended"; note:string };
 type SellerProduct = { id:string; name:string; description:string; kind:string; tool:string; price:number; status:string; note:string; views30?:number; salesCount?:number };
@@ -46,6 +47,10 @@ export default function SellerPortal(){
   const [demo,setDemo]=useState<File|null>(null);
   const [register,setRegister]=useState(false);
   const [rateInput,setRateInput]=useState("10");
+  const [aiBusy,setAiBusy]=useState(false);
+  const [aiMessage,setAiMessage]=useState("");
+  const [aiRange,setAiRange]=useState<{min:number;max:number}|null>(null);
+  const productForm=useRef<HTMLFormElement>(null);
   const active=useRef(true);
   const fieldFile=useRef<HTMLInputElement>(null);
   useEffect(()=>{active.current=true;void reload();return()=>{active.current=false}},[]);
@@ -72,6 +77,31 @@ export default function SellerPortal(){
       setRegister(false);await reload();
     }).catch(e=>setError(e instanceof Error?e.message:"Could not sign in."))
       .finally(()=>setBusy(false));
+  }
+  async function suggestProduct(){
+    if(!file){setError("Select your product file before generating suggestions.");return}
+    const form=productForm.current;
+    if(!form)return;
+    const fields=new FormData(form);
+    setAiBusy(true);setAiMessage("");setAiRange(null);setError("");
+    try{
+      const response=await fetch("/api/seller-assistant",{
+        method:"POST",credentials:"same-origin",cache:"no-store",
+        headers:{"Content-Type":"application/json","X-PreStore-Seller-AI":"1"},
+        body:JSON.stringify({fileName:file.name,editor:fields.get("tool"),brief:fields.get("aiBrief")||""}),
+      });
+      const result: {suggestion?:SellerDraft;source?:string;remaining?:number;error?:string} = await response.json();
+      if(!response.ok || !result.suggestion)throw Error(result.error||"Unable to generate a draft.");
+      const draft=result.suggestion;
+      (form.elements.namedItem("name") as HTMLInputElement).value=draft.title;
+      (form.elements.namedItem("description") as HTMLTextAreaElement).value=draft.description;
+      (form.elements.namedItem("kind") as HTMLSelectElement).value=draft.category;
+      (form.elements.namedItem("price") as HTMLInputElement).value=String(draft.price);
+      (form.elements.namedItem("tags") as HTMLInputElement).value=draft.tags.join(", ");
+      setAiRange({min:draft.priceMin,max:draft.priceMax});
+      setAiMessage("Suggestions added. Review and edit everything before submitting. "+(result.remaining!==undefined?result.remaining+" AI requests left today.":""));
+    }catch(e){setError(e instanceof Error?e.message:"AI suggestions are unavailable. Enter details manually.")}
+    finally{setAiBusy(false)}
   }
   async function createProduct(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
@@ -100,10 +130,11 @@ export default function SellerPortal(){
       const created=await send({
         action:"sellerProduct",demo:demoPath, name:form.get("name"),description:form.get("description"),
         kind:form.get("kind"),tool:form.get("tool"),price:Number(form.get("price")),
+        tags:String(form.get("tags")||"").split(",").map(x=>x.trim()).filter(Boolean),
         file:session.path,rights:form.get("rights")==="on"
       });
       setData(created);setNotice("Product sent for admin review. It is not public yet.");
-      setFile(null);setDemo(null);setProgress(0);formElement.reset();
+      setFile(null);setDemo(null);setProgress(0);setAiMessage("");setAiRange(null);formElement.reset();
       if(fieldFile.current)fieldFile.current.value="";
     }catch(err){setError(err instanceof Error?err.message:"Unable to submit product.")}
     finally{setBusy(false)}
@@ -151,17 +182,24 @@ export default function SellerPortal(){
     <div className="ps-market-stats"><div><small>Earned (all verified sales)</small><strong>{money(earnings)}</strong></div><div><small>Marked externally paid</small><strong>{money(settled)}</strong></div><div><small>Unsettled</small><strong>{money(earnings-settled)}</strong></div></div>
     {seller.status==="approved"&&<section className="ps-market-panel"><h2><FileUp/> Upload an editing product</h2>
       <p>Select a private digital asset. Products stay hidden until admin reviews and approves them. Price includes {data.rate}% PreStore commission.</p>
-      <form className="ps-market-form" onSubmit={e=>void createProduct(e)}>
+      <form ref={productForm} className="ps-market-form" onSubmit={e=>void createProduct(e)}>
         <label>Product title<input name="name" required minLength={4} maxLength={100} placeholder="Cinematic LUT Pack"/></label>
         <label>Description<textarea name="description" required minLength={30} maxLength={1000} rows={4} placeholder="Describe files, editor compatibility and what buyers receive."/></label>
         <div className="ps-market-columns"><label>Product category<select name="kind">{kinds.map(k=><option key={k} value={k}>{k}</option>)}</select></label>
         <label>Editing software<select name="tool">{Object.entries(editorLabels).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label></div>
         <label>Price in INR (₹29–₹50,000)<input type="number" name="price" min="29" max="50000" step="1" required defaultValue={499}/></label>
-        <label>Product file (up to 200 MB)<input type="file" ref={fieldFile} required accept=".zip,.rar,.7z,.cube,.prfpset,.mogrt,.ffx,.drfx,.pdf,.mp4,.webm,.mov" onChange={e=>setFile(e.target.files?.[0]??null)}/></label>
+        <label>Search tags (up to 8, separated by commas)<input name="tags" maxLength={240} placeholder="cinematic, color grading, reels"/></label>
+        <label>Product file (up to 200 MB)<input type="file" ref={fieldFile} required accept=".zip,.rar,.7z,.cube,.prfpset,.mogrt,.ffx,.drfx,.pdf,.mp4,.webm,.mov" onChange={e=>{setFile(e.target.files?.[0]??null);setAiRange(null);setAiMessage("")}}/></label>
         <label>Optional real product demo (MP4/WebM, max 30 MB)<input type="file" accept=".mp4,.webm,video/mp4,video/webm" onChange={e=>setDemo(e.target.files?.[0]??null)}/></label>
+        <div className="ps-market-panel"><h3>✨ AI Seller Assistant</h3><p className="ps-market-note">Automatically suggest title, description, category, tags and a starting price based on the filename and your notes. AI cannot inspect the contents of your file.</p>
+          <label>Product notes for AI (optional)<textarea name="aiBrief" maxLength={450} rows={2} placeholder="What is this editing product for? Only share non-private details."/></label>
+          <button type="button" disabled={busy||aiBusy||!file} onClick={()=>void suggestProduct()}>{aiBusy?"Generating suggestions…":"✨ Generate AI product details"}</button>
+          {aiRange&&<p role="status">Suggested starting price range: {money(aiRange.min)}–{money(aiRange.max)}. This is an estimate, not market research.</p>}
+          {aiMessage&&<p role="status" className="ps-market-success">{aiMessage}</p>}
+        </div>
         {progress>0&&<p role="status">Uploading: {progress}%</p>}
         <label className="ps-market-check"><input type="checkbox" name="rights" required/> I created or am licensed to resell this file.</label>
-        <button className="ps-market-primary" disabled={busy||!file}>{busy?"Saving…":"Submit product for approval"}<ArrowRight/></button>
+        <button className="ps-market-primary" disabled={busy||aiBusy||!file}>{busy?"Saving…":"Submit product for approval"}<ArrowRight/></button>
       </form></section>}
     <section className="ps-market-panel"><h2><Package/> My products</h2>
       {!(data.products??[]).length?<p>No products yet.</p>:

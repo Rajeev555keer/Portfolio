@@ -175,7 +175,7 @@ export async function neonDatabase<T>(
   schema: string,
   fn: (db: DatabaseSync) => Promise<T>,
 ): Promise<T> {
-  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.NEON_DATABASE_URL;
+  const url = process.env.DATABASE_URL || process.env.DATABASE_URL_DATABASE_URL || process.env.DATABASE_URL_POSTGRES_URL || process.env.POSTGRES_URL || process.env.NEON_DATABASE_URL;
   if (!url) throw new Error("Transactional database connection is missing. Set DATABASE_URL for the Preview branch.");
   const pool = new Pool({ connectionString: url, max: 1, connectionTimeoutMillis: 10000 });
   let release: (() => void) | undefined;

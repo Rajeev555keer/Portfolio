@@ -23,7 +23,7 @@ test("validates allowed file formats, editor, brief and strict JSON input", () =
     { ...input, editor: "unknown" },
     { ...input, brief: "x".repeat(451) },
     { ...input, admin: true },
-    { ...input, fileName: "a.zip" },
+    { ...input, fileName: "x" },
   ]) assert.equal(inputSchema.safeParse(bad).success, false);
 });
 

@@ -9,7 +9,7 @@ const allowedExtension = /\.(zip|rar|7z|cube|prfpset|mogrt|ffx|drfx|pdf|mp4|webm
 export const MAX_B2_ASSET_BYTES = 200 * 1024 * 1024;
 
 export function hasB2Storage() {
-  return Boolean(process.env.B2_KEY_ID && process.env.B2_APPLICATION_KEY);
+  return process.env.B2_STORAGE_ENABLED === "1" && Boolean(process.env.B2_KEY_ID && process.env.B2_APPLICATION_KEY);
 }
 
 export function isB2Asset(path: unknown): path is string {

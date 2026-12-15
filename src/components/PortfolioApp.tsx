@@ -1,6 +1,7 @@
 import { useAppWindow } from "@/lib/installed";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { motion } from "motion/react";
+import { useEffect, useState } from "react";
 import { Download, Sparkles, Package, House, ShoppingBag, UserRound } from "lucide-react";
 
 const tabs = [
@@ -13,6 +14,13 @@ const tabs = [
 
 export function AppNavigation() {
   const standalone = useAppWindow();
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const updateDock = () => setCompact(window.scrollY > 220);
+    updateDock();
+    window.addEventListener("scroll", updateDock, { passive: true });
+    return () => window.removeEventListener("scroll", updateDock);
+  }, []);
   const path = useRouterState({ select: (state) => state.location.pathname });
   const active =
     path === "/finder" || path === "/ai-studio"
@@ -27,7 +35,7 @@ export function AppNavigation() {
             ? path
             : "/profile";
   return (
-    <nav aria-label="App navigation" className="app-navigation fixed z-30">
+    <nav aria-label="App navigation" className="app-navigation fixed z-30" data-compact={compact}>
       {tabs.map(({ to, label, icon: Icon }) => (
         <Link
           key={to}
@@ -47,7 +55,7 @@ export function AppNavigation() {
             />
           )}
           <Icon className="size-5" aria-hidden="true" />
-          {label}
+          <span className="app-dock-label">{label}</span>
         </Link>
       ))}
     </nav>

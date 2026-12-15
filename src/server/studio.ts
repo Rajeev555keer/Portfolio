@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { head, issueSignedToken, presignUrl, getDownloadUrl } from "@vercel/blob";
 import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
+import { b2DownloadUrl, isB2Asset } from "./b2-storage.ts";
 import { database, StudioError, type DB } from "./studio-db.ts";
 import {
   authenticate,
@@ -163,6 +164,9 @@ async function signedFile(
   demo = false,
   expires = Number.MAX_SAFE_INTEGER,
 ) {
+  if (!demo && isB2Asset(path)) {
+    return b2DownloadUrl(path, Math.max(1, Math.min(preview ? 1800 : 300, Math.floor((expires - Date.now()) / 1000))));
+  }
   const pathname = demo ? demoPath.parse(path) : file.parse(path);
   const token = await issueSignedToken({
     pathname,

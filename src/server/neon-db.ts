@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS prestore_sessions (
   expires bigint NOT NULL,
   record jsonb NOT NULL
 );
+CREATE INDEX IF NOT EXISTS prestore_sessions_expires_idx ON prestore_sessions(expires);
 CREATE TABLE IF NOT EXISTS prestore_sellers (
   person text PRIMARY KEY REFERENCES prestore_users(id) ON DELETE CASCADE,
   seller_id text UNIQUE NOT NULL,
@@ -67,7 +68,7 @@ async function projectRelationalTables(sql: SqlClient, db: DatabaseSync) {
     {
       source: "users",
       statement: `INSERT INTO prestore_users(id,email,name,role,record)
-        SELECT j->>'id', lower(j->>'email'), j->>'name', j->>'role', j
+        SELECT j->>'id', lower(j->>'email'), j->>'name', j->>'role', j - 'password' - 'invite'
         FROM jsonb_array_elements($1::jsonb) AS j`,
     },
     {
@@ -138,7 +139,12 @@ export async function executeNeonSnapshot<T>(
       }
     }
     database = new DatabaseSync(localPath);
+    const integrity = database.prepare("PRAGMA quick_check").get();
+    if (integrity?.quick_check !== "ok")
+      throw new Error("Database snapshot failed integrity verification.");
     database.exec(schema);
+    if (database.prepare("PRAGMA foreign_key_check").all().length !== 0)
+      throw new Error("Database snapshot contains invalid foreign-key references.");
     const response = await fn(database);
     const changed = Number(database.prepare("SELECT total_changes() AS n").get()?.n) > 0;
     if (changed || seeded) {

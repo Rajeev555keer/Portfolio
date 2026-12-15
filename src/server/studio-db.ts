@@ -165,7 +165,23 @@ export class StudioError extends Error {
 export type DB = DatabaseSync;
 // Each operation has an isolated SQLite snapshot. The conditional write is the
 // commit point. A conflicting edit is rejected, never overwritten or replayed.
-export async function database<T>(fn: (db: DB) => Promise<T>) {
+// Auth requests can be repeated after an optimistic Blob write race: failed snapshots
+// never commit. Do not automatically retry payments, uploads or other side effects.
+export async function database<T>(fn: (db: DB) => Promise<T>, conflictRetries = 0): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await databaseOnce(fn);
+    } catch (error) {
+      if (!(error instanceof StudioError &&
+            error.status === 409 &&
+            error.message === "Another update arrived. Refresh and try again.") ||
+          attempt >= Math.min(4, Math.max(0, conflictRetries))) throw error;
+      await new Promise(resolve => setTimeout(resolve, 35 * (attempt + 1)));
+    }
+  }
+}
+
+async function databaseOnce<T>(fn: (db: DB) => Promise<T>): Promise<T> {
   const fixture =
     !process.env.VERCEL && process.env.NODE_ENV !== "production" && process.env.RK_STUDIO_TEST_FILE;
   // Connected Blob stores may use short-lived Vercel OIDC credentials (BLOB_STORE_ID)

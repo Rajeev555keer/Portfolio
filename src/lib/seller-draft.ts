@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { containsPrivateDetail } from "./chat-privacy.ts";
 
 // Estimates are starter ranges, NOT scraped competitor prices or guaranteed sales values.
 export const categories = [
@@ -71,8 +72,9 @@ export function suggestedRange(category: Category) {
 }
 export function smartDraft(input: SellerDraftInput): SellerDraft {
   const category = guessCategory(input.fileName, input.brief);
-  const title = titleFromName(input.fileName);
-  const note = input.brief.trim();
+  const sensitiveFileName = containsPrivateDetail(input.fileName);
+  const title = sensitiveFileName ? "Digital Editing Pack" : titleFromName(input.fileName);
+  const note = containsPrivateDetail(input.brief) ? "" : input.brief.trim();
   const description = [
     "Creator-submitted " + category.toLowerCase() + " editing asset: " + title + ".",
     note ? "Creator notes: " + note.slice(0, 300) + "." :
@@ -81,7 +83,7 @@ export function smartDraft(input: SellerDraftInput): SellerDraft {
   ].join(" ").slice(0, 800);
   const tags = cleanTags([
     category, editorNames[input.editor],
-    ...input.fileName.replace(/\.[^.]+$/, "").split(/[-_\s]+/).filter((x) => x.length >= 3).slice(0, 5),
+    ...(sensitiveFileName ? [] : input.fileName.replace(/\.[^.]+$/, "").split(/[-_\s]+/).filter((x) => x.length >= 3).slice(0, 5)),
   ]);
   return { title, description, category, tags, ...suggestedRange(category) };
 }

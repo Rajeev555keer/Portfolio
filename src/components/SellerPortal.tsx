@@ -140,6 +140,7 @@ export default function SellerPortal(){
         if(demo.size>30*1024*1024 || demo.size===0)throw new Error("Demo video must be under 30 MB.");
         const video=await send({action:"sellerDemoUpload",name:demo.name});
         if(!video.token||!video.path||!video.type)throw new Error("Demo upload permission unavailable.");
+        const { put } = await import("@vercel/blob/client");
         await put(video.path,demo,{access:"private",token:video.token,contentType:video.type,multipart:demo.size>5*1024*1024});
         demoPath=video.path;
       }

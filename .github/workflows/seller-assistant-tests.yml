@@ -53,4 +53,5 @@ jobs:
       - name: TypeScript check after route generation
         run: npx tsc --noEmit
       - name: Seller Assistant functional lint
-        run: npx eslint src/lib/seller-draft.ts src/server/seller-ai.ts src/server/seller-assistant.ts src/server/marketplace.ts src/components/SellerPortal.tsx src/routes/api.seller-assistant.ts --rule "prettier/prettier: off"
+        run: |
+          npx eslint src/lib/seller-draft.ts src/server/seller-ai.ts src/server/seller-assistant.ts src/server/marketplace.ts src/components/SellerPortal.tsx src/routes/api.seller-assistant.ts --rule "prettier/prettier: off"

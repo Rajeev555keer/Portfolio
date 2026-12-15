@@ -141,7 +141,12 @@ export async function executeNeonSnapshot<T>(
       database.close();
       database = undefined;
       const data = readFileSync(localPath);
-      await projectRelationalTables(sql, new DatabaseSync(localPath));
+      const projectionDb = new DatabaseSync(localPath);
+      try {
+        await projectRelationalTables(sql, projectionDb);
+      } finally {
+        projectionDb.close();
+      }
       // The relational projections and canonical snapshot commit atomically.
       await sql.query(
         "UPDATE prestore_state SET image=$1, generation=generation+1, updated_at=now() WHERE id=1",
@@ -166,8 +171,8 @@ export async function neonDatabase<T>(
   schema: string,
   fn: (db: DatabaseSync) => Promise<T>,
 ): Promise<T> {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("Transactional database connection is missing.");
+  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.NEON_DATABASE_URL;
+  if (!url) throw new Error("Transactional database connection is missing. Set DATABASE_URL for the Preview branch.");
   const pool = new Pool({ connectionString: url, max: 1, connectionTimeoutMillis: 10000 });
   let client: Awaited<ReturnType<typeof pool.connect>> | undefined;
   try {

@@ -591,9 +591,9 @@ export default function StoreHome({
           </nav>
         )}
         {marketplace && catalogue && !sellerCheckoutEnabled && <p className="ps-market-alert" role="status">Seller checkout is currently in preview while marketplace payment and payout verification is completed. Seller applications and listings are open, but buyers cannot purchase seller products yet.</p>}
-        {marketplace && catalogue && <div className="ps-market-entry">
-          <div><strong>Sell your editing products</strong><p>Get a Seller ID, upload original plugins and presets. Each listing is reviewed.</p></div>
-          <Link to="/seller">Become a Seller <ArrowRight /></Link>
+        {catalogue && !productId && !saved && <div className="ps-market-entry">
+          <div><strong>Upload & sell your presets</strong><p>Open the Seller Dashboard to apply for a Seller ID or upload products after approval.</p></div>
+          <Link to="/seller">Seller Dashboard <ArrowRight /></Link>
         </div>}
         {catalogue && !productId && !saved && <section className="ps-premium-store-intro">
           <div className="ps-premium-glow" aria-hidden="true"/><div className="ps-premium-headline"><span><WandSparkles/> PRESTORE CREATOR MARKET</span>

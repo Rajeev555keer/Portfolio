@@ -687,7 +687,7 @@ export async function studio(req: Request) {
         }
       }
       return json({ workspace: state(db, user), ...extra });
-    }, post && (body.action === "login" || body.action === "register") ? 4 : 0);
+    }, !post || body.action === "login" || body.action === "register" ? 8 : 0);
   } catch (e) {
     if (e instanceof StudioError) return json({ error: e.message }, e.status);
     if (e instanceof z.ZodError || e instanceof SyntaxError)

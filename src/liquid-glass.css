@@ -1,0 +1,141 @@
+/* iOS-inspired Liquid Glass for PreStore app surfaces; portfolio remains unchanged. */
+:root[data-standalone] {
+  --lg-frost:linear-gradient(145deg,rgba(255,255,255,.88),rgba(244,237,255,.68));
+  --lg-card:linear-gradient(160deg,rgba(255,255,255,.96),rgba(248,245,255,.89));
+  --lg-ai:linear-gradient(140deg,rgba(251,247,255,.96),rgba(235,227,255,.9));
+  --lg-edge:rgba(255,255,255,.9);
+  --lg-hairline:rgba(100,78,155,.17);
+  --lg-shine:rgba(255,255,255,.48);
+  --lg-shadow:0 16px 42px -20px rgba(75,45,145,.28),0 4px 13px -8px rgba(45,25,95,.2);
+  --lg-input:rgba(255,255,255,.9);
+}
+:root[data-standalone][data-app-theme="dark"] {
+  --lg-frost:linear-gradient(145deg,rgba(53,47,75,.86),rgba(28,26,42,.78));
+  --lg-card:linear-gradient(155deg,rgba(35,32,51,.96),rgba(22,20,33,.94));
+  --lg-ai:linear-gradient(145deg,rgba(55,40,91,.95),rgba(29,26,48,.94));
+  --lg-edge:rgba(255,255,255,.26);
+  --lg-hairline:rgba(212,198,255,.19);
+  --lg-shine:rgba(255,255,255,.13);
+  --lg-shadow:0 18px 48px -20px rgba(0,0,0,.64),0 4px 16px -8px rgba(0,0,0,.38);
+  --lg-input:rgba(17,15,29,.88);
+}
+:root[data-standalone] body {
+  background:radial-gradient(ellipse 74% 35% at 95% 8%,rgba(139,95,230,.12),transparent 72%),
+    radial-gradient(ellipse 75% 40% at 4% 63%,rgba(143,113,222,.09),transparent 73%),var(--background);
+}
+:root[data-standalone] .app-navigation {
+  isolation:isolate;overflow:hidden;border:1px solid var(--lg-edge);
+  border-radius:2.3rem;background:var(--lg-frost);
+  -webkit-backdrop-filter:blur(26px) saturate(170%);
+  backdrop-filter:blur(26px) saturate(170%);
+  box-shadow:var(--lg-shadow),inset 0 1px 0 var(--lg-shine);
+}
+:root[data-standalone] .app-navigation:before {
+  content:"";position:absolute;inset:1px 2px auto;height:43%;border-radius:inherit;
+  background:linear-gradient(to bottom,var(--lg-shine),transparent);pointer-events:none;opacity:.55;
+}
+:root[data-standalone] .app-navigation a {z-index:1;border-radius:2rem;}
+:root[data-standalone] .app-navigation .nav-highlight {
+  inset:0;border-radius:2rem;border:1px solid var(--lg-edge);
+  background:linear-gradient(155deg,color-mix(in srgb,var(--primary) 20%,var(--lg-shine)),color-mix(in srgb,var(--primary) 10%,transparent));
+  box-shadow:inset 0 1px 0 var(--lg-shine),0 3px 12px -8px rgba(80,44,160,.4);
+}
+/* Higher-opacity cards retain readable descriptions and field labels. */
+:root[data-standalone] .app-main :is(.ps-market-panel,.ps-insights,.ps-market-entry,.ps-ai-discovery,
+.ps-premium-reviews,.ps-quick-actions>a,.ps-studio-card,.ps-creator-product,.ps-collections) {
+  border:1px solid var(--lg-hairline);border-radius:1.45rem;background:var(--lg-card);
+  box-shadow:var(--lg-shadow),inset 0 1px 0 var(--lg-shine);
+}
+:root[data-standalone] .app-main :is(.ps-market-stats>div,.ps-insight-grid>div) {
+  border:1px solid var(--lg-hairline);border-radius:1.2rem;background:var(--lg-card);
+  box-shadow:inset 0 1px 0 var(--lg-shine);
+}
+:root[data-standalone] .app-main :is(.ps-seller-top button,.ps-market-split span,
+.ps-market-buttons button,.ps-market-item button,.ps-market-rate button,.ps-market-settle button,
+.ps-store-sections a,.ps-creator-meta span) {
+  border:1px solid var(--lg-edge);background:var(--lg-frost);border-radius:999px;
+  -webkit-backdrop-filter:blur(16px) saturate(145%);backdrop-filter:blur(16px) saturate(145%);
+  box-shadow:inset 0 1px 0 var(--lg-shine),0 5px 15px -12px rgba(48,26,95,.32);
+}
+:root[data-standalone] .app-main :is(.ps-market-primary,.ps-ai-glass-action) {
+  display:inline-flex;align-items:center;justify-content:center;gap:.5rem;
+  min-height:3.1rem;padding:.7rem 1rem;border:1px solid rgba(255,255,255,.25);
+  border-radius:1rem;background:linear-gradient(145deg,#a36df0,#7546df 57%,#5830bd);
+  color:white;font-weight:750;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 9px 24px -11px rgba(101,55,207,.7);
+}
+:root[data-standalone] .app-main :is(.ps-market-primary,.ps-ai-glass-action):disabled {opacity:.5;cursor:not-allowed;}
+:root[data-standalone] .ps-seller-glass-header {
+  padding:1.3rem 1.15rem;border:1px solid var(--lg-hairline);border-radius:1.55rem;
+  background:radial-gradient(ellipse at top right,rgba(154,109,243,.13),transparent 70%),var(--lg-card);
+  box-shadow:var(--lg-shadow),inset 0 1px 0 var(--lg-shine);
+}
+:root[data-standalone] .ps-seller-glass-header h1 {font-size:clamp(1.75rem,6vw,2.45rem);}
+:root[data-standalone] .ps-seller-top button {width:3rem;height:3rem;padding:0;display:grid;place-items:center;}
+:root[data-standalone] .ps-seller-step {display:flex;align-items:center;gap:.65rem;margin-top:.25rem;font-size:.86rem;}
+:root[data-standalone] .ps-seller-step span {
+  display:grid;place-items:center;flex:none;width:2rem;height:2rem;border-radius:999px;
+  border:1px solid var(--lg-edge);background:var(--lg-frost);color:var(--primary);font-weight:800;font-size:.72rem;
+}
+:root[data-standalone] .ps-seller-file-field {
+  padding:.9rem;border:1px dashed color-mix(in srgb,var(--primary) 45%,var(--lg-hairline));
+  border-radius:1.2rem;background:var(--lg-frost);
+}
+:root[data-standalone] .ps-market-form :is(input:not([type="checkbox"]),textarea,select),
+:root[data-standalone] .ps-market-rate input,:root[data-standalone] .ps-market-settle input {
+  min-height:2.9rem;border:1px solid var(--lg-hairline);
+  border-radius:.94rem;background:var(--lg-input);color:var(--foreground);
+}
+:root[data-standalone] .ps-market-form :is(input,textarea,select):focus-visible {
+  outline:2px solid var(--primary);outline-offset:2px;box-shadow:0 0 0 4px rgba(141,94,225,.15);
+}
+:root[data-standalone] .ps-market-form input[type="file"]::file-selector-button {
+  margin-right:.5rem;padding:.5rem .7rem;border:0;border-radius:.7rem;
+  background:color-mix(in srgb,var(--primary) 17%,var(--lg-input));
+  color:var(--foreground);font-weight:700;
+}
+:root[data-standalone] .app-main .ps-seller-ai-panel {
+  position:relative;isolation:isolate;overflow:hidden;
+  background:var(--lg-ai);border-color:color-mix(in srgb,var(--primary) 34%,var(--lg-hairline));
+  -webkit-backdrop-filter:blur(12px) saturate(145%);backdrop-filter:blur(12px) saturate(145%);
+}
+:root[data-standalone] .ps-seller-ai-panel:before {
+  content:"";position:absolute;top:-3rem;right:-3rem;width:12rem;height:12rem;
+  background:radial-gradient(circle,rgba(159,120,250,.2),transparent 72%);pointer-events:none;z-index:-1;
+}
+:root[data-standalone] .ps-ai-glass-heading {display:flex;align-items:center;gap:.7rem;}
+:root[data-standalone] .ps-ai-glass-heading>div {flex:1;min-width:0;}
+:root[data-standalone] .ps-ai-glass-heading h3 {font-size:1rem;font-weight:760;}
+:root[data-standalone] .ps-ai-glass-heading small {display:block;color:var(--muted-foreground);font-size:.7rem;}
+:root[data-standalone] .ps-ai-glass-icon {
+  display:grid;place-items:center;flex:none;width:2.6rem;height:2.6rem;
+  border-radius:.95rem;border:1px solid var(--lg-edge);background:var(--lg-frost);
+  box-shadow:inset 0 1px 0 var(--lg-shine);
+}
+:root[data-standalone] .ps-ai-glass-icon svg {width:1.3rem;height:1.3rem;color:var(--primary);}
+:root[data-standalone] .ps-ai-glass-label {
+  padding:.3rem .55rem;border-radius:999px;border:1px solid var(--lg-edge);
+  background:var(--lg-frost);color:var(--primary);font-size:.68rem;font-weight:800;
+}
+:root[data-standalone] .ps-ai-glass-action svg {width:1rem;height:1rem;}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  :root[data-standalone] .app-navigation,
+  :root[data-standalone] .app-main .ps-seller-ai-panel {background:var(--card);}
+}
+@media (prefers-reduced-transparency:reduce) {
+  :root[data-standalone] {--lg-frost:var(--card);--lg-card:var(--card);--lg-ai:var(--card);--lg-input:var(--background);}
+  :root[data-standalone] .app-navigation,:root[data-standalone] .ps-seller-ai-panel {
+    -webkit-backdrop-filter:none;backdrop-filter:none;
+  }
+}
+@media (prefers-contrast:more) {
+  :root[data-standalone] {--lg-edge:var(--foreground);--lg-hairline:var(--foreground);}
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  :root[data-standalone] .ps-seller :is(.ps-market-primary,.ps-ai-glass-action):not(:disabled) {
+    transition:transform .2s ease;
+  }
+  :root[data-standalone] .ps-seller :is(.ps-market-primary,.ps-ai-glass-action):not(:disabled):hover {
+    transform:translateY(-2px);
+  }
+}

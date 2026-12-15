@@ -19,8 +19,14 @@ class FakePostgres {
   committed = { users: [], sellers: [], products: [], seller_products: [], sessions: [] };
   working = null;
   queries = [];
+  failOnceWhen = null;
   async query(statement, params = []) {
     this.queries.push(statement);
+    if (this.failOnceWhen && statement.startsWith(this.failOnceWhen)) {
+      const failing = this.failOnceWhen;
+      this.failOnceWhen = null;
+      throw new Error("simulated PostgreSQL failure: " + failing);
+    }
     if (statement === "BEGIN") {
       assert.equal(this.working, null);
       this.working = { image:this.image, projections:structuredClone(this.committed) };
@@ -88,4 +94,67 @@ test("errors rollback database snapshots and seller changes",async()=>{
   assert.deepEqual(sql.image,before);
   assert.deepEqual(sql.committed.users.map(x=>x.email),["safe@example.invalid"]);
   assert.equal(sql.working,null);
+});
+
+test("PostgreSQL projection failure rolls back sessions and state",async()=>{
+  const sql = new FakePostgres();
+  const user=randomUUID();
+  await executeNeonSnapshot(sql,schema,async db=>{
+    db.prepare("INSERT INTO users VALUES(?,?,?,?)").run(user,"base@example.invalid","Base","client");
+  });
+  const before=Buffer.from(sql.image);
+  const records=structuredClone(sql.committed);
+  sql.failOnceWhen="INSERT INTO prestore_sessions(";
+  await assert.rejects(()=>executeNeonSnapshot(sql,schema,async db=>{
+    db.prepare("INSERT INTO sessions VALUES(?,?,?)").run("session-token-hash",user,Date.now()+3600000);
+  }),/simulated PostgreSQL failure/);
+  assert.deepEqual(sql.image,before);
+  assert.deepEqual(sql.committed,records);
+  assert.equal(sql.working,null);
+  assert.equal(sql.queries.at(-1),"ROLLBACK");
+});
+
+test("failed PostgreSQL COMMIT cannot report a successful registration",async()=>{
+  const sql = new FakePostgres();
+  sql.failOnceWhen="COMMIT";
+  await assert.rejects(()=>executeNeonSnapshot(sql,schema,async db=>{
+    db.prepare("INSERT INTO users VALUES(?,?,?,?)")
+      .run(randomUUID(),"commit@example.invalid","Commit","client");
+  }),/simulated PostgreSQL failure/);
+  assert.equal(sql.image,null);
+  assert.deepEqual(sql.committed.users,[]);
+  assert.equal(sql.working,null);
+});
+
+test("Preview import reads legacy image only while Neon is empty",async()=>{
+  const source=new FakePostgres();
+  await executeNeonSnapshot(source,schema,async db=>{
+    db.prepare("INSERT INTO users VALUES(?,?,?,?)")
+      .run(randomUUID(),"first@example.invalid","Imported","client");
+  });
+  const destination=new FakePostgres();
+  let reads=0;
+  const legacy=async()=>{reads++;return Buffer.from(source.image);};
+  await executeNeonSnapshot(destination,schema,async db=>{
+    assert.equal(db.prepare("SELECT COUNT(*) AS total FROM users").get().total,1);
+  },legacy);
+  assert.equal(reads,1);
+  assert.deepEqual(destination.image,source.image);
+  await executeNeonSnapshot(destination,schema,async db=>{
+    db.prepare("INSERT INTO users VALUES(?,?,?,?)")
+      .run(randomUUID(),"second@example.invalid","New","client");
+  },legacy);
+  assert.equal(reads,1);
+  assert.equal(destination.committed.users.length,2);
+});
+
+test("corrupted import aborts with rollback and no committed image",async()=>{
+  const sql=new FakePostgres();
+  await assert.rejects(
+    ()=>executeNeonSnapshot(sql,schema,async()=>{},Buffer.from("not sqlite")),
+    /database|SQLite|integrity/i
+  );
+  assert.equal(sql.image,null);
+  assert.equal(sql.working,null);
+  assert.equal(sql.queries.at(-1),"ROLLBACK");
 });

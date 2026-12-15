@@ -9,7 +9,9 @@ on:
       - "src/server/marketplace.ts"
       - "src/server/studio.ts"
       - "src/server/studio-db.ts"
+      - "src/server/studio-auth.ts"
       - "src/server/neon-db.ts"
+      - "tests/auth-security.test.mjs"
       - "tests/neon-db.test.mjs"
       - "src/components/SellerPortal.tsx"
       - "tests/b2-storage.test.mjs"
@@ -20,6 +22,10 @@ on:
       - "src/server/marketplace.ts"
       - "src/server/studio.ts"
       - "src/server/studio-db.ts"
+      - "src/server/studio-auth.ts"
+      - "src/server/neon-db.ts"
+      - "tests/neon-db.test.mjs"
+      - "tests/auth-security.test.mjs"
       - "src/components/SellerPortal.tsx"
       - "tests/b2-storage.test.mjs"
   workflow_dispatch:
@@ -45,6 +51,8 @@ jobs:
         run: node --test tests/b2-storage.test.mjs
       - name: Neon transactional migration tests
         run: npm run test:neon
+      - name: Login and session security tests
+        run: node --test tests/auth-security.test.mjs
       - name: Seller Assistant regression tests
         run: npm run test:seller
       - name: Build app and generate routes
@@ -53,4 +61,4 @@ jobs:
         run: npx tsc --noEmit
       - name: Functional code lint
         run: |
-          npx eslint src/server/b2-storage.ts src/server/marketplace.ts src/server/studio.ts src/server/studio-db.ts src/components/SellerPortal.tsx --rule "prettier/prettier: off"
+          npx eslint src/server/b2-storage.ts src/server/marketplace.ts src/server/studio.ts src/server/studio-db.ts src/server/studio-auth.ts src/server/neon-db.ts src/components/SellerPortal.tsx --rule "prettier/prettier: off"

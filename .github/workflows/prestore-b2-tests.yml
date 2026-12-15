@@ -50,3 +50,27 @@ jobs:
       - name: Functional code lint
         run: |
           npx eslint src/server/b2-storage.ts src/server/marketplace.ts src/server/studio.ts src/server/studio-db.ts src/components/SellerPortal.tsx --rule "prettier/prettier: off"
+      - name: Preview login write diagnostic (non-blocking)
+        continue-on-error: true
+        run: |
+          set -eu
+          url="https://portfolio-84at-git-feature-prestore-b2-storage-rajeev-don.vercel.app"
+          result="$(mktemp)"
+          status="$(curl --silent --show-error --max-time 25 --output "$result" --write-out "%{http_code}" \
+            --request POST "$url/api/studio" \
+            --header "Origin: $url" \
+            --header "Content-Type: application/json" \
+            --header "X-RK-Studio: 1" \
+            --data '{"action":"login","email":"storage-diagnostic-${GITHUB_RUN_ID}@example.invalid","password":"NotAnActualUserPassword1234"}')"
+          printf 'Test-only invalid login returned HTTP %s\\n' "$status"
+          if [ "$status" = "409" ]; then
+            echo "Blob conditional write conflict reproduced in preview"
+            head -c 220 "$result"
+            exit 1
+          fi
+          if [ "$status" != "401" ]; then
+            echo "Unexpected status (possibly deployment auth protection or backend failure)"
+            head -c 220 "$result"
+            exit 1
+          fi
+          echo "Invalid credentials correctly rejected (HTTP 401)."

@@ -12,6 +12,7 @@
 @import "./prestore-enhancements.css";
 @import "./marketplace.css";
 @import "./premium-marketplace.css";
+@import "./liquid-glass.css";
 
 @theme {
   --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;

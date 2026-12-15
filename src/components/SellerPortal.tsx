@@ -21,7 +21,7 @@ type MarketState = {
   products?:SellerProduct[];
   sales?:SellerSale[];
   admin?:{sellers:SellerApplication[];products:ReviewProduct[];sales:AdminSale[];verifications:{seller:string;sellerId:string;brand:string;legalName:string;businessType:string;status:string;note:string;submitted:number;providerReference:string}[]};
-  product?:string;token?:string;path?:string;type?:string;reviewUrl?:string;
+  product?:string;token?:string;path?:string;type?:string;reviewUrl?:string;uploadUrl?:string;storage?:string;
   error?:string;
 };
 const kinds = ["Plugin","Presets","LUTs","Templates","Transitions","Overlays","Motion Graphics","Sound Effects","Fonts","Stock Footage"];
@@ -103,6 +103,18 @@ export default function SellerPortal(){
     }catch(e){setError(e instanceof Error?e.message:"AI suggestions are unavailable. Enter details manually.")}
     finally{setAiBusy(false)}
   }
+  function uploadDirectly(uploadUrl:string,selectedFile:File){
+    return new Promise<void>((resolve,reject)=>{
+      const xhr=new XMLHttpRequest();
+      xhr.open("PUT",uploadUrl);
+      xhr.setRequestHeader("Content-Type","application/octet-stream");
+      xhr.upload.onprogress=(event)=>{if(event.lengthComputable)setProgress(Math.round(event.loaded/event.total*100))};
+      xhr.onerror=()=>reject(Error("Cloud upload failed. Check your connection and bucket CORS settings."));
+      xhr.onabort=()=>reject(Error("Upload canceled."));
+      xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(Error("Cloud upload failed ("+xhr.status+"). Check bucket permissions and CORS."));
+      xhr.send(selectedFile);
+    });
+  }
   async function createProduct(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
     if(!file){setError("Choose a real editing product file before submitting.");return}
@@ -111,14 +123,18 @@ export default function SellerPortal(){
     setBusy(true);setError("");setNotice("");setProgress(0);
     try{
       if(file.size>200*1024*1024||file.size===0)throw new Error("Choose a file between 1 byte and 200 MB.");
-      const session=await send({action:"sellerUpload",name:file.name});
-      if(!session.token||!session.path)throw new Error("Upload permission was not issued.");
-      const {put}=await import("@vercel/blob/client");
-      await put(session.path,file,{
-        access:"private",token:session.token,contentType:"application/octet-stream",
-        multipart:file.size>5*1024*1024,
-        onUploadProgress:p=>setProgress(Math.round(p.percentage))
-      });
+      const session=await send({action:"sellerUpload",name:file.name,size:file.size});
+      if(!session.path)throw new Error("Upload permission was not issued.");
+      if(session.storage==="b2" && session.uploadUrl){
+        await uploadDirectly(session.uploadUrl,file);
+      }else if(session.token && session.storage!=="b2"){
+        const {put}=await import("@vercel/blob/client");
+        await put(session.path,file,{
+          access:"private",token:session.token,contentType:"application/octet-stream",
+          multipart:file.size>5*1024*1024,
+          onUploadProgress:p=>setProgress(Math.round(p.percentage))
+        });
+      }else throw Error("Invalid private cloud upload permission.");
       let demoPath="";
       if(demo){
         if(demo.size>30*1024*1024 || demo.size===0)throw new Error("Demo video must be under 30 MB.");

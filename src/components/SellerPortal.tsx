@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, BadgeCheck, CircleAlert, CircleCheck, Download, FileUp, Package, RefreshCw, ShieldCheck, ShoppingBag, Store, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowRight, Sparkles, BadgeCheck, CircleAlert, CircleCheck, Download, FileUp, Package, RefreshCw, ShieldCheck, ShoppingBag, Store, Wallet } from "lucide-react";
 import { requestStudio } from "@/lib/studio-api";
 import { money } from "@/lib/studio";
 import { SellerInsights, SellerTrustAdmin } from "./SellerTrust";
@@ -145,7 +145,7 @@ export default function SellerPortal(){
   const settled=saleRows.filter(s=>s.status==="earned"&&s.settled).reduce((sum,s)=>sum+s.sellerAmount,0);
   return <main className="app-page ps-seller">
     <div className="ps-seller-top"><Link to="/marketplace"><ArrowLeft/> Marketplace</Link><button type="button" onClick={()=>void reload()} aria-label="Refresh seller dashboard"><RefreshCw/></button></div>
-    <header className="ps-market-head"><span className="ps-market-eyebrow"><Store/> PRESTORE CREATORS</span><h1>{admin?"Marketplace Admin":"Sell on PreStore"}</h1>
+    <header className="ps-market-head ps-seller-glass-header"><span className="ps-market-eyebrow"><Store/> PRESTORE CREATORS</span><h1>{admin?"Marketplace Admin":"Sell on PreStore"}</h1>
       <p>{admin?"Approve creators, check product files and track commissions.":"Create your seller ID, upload editing products, and earn from verified sales."}</p></header>
     <div className="ps-market-split"><span><ShieldCheck/> Admin-reviewed sellers and files</span><span><Wallet/> {data?data.rate:10}% platform commission</span></div>
     {error&&<p className="ps-market-alert" role="alert"><CircleAlert/>{error}</p>}
@@ -183,20 +183,27 @@ export default function SellerPortal(){
     {seller.status==="approved"&&<section className="ps-market-panel"><h2><FileUp/> Upload an editing product</h2>
       <p>Select a private digital asset. Products stay hidden until admin reviews and approves them. Price includes {data.rate}% PreStore commission.</p>
       <form ref={productForm} className="ps-market-form" onSubmit={e=>void createProduct(e)}>
+        <div className="ps-seller-step"><span>01</span><strong>Upload your asset</strong></div>
+        <label className="ps-seller-file-field">Product file (up to 200 MB)<input type="file" ref={fieldFile} required accept=".zip,.rar,.7z,.cube,.prfpset,.mogrt,.ffx,.drfx,.pdf,.mp4,.webm,.mov" onChange={e=>{const picked=e.target.files?.[0]??null;setFile(picked);setAiRange(null);setAiMessage("");if(picked)void suggestProduct(picked)}}/></label>
+        <div className="ps-market-panel ps-seller-ai-panel">
+          <div className="ps-ai-glass-heading">
+            <span className="ps-ai-glass-icon"><Sparkles aria-hidden="true" /></span>
+            <div><h3>AI Seller Assistant</h3><small>Smart product draft</small></div>
+            <span className="ps-ai-glass-label">AI</span>
+          </div>
+          <p className="ps-market-note">Automatically suggest title, description, category, tags and a starting price based on the filename and your notes. AI cannot inspect the contents of your file.</p><label>Product notes for AI (optional)<textarea name="aiBrief" maxLength={450} rows={2} placeholder="What is this editing product for? Only share non-private details."/></label>
+          <button type="button" className="ps-ai-glass-action" disabled={busy||aiBusy||!file} onClick={()=>void suggestProduct()}><Sparkles aria-hidden="true"/>{aiBusy?"Generating suggestions…":"Generate AI product details"}</button>
+          {aiRange&&<p role="status">Suggested starting price range: {money(aiRange.min)}–{money(aiRange.max)}. This is an estimate, not market research.</p>}
+          {aiMessage&&<p role="status" className="ps-market-success">{aiMessage}</p>}
+        </div>
+        <div className="ps-seller-step"><span>02</span><strong>Review product details</strong></div>
         <label>Product title<input name="name" required minLength={4} maxLength={100} placeholder="Cinematic LUT Pack"/></label>
         <label>Description<textarea name="description" required minLength={30} maxLength={1000} rows={4} placeholder="Describe files, editor compatibility and what buyers receive."/></label>
         <div className="ps-market-columns"><label>Product category<select name="kind">{kinds.map(k=><option key={k} value={k}>{k}</option>)}</select></label>
         <label>Editing software<select name="tool">{Object.entries(editorLabels).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label></div>
         <label>Price in INR (₹29–₹50,000)<input type="number" name="price" min="29" max="50000" step="1" required defaultValue={499}/></label>
         <label>Search tags (up to 8, separated by commas)<input name="tags" maxLength={240} placeholder="cinematic, color grading, reels"/></label>
-        <label>Product file (up to 200 MB)<input type="file" ref={fieldFile} required accept=".zip,.rar,.7z,.cube,.prfpset,.mogrt,.ffx,.drfx,.pdf,.mp4,.webm,.mov" onChange={e=>{const picked=e.target.files?.[0]??null;setFile(picked);setAiRange(null);setAiMessage("");if(picked)void suggestProduct(picked)}}/></label>
         <label>Optional real product demo (MP4/WebM, max 30 MB)<input type="file" accept=".mp4,.webm,video/mp4,video/webm" onChange={e=>setDemo(e.target.files?.[0]??null)}/></label>
-        <div className="ps-market-panel"><h3>✨ AI Seller Assistant</h3><p className="ps-market-note">Automatically suggest title, description, category, tags and a starting price based on the filename and your notes. AI cannot inspect the contents of your file.</p>
-          <label>Product notes for AI (optional)<textarea name="aiBrief" maxLength={450} rows={2} placeholder="What is this editing product for? Only share non-private details."/></label>
-          <button type="button" disabled={busy||aiBusy||!file} onClick={()=>void suggestProduct()}>{aiBusy?"Generating suggestions…":"✨ Generate AI product details"}</button>
-          {aiRange&&<p role="status">Suggested starting price range: {money(aiRange.min)}–{money(aiRange.max)}. This is an estimate, not market research.</p>}
-          {aiMessage&&<p role="status" className="ps-market-success">{aiMessage}</p>}
-        </div>
         {progress>0&&<p role="status">Uploading: {progress}%</p>}
         <label className="ps-market-check"><input type="checkbox" name="rights" required/> I created or am licensed to resell this file.</label>
         <button className="ps-market-primary" disabled={busy||aiBusy||!file}>{busy?"Saving…":"Submit product for approval"}<ArrowRight/></button>

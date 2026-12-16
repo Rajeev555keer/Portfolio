@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Sparkles, BadgeCheck, CircleAlert, CircleCheck, Download, Eye, EyeOff, FileUp, Package, RefreshCw, ShieldCheck, ShoppingBag, Store, Wallet } from "lucide-react";
 import { usePreferences } from "@/lib/app-preferences";
+import { LanguageToggle } from "./AppSettings";
 import { tr } from "@/lib/prestore-i18n";
 import { requestStudio } from "@/lib/studio-api";
 import { money } from "@/lib/studio";
@@ -169,7 +170,7 @@ export default function SellerPortal(){
   const earnings=saleRows.filter(s=>s.status==="earned").reduce((sum,s)=>sum+s.sellerAmount,0);
   const settled=saleRows.filter(s=>s.status==="earned"&&s.settled).reduce((sum,s)=>sum+s.sellerAmount,0);
   return <main className="app-page ps-seller">
-    <div className="ps-seller-top"><Link to="/marketplace"><ArrowLeft/> {tr(language,"sellerBack")}</Link><button type="button" onClick={()=>void reload()} aria-label={tr(language,"sellerRefresh")}><RefreshCw/></button></div>
+    <div className="ps-seller-top"><Link to="/marketplace"><ArrowLeft/> {tr(language,"sellerBack")}</Link><div className="ps-seller-toolbar"><LanguageToggle /><button type="button" onClick={()=>void reload()} aria-label={tr(language,"sellerRefresh")}><RefreshCw/></button></div></div>
     <header className="ps-market-head ps-seller-glass-header"><span className="ps-market-eyebrow"><Store/> {tr(language,"sellerEyebrow")}</span><h1>{tr(language,admin?"sellerAdminTitle":"sellerSellTitle")}</h1>
       <p>{tr(language,admin?"sellerAdminSubtitle":"sellerSellSubtitle")}</p></header>
     <div className="ps-market-split"><span><ShieldCheck/> {tr(language,"sellerTrust")}</span><span><Wallet/> {data?data.rate:10}% {tr(language,"sellerCommission")}</span></div>

@@ -1,6 +1,7 @@
-import { Moon, Sun, Vibrate } from "lucide-react";
+import { Languages, Moon, Sun, Vibrate } from "lucide-react";
 import { motion } from "motion/react";
 import { usePreferences } from "@/lib/app-preferences";
+import { tr } from "@/lib/prestore-i18n";
 
 export function ThemeButton() {
   const { dark, update } = usePreferences();
@@ -17,8 +18,25 @@ export function ThemeButton() {
   );
 }
 
+export function LanguageToggle() {
+  const { language, update } = usePreferences();
+  const next = language === "en" ? "hi" : "en";
+  return (
+    <button
+      type="button"
+      className="ps-language-toggle glass"
+      aria-label={language === "en" ? "Switch to Hindi" : "Switch to English"}
+      title={language === "en" ? "हिंदी में देखें" : "View in English"}
+      onClick={() => update({ language: next })}
+    >
+      <Languages aria-hidden="true" />
+      <span lang={next}>{next === "hi" ? "हि" : "EN"}</span>
+    </button>
+  );
+}
+
 export function AppSettings() {
-  const { theme, haptics, supported, update } = usePreferences();
+  const { theme, haptics, supported, language, update } = usePreferences();
   return (
     <section aria-label="App settings" className="app-settings">
       <h2>Appearance</h2>
@@ -38,6 +56,15 @@ export function AppSettings() {
               />
             )}
             {option[0].toUpperCase() + option.slice(1)}
+          </button>
+        ))}
+      </div>
+      <h3 className="ps-settings-subtitle">{tr(language, "languageSetting")}</h3>
+      <div className="app-options ps-language-options" role="group" aria-label="App language">
+        {(["en", "hi"] as const).map((option) => (
+          <button key={option} type="button" lang={option} aria-pressed={language === option}
+            onClick={() => update({ language: option })}>
+            {option === "en" ? "English" : "हिंदी"}
           </button>
         ))}
       </div>

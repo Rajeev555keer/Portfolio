@@ -1,12 +1,15 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
 
+export type AppLanguage = "en" | "hi";
+
 type Preferences = {
+  language: AppLanguage;
   theme: "light" | "dark" | "system";
   haptics: boolean;
 };
 
 const key = "rk.app.preferences.v1";
-const defaults: Preferences = { theme: "light", haptics: true };
+const defaults: Preferences = { theme: "light", haptics: true, language: "en" };
 
 function load(): Preferences {
   try {
@@ -14,6 +17,7 @@ function load(): Preferences {
     return {
       theme: value?.theme === "dark" || value?.theme === "system" ? value.theme : "light",
       haptics: value?.haptics !== false,
+      language: value?.language === "hi" ? "hi" : "en",
     };
   } catch {
     return defaults;
@@ -47,13 +51,15 @@ export function useAppPreferences(installed: boolean) {
     installed && typeof navigator !== "undefined" && typeof navigator.vibrate === "function";
 
   useEffect(() => {
-    if (!installed) return;
+    // Web users and installed-app users share the same saved language.
+    // Read after hydration to avoid a server/client language mismatch.
+    setSaved(load());
     const sync = (event: StorageEvent) => {
       if (event.key === key || event.key === null) setSaved(load());
     };
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
-  }, [installed]);
+  }, []);
 
   useEffect(() => {
     if (!supported || !preferences.haptics) return;

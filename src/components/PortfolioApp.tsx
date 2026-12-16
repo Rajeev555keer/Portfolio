@@ -1,19 +1,23 @@
 import { useAppWindow } from "@/lib/installed";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
+import { usePreferences } from "@/lib/app-preferences";
+import { tr } from "@/lib/prestore-i18n";
 import { useEffect, useState } from "react";
 import { Download, Sparkles, Package, House, ShoppingBag, UserRound } from "lucide-react";
 
 const tabs = [
-  { to: "/", label: "Home", icon: House },
-  { to: "/store", label: "Store", icon: ShoppingBag },
-  { to: "/library", label: "My Library", icon: Package },
-  { to: "/ai-studio", label: "AI Studio", icon: Sparkles },
-  { to: "/profile", label: "Profile", icon: UserRound },
+  { to: "/", labelKey: "navHome", icon: House },
+  { to: "/store", labelKey: "navStore", icon: ShoppingBag },
+  { to: "/library", labelKey: "navLibrary", icon: Package },
+  { to: "/ai-studio", labelKey: "navAI", icon: Sparkles },
+  { to: "/profile", labelKey: "navProfile", icon: UserRound },
 ] as const;
 
 export function AppNavigation() {
   const standalone = useAppWindow();
+  const { language } = usePreferences();
+  const reduceMotion = useReducedMotion();
   const [compact, setCompact] = useState(false);
   useEffect(() => {
     const updateDock = () => setCompact(window.scrollY > 220);
@@ -36,28 +40,31 @@ export function AppNavigation() {
             : "/profile";
   return (
     <nav aria-label="App navigation" className="app-navigation fixed z-30" data-compact={compact}>
-      {tabs.map(({ to, label, icon: Icon }) => (
+      {tabs.map(({ to, labelKey, icon: Icon }) => {
+        const label = tr(language, labelKey);
+        return (
         <Link
           key={to}
           to={to}
           search={{ app: !standalone && to === "/" ? 1 : undefined }}
           activeOptions={{ exact: true, includeSearch: false }}
           aria-current={active === to ? "page" : undefined}
+          title={label}
           className="relative isolate flex h-16 flex-col items-center justify-center gap-1 text-center text-xs leading-tight font-medium text-muted-foreground data-[status=active]:text-primary"
           data-selected={active === to}
         >
-          {active === to && (
-            <motion.span
-              aria-hidden="true"
-              className="nav-highlight absolute -z-10"
+          {active === to && (reduceMotion ? (
+            <span aria-hidden="true" className="nav-highlight absolute -z-10" />
+          ) : (
+            <motion.span aria-hidden="true" className="nav-highlight absolute -z-10"
               layoutId="active-app-tab"
-              transition={{ type: "spring", stiffness: 385, damping: 34, mass: 0.85 }}
-            />
-          )}
+              transition={{ type: "spring", stiffness: 385, damping: 34, mass: 0.85 }} />
+          ))}
           <Icon className="size-5" aria-hidden="true" />
           <span className="app-dock-label">{label}</span>
         </Link>
-      ))}
+        );
+      })}
     </nav>
   );
 }

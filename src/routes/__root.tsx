@@ -188,7 +188,7 @@ function RootShell({ children }: { children: ReactNode }) {
   const viewport = "width=device-width, initial-scale=1";
   return (
     <html
-      lang="en"
+      lang={preferences.language}
       data-standalone={installed ? "true" : undefined}
       data-app-theme={installed ? (preferences.dark ? "dark" : "light") : undefined}
     >

@@ -180,14 +180,15 @@ export default function SellerPortal(){
       <h2>{tr(language,"sellerAuthTitle")}</h2><p>{tr(language,"sellerAuthDescription")}</p>
       <div className="ps-market-buttons" role="group" aria-label="Account action"><button type="button" aria-pressed={!register} onClick={()=>{setRegister(false);setShowPassword(false);setError("");}}>{tr(language,"sellerSignIn")}</button><button type="button" aria-pressed={register} onClick={()=>{setRegister(true);setShowPassword(false);setError("");}}>{tr(language,"sellerCreateAccount")}</button></div>
       <form onSubmit={handleAccount} className="ps-market-form">
-        {register&&<label>Full name<input name="name" required minLength={2} maxLength={90} autoComplete="name"/></label>}
-        <label>Email<input name="email" type="email" required autoComplete="email"/></label>
-        <label>Password<input name="password" type="password" required minLength={12} maxLength={160} autoComplete={register?"new-password":"current-password"}/></label>
-        <button disabled={busy} className="ps-market-primary">{busy?"Working…":register?"Create seller login":"Sign in"}</button>
+        {register&&<label>{tr(language,"sellerName")}<input name="name" required minLength={2} maxLength={90} autoComplete="name"/></label>}
+        <label>{tr(language,"sellerEmail")}<input name="email" type="email" inputMode="email" required autoComplete="email"/></label>
+        <label>{tr(language,"sellerPassword")}<span className="ps-password-row"><input name="password" type={showPassword?"text":"password"} required minLength={12} maxLength={160} autoComplete={register?"new-password":"current-password"}/><button type="button" aria-label={tr(language,showPassword?"sellerHidePassword":"sellerShowPassword")} aria-pressed={showPassword} onClick={()=>setShowPassword(v=>!v)}>{showPassword?<EyeOff/>:<Eye/>}</button></span></label>
+        {register&&<><label>{tr(language,"sellerConfirmPassword")}<input name="confirmPassword" type={showPassword?"text":"password"} required minLength={12} maxLength={160} autoComplete="new-password"/></label><p className="ps-market-note">{tr(language,"sellerPassHint")}</p></>}
+        <button disabled={busy} className="ps-market-primary">{busy?tr(language,"sellerWorking"):tr(language,register?"sellerCreateLogin":"sellerSignIn")}</button>
       </form><p className="ps-market-note">{tr(language,"sellerAccountNote")}</p>
     </section>}
-    {data?.user?.role==="client"&&!seller&&<section className="ps-market-panel"><h2>Apply for your Seller ID</h2>
-      <p>We review each application before enabling uploads. Only sell files you created or have permission to redistribute.</p>
+    {data?.user?.role==="client"&&!seller&&<section className="ps-market-panel"><h2>{tr(language,"sellerApplyTitle")}</h2>
+      <p>{tr(language,"sellerApplyDescription")}</p>
       <form className="ps-market-form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run({action:"sellerApply",brand:f.get("brand"),bio:f.get("bio"),rights:f.get("rights")==="on"},"Seller application submitted for review.")}}>
         <label>{tr(language,"sellerBrand")}<input name="brand" required minLength={3} maxLength={65} placeholder="Your editing brand"/></label>
         <label>{tr(language,"sellerAbout")}<textarea name="bio" required minLength={20} maxLength={500} rows={4} placeholder="Which products will you sell, and which tools do they support?"/></label>
@@ -205,8 +206,8 @@ export default function SellerPortal(){
     </section>
     <SellerInsights verification={data?.verification} analytics={data?.analytics} products={data?.products??[]} run={run} busy={busy}/>
     <div className="ps-market-stats"><div><small>Earned (all verified sales)</small><strong>{money(earnings)}</strong></div><div><small>Marked externally paid</small><strong>{money(settled)}</strong></div><div><small>Unsettled</small><strong>{money(earnings-settled)}</strong></div></div>
-    {seller.status==="approved"&&<section className="ps-market-panel"><h2><FileUp/> Upload an editing product</h2>
-      <p>Select a private digital asset. Products stay hidden until admin reviews and approves them. Price includes {data.rate}% PreStore commission.</p>
+    {seller.status==="approved"&&<section className="ps-market-panel"><h2><FileUp/> {tr(language,"sellerUploadTitle")}</h2>
+      <p>{tr(language,"sellerUploadDescription")} ({data.rate}% {tr(language,"sellerCommission")})</p>
       <form ref={productForm} className="ps-market-form" onSubmit={e=>void createProduct(e)}>
         <div className="ps-seller-step"><span>01</span><strong>{tr(language,"sellerStepFile")}</strong></div>
         <label className="ps-seller-file-field">{tr(language,"sellerFileLabel")}<input type="file" ref={fieldFile} required accept=".zip,.rar,.7z,.cube,.prfpset,.mogrt,.ffx,.drfx,.pdf,.mp4,.webm,.mov" onChange={e=>{const picked=e.target.files?.[0]??null;setFile(picked);setAiRange(null);setAiMessage("");if(picked)void suggestProduct(picked)}}/>{file&&<span className="ps-selected-file" role="status">{tr(language,"sellerFileReady")}: {file.name} · {(file.size/1024/1024).toFixed(1)} MB</span>}</label>

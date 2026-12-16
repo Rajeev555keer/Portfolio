@@ -49,7 +49,9 @@ import {
   type Tool,
 } from "@/lib/store";
 import { FeaturedPortfolio } from "./AppGallery";
-import { ThemeButton } from "./AppSettings";
+import { LanguageToggle, ThemeButton } from "./AppSettings";
+import { usePreferences } from "@/lib/app-preferences";
+import { tr } from "@/lib/prestore-i18n";
 import { CompareGrades, DownloadPreset } from "./ColorPresets";
 import { FeaturedPacks } from "./FeaturedPacks";
 import { PackArt, SoftwareMark } from "./PackArt";
@@ -82,6 +84,7 @@ function Products({
   open: (p: Pack, source: HTMLElement) => void;
   add: (p: Pack, source: HTMLElement) => void;
 }) {
+  const { language } = usePreferences();
   return items.map((pack) => {
     const inCart = cart.some((item) => covers(item, pack));
     return (
@@ -96,9 +99,9 @@ function Products({
           <PackArt pack={pack} />
           <strong>
             {pack.name}
-            {pack.published && <small className="hub-pack-tag">Available</small>}
+            {pack.published && <small className="hub-pack-tag">{tr(language, "available")}</small>}
           </strong>
-          {pack.page?.sellerName && <small className="ps-market-maker">By {pack.page.sellerName}</small>}
+          {pack.page?.sellerName && <small className="ps-market-maker">{tr(language, "by")} {pack.page.sellerName}</small>}
           <span>
             {pack.grade
               ? pack.grade.detail + " · .cube"
@@ -108,7 +111,7 @@ function Products({
           </span>
         </button>
         <div className="pack-price">
-          <strong>{pack.grade ? "Free" : "₹" + pack.price}</strong>
+          <strong>{pack.grade ? tr(language, "free") : "₹" + pack.price}</strong>
           {pack.includes && <s>₹{total(pack.includes)}</s>}
           {pack.grade ? (
             <button
@@ -119,7 +122,7 @@ function Products({
               <Play />
             </button>
           ) : pack.page?.sellerOwner && !sellerCheckoutEnabled ? (
-            <span className="ps-market-status pending">Payments soon</span>
+            <span className="ps-market-status pending">{tr(language, "paymentsSoon")}</span>
           ) : (
             <button
               type="button"
@@ -179,6 +182,7 @@ function SoftwareFilters({
   active?: Tool | "all";
   select: (tool?: Tool) => void;
 }) {
+  const { language } = usePreferences();
   return (
     <div className="software-row" role="group" aria-label="Shop by software">
       {tools.map((tool) => (
@@ -195,37 +199,69 @@ function SoftwareFilters({
       ))}
       <button type="button" onClick={() => select()} aria-pressed={active && active === "all"}>
         <SoftwareMark />
-        All tools
+        {tr(language, "allTools")}
       </button>
     </div>
   );
 }
 
 function ProductCatalogue({ items, marketplace = false, ...actions }: Parameters<typeof Products>[0] & { marketplace?: boolean }) {
+  const { language } = usePreferences();
   const [filter, setFilter] = useState<Tool>();
   const [query, setQuery] = useState("");
-  const matches = searchCatalog(items, query, filter);
-  const available = matches.filter((item) => item.published);
-  const samples = marketplace ? [] : matches.filter((item) => !item.published);
-  const presets = marketplace ? [] : searchCatalog(freePacks, query, filter);
+  const [availability, setAvailability] = useState<"all" | "available" | "free" | "budget">("all");
+  const [sort, setSort] = useState<"featured" | "low" | "high">("featured");
+  const matches = useMemo(() => {
+    const found = searchCatalog(items, query, filter);
+    const filtered = found.filter(item =>
+      availability === "available" ? item.published :
+      availability === "free" ? item.price === 0 :
+      availability === "budget" ? item.price > 0 && item.price <= 500 : true
+    );
+    return sort === "featured" ? filtered : [...filtered].sort((a,b) =>
+      sort === "low" ? a.price - b.price : b.price - a.price
+    );
+  }, [items, query, filter, availability, sort]);
+  const available = matches.filter(item => item.published);
+  const samples = marketplace ? [] : matches.filter(item => !item.published);
+  const presets = marketplace || (availability !== "all" && availability !== "free")
+    ? [] : searchCatalog(freePacks, query, filter);
   return (
     <>
       <label className="store-search">
         <Search aria-hidden="true" />
         <input
           type="search"
-          aria-label="Search store"
-          placeholder="Search: cinematic, shaadi, LUT, plugin…"
+          aria-label={tr(language, "searchStore")}
+          placeholder={tr(language, "searchPlaceholder")}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
       </label>
       <SoftwareFilters active={filter ?? "all"} select={setFilter} />
-      <p className="ps-search-hint">Try Hindi, Hinglish or English · e.g. shaadi, wedding, blue, मुफ्त LUT</p>
+      <div className="ps-shop-controls">
+        <div className="ps-shop-filters" role="group" aria-label="Product availability">
+          {(["all","available","free","budget"] as const).map(item => (
+            <button key={item} type="button" aria-pressed={availability===item}
+              onClick={()=>setAvailability(item)}>{
+                tr(language,item==="all"?"filterAll":item==="available"?"filterReady":item==="free"?"filterFree":"filterBudget")
+              }</button>
+          ))}
+        </div>
+        <label className="ps-shop-sort">{tr(language, "sortLabel")}
+          <select value={sort} onChange={e=>setSort(e.target.value as "featured" | "low" | "high")}>
+            <option value="featured">{tr(language, "sortFeatured")}</option>
+            <option value="low">{tr(language, "sortLow")}</option>
+            <option value="high">{tr(language, "sortHigh")}</option>
+          </select>
+        </label>
+      </div>
+      <p className="ps-search-hint">{tr(language, "searchHint")} · shaadi, wedding, blue, मुफ्त LUT</p>
+      {(query || filter || availability !== "all") && <p className="ps-shop-result-count" role="status">{matches.length + presets.length} {tr(language,"searchResults")}</p>
       {!query && !filter && !marketplace && <FinderShortcut />}
       {available.length > 0 && (
         <section className="catalog-group">
-          <h2>{marketplace ? "Approved seller products" : "Rajeev’s products"}</h2>
+          <h2>{tr(language, marketplace ? "readyProducts" : "ownerProducts")}</h2>
           <div className="store-grid">
             <Products items={available} {...actions} />
           </div>
@@ -234,7 +270,7 @@ function ProductCatalogue({ items, marketplace = false, ...actions }: Parameters
       {presets.length > 0 && (
         <section className="catalog-group">
           <div className="store-heading">
-            <h2>Free Presets</h2>
+            <h2>{tr(language, "freePresets")}</h2>
             <span className="looks-count">
               {presets.length} {presets.length === 1 ? "look" : "looks"}
             </span>
@@ -248,8 +284,8 @@ function ProductCatalogue({ items, marketplace = false, ...actions }: Parameters
       {samples.length > 0 && (
         <section className="catalog-group">
           <div>
-            <h2>Store preview</h2>
-            <p className="store-note">Sample packs and prices</p>
+            <h2>{tr(language, "storePreview")}</h2>
+            <p className="store-note">{tr(language, "samplePrices")}</p>
           </div>
           <div className="store-grid">
             <Products items={samples} {...actions} />
@@ -258,16 +294,18 @@ function ProductCatalogue({ items, marketplace = false, ...actions }: Parameters
       )}
       {!matches.length && !presets.length && (
         <div className="rk-hub text-center">
-          <p role="status">No products match these filters.</p>
+          <p role="status">{tr(language, "noMatches")}</p>
           <button
             className="hub-secondary"
             type="button"
             onClick={() => {
               setFilter(undefined);
               setQuery("");
+              setAvailability("all");
+              setSort("featured");
             }}
           >
-            Clear filters
+            {tr(language, "clearFilters")}
           </button>
         </div>
       )}
@@ -291,6 +329,7 @@ export default function StoreHome({
   marketplace?: boolean;
 }) {
   const navigate = useNavigate();
+  const { language } = usePreferences();
   const wishes = useWishlist();
   const initWishes = wishes.init;
   const [failed, setFailed] = useState(false);
@@ -384,7 +423,7 @@ export default function StoreHome({
       )
     : [];
   const freeMatches = shelf?.title === all.title ? searchPresets(query) : [];
-  const viewing = showCart ? "Your cart" : (detail?.name ?? shelf?.title);
+  const viewing = showCart ? tr(language, "yourCart") : (detail?.name ?? shelf?.title);
   const inCart = detail && cart.some((item) => covers(item, detail));
 
   useEffect(() => {
@@ -527,12 +566,12 @@ export default function StoreHome({
         <header className="app-identity store-header">
           {productId || saved ? (
             <Link to="/store" className="shop-back">
-              <ArrowLeft /> Store
+              <ArrowLeft /> {tr(language, "navStore")}
             </Link>
           ) : catalogue ? (
             <div className="catalog-title">
-              <h1>{marketplace ? "Seller Marketplace" : "PreStore"}</h1>
-              <p>{marketplace ? "Independent editing creators" : "Made by rajeev"}</p>
+              <h1>{marketplace ? tr(language, "sellerMarketplace") : "PreStore"}</h1>
+              <p>{tr(language, marketplace ? "creators" : "makerLine")}</p>
             </div>
           ) : (
             <>
@@ -543,13 +582,13 @@ export default function StoreHome({
                     PreStore
                     <ChevronRight />
                   </h1>
-                  <p>Made by rajeev</p>
+                  <p>{tr(language, "makerLine")}</p>
                 </div>
               </Link>
               <button
                 type="button"
                 className="glass"
-                aria-label="Search products"
+                aria-label={tr(language, "searchStore")}
                 onClick={() => {
                   focusSearch.current = true;
                   browse(all);
@@ -572,7 +611,7 @@ export default function StoreHome({
           <button
             type="button"
             className="glass"
-            aria-label={"Open cart, " + cart.length + " items"}
+            aria-label={tr(language, "openCart") + ", " + cart.length + " items"}
             onClick={() => setShowCart(true)}
           >
             <ShoppingCart />
@@ -582,34 +621,35 @@ export default function StoreHome({
               </span>
             )}
           </button>
+          <LanguageToggle />
           <ThemeButton />
         </header>
         {!productId && !saved && (
           <nav className="ps-store-sections" aria-label="Store sections">
-            <Link to="/store" aria-current={!marketplace ? "page" : undefined}><ShoppingBag /> My Products</Link>
-            <Link to="/marketplace" aria-current={marketplace ? "page" : undefined}><Store /> Seller Marketplace</Link>
+            <Link to="/store" aria-current={!marketplace ? "page" : undefined}><ShoppingBag /> {tr(language, "myProducts")}</Link>
+            <Link to="/marketplace" aria-current={marketplace ? "page" : undefined}><Store /> {tr(language, "sellerMarketplace")}</Link>
           </nav>
         )}
         {marketplace && catalogue && !sellerCheckoutEnabled && <p className="ps-market-alert" role="status">Seller checkout is currently in preview while marketplace payment and payout verification is completed. Seller applications and listings are open, but buyers cannot purchase seller products yet.</p>}
         {catalogue && !productId && !saved && <div className="ps-market-entry">
-          <div><strong>Upload & sell your presets</strong><p>Open the Seller Dashboard to apply for a Seller ID or upload products after approval.</p></div>
-          <Link to="/seller">Seller Dashboard <ArrowRight /></Link>
+          <div><strong>{tr(language, "sellerEntryTitle")}</strong><p>{tr(language, "sellerEntryDescription")}</p></div>
+          <Link to="/seller">{tr(language, "sellerDashboard")} <ArrowRight /></Link>
         </div>}
         {catalogue && !productId && !saved && <section className="ps-premium-store-intro">
-          <div className="ps-premium-glow" aria-hidden="true"/><div className="ps-premium-headline"><span><WandSparkles/> PRESTORE CREATOR MARKET</span>
-          <h2>Make every edit <em>extraordinary.</em></h2><p>Discover original presets, LUTs, plugins and creative tools from creators.</p>
-          <Link to="/ai-studio">Explore AI Studio <ArrowRight/></Link></div>
+          <div className="ps-premium-glow" aria-hidden="true"/><div className="ps-premium-headline"><span><WandSparkles/> {tr(language, "heroEyebrow")}</span>
+          <h2>{tr(language, "heroHeadline")} <em>{tr(language, "heroAccent")}</em></h2><p>{tr(language, "heroDescription")}</p>
+          <Link to="/ai-studio">{tr(language, "heroCTA")} <ArrowRight/></Link></div>
           <div className="ps-premium-tiles" aria-label="Editing categories">
-            <Link to="/store"><WandSparkles/> Presets</Link><Link to="/store"><Layers/> LUTs</Link>
-            <Link to="/marketplace"><Puzzle/> Plugins</Link><Link to="/marketplace"><Clapperboard/> Templates</Link>
+            <Link to="/store"><WandSparkles/> {tr(language, "presets")}</Link><Link to="/store"><Layers/> {tr(language, "luts")}</Link>
+            <Link to="/marketplace"><Puzzle/> {tr(language, "plugins")}</Link><Link to="/marketplace"><Clapperboard/> {tr(language, "templates")}</Link>
           </div>
         </section>}
         <ReferralNotice />
         {failed && (
           <p className="store-note" role="alert">
-            Online listings are unavailable.{" "}
+            {tr(language, "listingUnavailable")}{" "}
             <button type="button" onClick={() => window.location.reload()}>
-              Try again
+              {tr(language, "tryAgain")}
             </button>
           </p>
         )}
@@ -678,7 +718,7 @@ export default function StoreHome({
                   <h2>Save your favourites</h2>
                   <p>Tap the heart on a pack to find it here.</p>
                   <Link to="/store" className="hub-primary">
-                    Browse products <ArrowRight />
+                    {tr(language, "browseProducts")} <ArrowRight />
                   </Link>
                 </div>
               )
@@ -714,7 +754,7 @@ export default function StoreHome({
             {live.items.length > 0 && section(live)}
             <section className="catalog-group looks-collection">
               <div className="store-heading">
-                <h2>Free Presets</h2>
+                <h2>{tr(language, "freePresets")}</h2>
                 <Link to="/store" className="inline-flex items-center">
                   See all <ArrowRight />
                 </Link>
@@ -881,7 +921,7 @@ export default function StoreHome({
                           </>
                         )}
                         <div className="flex items-center justify-between">
-                          <strong>{hasPublished ? "Order total" : "Estimated total"}</strong>
+                          <strong>{tr(language, hasPublished ? "orderTotal" : "estimateTotal")}</strong>
                           <strong>
                             ₹{total(cart.filter((p) => !hasPublished || p.published)) - saving}
                           </strong>

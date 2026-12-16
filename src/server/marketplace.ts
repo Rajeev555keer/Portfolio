@@ -12,6 +12,9 @@ const validFile = /^(?:b2:)?assets\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,72}\.(zip|rar
 const validExt = /\.(zip|rar|7z|cube|prfpset|mogrt|ffx|drfx|pdf|mp4|webm|mov)$/i;
 const validDemo = /^demos\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,72}\.(mp4|webm)$/;
 const days30 = () => new Date(Date.now()-30*86400000).toISOString().slice(0,10);
+// Leave headroom under the default Vercel request size limit. Large archives
+// still go straight to the storage provider.
+const smallUploadLimit = 4 * 1024 * 1024;
 const kinds = z.enum(["Plugin", "Presets", "LUTs", "Templates", "Transitions", "Overlays", "Motion Graphics", "Sound Effects", "Fonts", "Stock Footage"]);
 const tools = z.enum(["pr", "ae", "dr", "cc"]);
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
@@ -95,6 +98,7 @@ function state(db: DB, user: User | null) {
   return {
     user,
     rate: currentCommission(db),
+    ...(user?.role === "client" && hasB2Storage() ? { smallUploadLimit } : {}),
     ...(user?.role === "client" ? sellerData(db, user) : {}),
     ...(user?.role === "admin" ? { admin: adminData(db) } : {}),
   };
@@ -307,8 +311,10 @@ export async function marketplace(req: Request) {
     if(post){
       const origin=req.headers.get("origin");
       check(origin&&new URL(origin).host===url.host&&(!process.env.VERCEL||new URL(origin).protocol==="https:")&&
-        req.headers.get("x-prestore-marketplace")==="1"&&req.headers.get("content-type")?.startsWith("application/json"),
+        req.headers.get("x-prestore-marketplace")==="1",
         "Invalid request origin.",403);
+      if(req.headers.get("content-type")==="application/octet-stream")return await uploadSmallFile(req);
+      check(req.headers.get("content-type")?.startsWith("application/json"),"Invalid request origin.",403);
       check(Number(req.headers.get("content-length")??0)<24000,"Request too large.",413);
     }
     const body:Record<string,unknown>=post?z.record(z.unknown()).parse(await req.json()):{};
@@ -326,4 +332,34 @@ export async function marketplace(req: Request) {
     console.error("Marketplace error",e instanceof Error?e.name:"Error");
     return reply({error:"Marketplace unavailable. Try again."},503);
   }
+}
+
+// Never accept a client-supplied storage URL or object key. Reserve a new
+// private object with the same approval, size and quota rules as direct PUT.
+async function uploadSmallFile(req: Request) {
+  check(hasB2Storage(), "Private upload is unavailable.", 503);
+  const length = Number(req.headers.get("content-length"));
+  check(Number.isSafeInteger(length) && length > 0 && length <= smallUploadLimit, "Invalid file size.", 413);
+  let name: string;
+  try {
+    name = decodeURIComponent(req.headers.get("x-prestore-filename") || "");
+  } catch {
+    throw new StudioError("Invalid file name.");
+  }
+  const bytes = await req.arrayBuffer();
+  check(bytes.byteLength === length, "Incomplete upload.");
+  const reservation = await database(async db => createUpload(db, authorize(db, req), name, length));
+  check(reservation.uploadUrl && reservation.storage === "b2", "Private upload is unavailable.", 503);
+  // The database lock has been released before the network request.
+  try {
+    const stored = await fetch(reservation.uploadUrl, {
+      method: "PUT", body: bytes, redirect: "error",
+      headers: { "Content-Type": "application/octet-stream" },
+      signal: AbortSignal.timeout(25000),
+    });
+    if (!stored.ok) throw new Error("Storage rejected upload.");
+  } catch {
+    throw new StudioError("Could not save the private file. Please try again.", 502);
+  }
+  return reply({ path: reservation.path, storage: "b2" });
 }

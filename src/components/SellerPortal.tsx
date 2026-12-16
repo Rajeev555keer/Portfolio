@@ -18,6 +18,7 @@ type AdminSale = {receipt:string;seller:string;product:string;brand:string;name:
 type MarketState = {
   user:null|{id:string;role:"admin"|"client";name:string;email:string};
   rate:number;
+  smallUploadLimit?:number;
   seller?:Seller|null;
   verification?:{businessType:string;status:"submitted"|"verified"|"needs_changes";note:string;submitted:number;verifiedAt:number}|null;
   analytics?:{products:number;views30:number;sales:number;commissionTotal:number}|null;
@@ -58,6 +59,10 @@ export default function SellerPortal(){
   const productForm=useRef<HTMLFormElement>(null);
   const active=useRef(true);
   const fieldFile=useRef<HTMLInputElement>(null);
+  const feedback=useRef<HTMLParagraphElement>(null);
+  useEffect(()=>{
+    if(error||notice)feedback.current?.scrollIntoView({block:"nearest"});
+  },[error,notice]);
   useEffect(()=>{active.current=true;void reload();return()=>{active.current=false}},[]);
   async function reload(){
     try{const result=await send();if(active.current){setData(result);setRateInput(String(result.rate));setError("")}}
@@ -72,6 +77,11 @@ export default function SellerPortal(){
   function handleAccount(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     const form=new FormData(event.currentTarget);
+    const password=String(form.get("password")??"");
+    if(password.length<12||password.length>160){
+      setError(tr(language,"sellerPasswordLength"));
+      return;
+    }
     if(register && form.get("password")!==form.get("confirmPassword")){
       setError(tr(language,"sellerMismatch"));
       return;
@@ -79,12 +89,13 @@ export default function SellerPortal(){
     setBusy(true);setError("");
     requestStudio({
       action:register?"register":"login",programme:"seller",
-      name:form.get("name"),email:form.get("email"),password:form.get("password")
+      ...(register?{name:form.get("name")}:{}),email:String(form.get("email")??"").trim(),password
     }).then(async result=>{
       if(!result.workspace)throw new Error("Unable to sign in.");
       try{localStorage.setItem("rk.account.changed",crypto.randomUUID())}catch{ /* optional */ }
       setRegister(false);await reload();
-    }).catch(e=>setError(e instanceof Error?e.message:"Could not sign in."))
+    }).catch(e=>setError(e instanceof Error&&e.message!=="Check the form fields and try again."
+      ? e.message:tr(language,"sellerCheckAccount")))
       .finally(()=>setBusy(false));
   }
   async function suggestProduct(selectedFile:File|null=file){
@@ -112,17 +123,43 @@ export default function SellerPortal(){
     }catch(e){setError(e instanceof Error?e.message:"AI suggestions are unavailable. Enter details manually.")}
     finally{setAiBusy(false)}
   }
-  function uploadDirectly(uploadUrl:string,selectedFile:File){
-    return new Promise<void>((resolve,reject)=>{
+  function uploadPrivateFile(selectedFile:File,uploadUrl?:string){
+    return new Promise<string>((resolve,reject)=>{
       const xhr=new XMLHttpRequest();
-      xhr.open("PUT",uploadUrl);
+      xhr.open(uploadUrl?"PUT":"POST",uploadUrl||endpoint);
       xhr.setRequestHeader("Content-Type","application/octet-stream");
+      if(!uploadUrl){
+        xhr.setRequestHeader("X-PreStore-Marketplace","1");
+        xhr.setRequestHeader("X-PreStore-Filename",encodeURIComponent(selectedFile.name));
+        xhr.responseType="json";
+      }
       xhr.upload.onprogress=(event)=>{if(event.lengthComputable)setProgress(Math.round(event.loaded/event.total*100))};
-      xhr.onerror=()=>reject(Error("Cloud upload failed. Check your connection and bucket CORS settings."));
-      xhr.onabort=()=>reject(Error("Upload canceled."));
-      xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(Error("Cloud upload failed ("+xhr.status+"). Check bucket permissions and CORS."));
+      xhr.onerror=xhr.onabort=()=>reject(Error(tr(language,"sellerUploadFailed")));
+      xhr.onload=()=>{
+        if(xhr.status<200||xhr.status>=300){
+          reject(Error((!uploadUrl&&xhr.response?.error)||tr(language,"sellerUploadFailed")));
+        }else if(uploadUrl)resolve("");
+        else if(typeof xhr.response?.path==="string"&&xhr.response.path.startsWith("b2:"))resolve(xhr.response.path);
+        else reject(Error(tr(language,"sellerUploadFailed")));
+      };
       xhr.send(selectedFile);
     });
+  }
+  async function uploadProductFile(selected:File){
+    if(selected.size<=(data?.smallUploadLimit??0))return uploadPrivateFile(selected);
+    const session=await send({action:"sellerUpload",name:selected.name,size:selected.size});
+    if(!session.path)throw new Error("Upload permission was not issued.");
+    if(session.storage==="b2" && session.uploadUrl){
+      await uploadPrivateFile(selected,session.uploadUrl);
+    }else if(session.token && session.storage!=="b2"){
+      const {put}=await import("@vercel/blob/client");
+      await put(session.path,selected,{
+        access:"private",token:session.token,contentType:"application/octet-stream",
+        multipart:selected.size>5*1024*1024,
+        onUploadProgress:p=>setProgress(Math.round(p.percentage))
+      });
+    }else throw Error("Invalid private cloud upload permission.");
+    return session.path;
   }
   async function createProduct(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
@@ -132,21 +169,10 @@ export default function SellerPortal(){
     setBusy(true);setError("");setNotice("");setProgress(0);
     try{
       if(file.size>200*1024*1024||file.size===0)throw new Error("Choose a file between 1 byte and 200 MB.");
-      const session=await send({action:"sellerUpload",name:file.name,size:file.size});
-      if(!session.path)throw new Error("Upload permission was not issued.");
-      if(session.storage==="b2" && session.uploadUrl){
-        await uploadDirectly(session.uploadUrl,file);
-      }else if(session.token && session.storage!=="b2"){
-        const {put}=await import("@vercel/blob/client");
-        await put(session.path,file,{
-          access:"private",token:session.token,contentType:"application/octet-stream",
-          multipart:file.size>5*1024*1024,
-          onUploadProgress:p=>setProgress(Math.round(p.percentage))
-        });
-      }else throw Error("Invalid private cloud upload permission.");
+      if(demo&&(demo.size>30*1024*1024 || demo.size===0))throw new Error("Demo video must be under 30 MB.");
+      const path=await uploadProductFile(file);
       let demoPath="";
       if(demo){
-        if(demo.size>30*1024*1024 || demo.size===0)throw new Error("Demo video must be under 30 MB.");
         const video=await send({action:"sellerDemoUpload",name:demo.name});
         if(!video.token||!video.path||!video.type)throw new Error("Demo upload permission unavailable.");
         const { put } = await import("@vercel/blob/client");
@@ -157,12 +183,12 @@ export default function SellerPortal(){
         action:"sellerProduct",demo:demoPath, name:form.get("name"),description:form.get("description"),
         kind:form.get("kind"),tool:form.get("tool"),price:Number(form.get("price")),
         tags:String(form.get("tags")||"").split(",").map(x=>x.trim()).filter(Boolean),
-        file:session.path,rights:form.get("rights")==="on"
+        file:path,rights:form.get("rights")==="on"
       });
       setData(created);setNotice(tr(language,"sellerUploadNotice"));
       setFile(null);setDemo(null);setProgress(0);setAiMessage("");setAiRange(null);formElement.reset();
       if(fieldFile.current)fieldFile.current.value="";
-    }catch(err){setError(err instanceof Error?err.message:"Unable to submit product.")}
+    }catch(err){setProgress(0);setError(err instanceof Error?err.message:tr(language,"sellerUploadFailed"))}
     finally{setBusy(false)}
   }
   const seller=data?.seller,admin=data?.admin;
@@ -174,15 +200,15 @@ export default function SellerPortal(){
     <header className="ps-market-head ps-seller-glass-header"><span className="ps-market-eyebrow"><Store/> {tr(language,"sellerEyebrow")}</span><h1>{tr(language,admin?"sellerAdminTitle":"sellerSellTitle")}</h1>
       <p>{tr(language,admin?"sellerAdminSubtitle":"sellerSellSubtitle")}</p></header>
     <div className="ps-market-split"><span><ShieldCheck/> {tr(language,"sellerTrust")}</span><span><Wallet/> {data?data.rate:10}% {tr(language,"sellerCommission")}</span></div>
-    {error&&<p className="ps-market-alert" role="alert"><CircleAlert/>{error}</p>}
-    {notice&&<p className="ps-market-success" role="status"><CircleCheck/>{notice}</p>}
+    {error?<p ref={feedback} className="ps-market-alert" role="alert"><CircleAlert/>{error}</p>
+      :notice&&<p ref={feedback} className="ps-market-success" role="status"><CircleCheck/>{notice}</p>}
     {!data&&!error&&<p role="status">{tr(language,"sellerLoading")}</p>}
     {data&&!data.user&&<section className="ps-market-panel">
       <h2>{tr(language,"sellerAuthTitle")}</h2><p>{tr(language,"sellerAuthDescription")}</p>
-      <div className="ps-market-buttons" role="group" aria-label="Account action"><button type="button" aria-pressed={!register} onClick={()=>{setRegister(false);setShowPassword(false);setError("");}}>{tr(language,"sellerSignIn")}</button><button type="button" aria-pressed={register} onClick={()=>{setRegister(true);setShowPassword(false);setError("");}}>{tr(language,"sellerCreateAccount")}</button></div>
+      <div className="ps-market-buttons" role="group" aria-label={tr(language,"sellerAuthTitle")}><button type="button" aria-pressed={!register} onClick={()=>{setRegister(false);setShowPassword(false);setError("");}}>{tr(language,"sellerSignIn")}</button><button type="button" aria-pressed={register} onClick={()=>{setRegister(true);setShowPassword(false);setError("");}}>{tr(language,"sellerCreateAccount")}</button></div>
       <form onSubmit={handleAccount} className="ps-market-form">
         {register&&<label>{tr(language,"sellerName")}<input name="name" required minLength={2} maxLength={90} autoComplete="name"/></label>}
-        <label>{tr(language,"sellerEmail")}<input name="email" type="email" inputMode="email" required autoComplete="email"/></label>
+        <label>{tr(language,"sellerEmail")}<input name="email" type="email" inputMode="email" required maxLength={180} autoComplete="email"/></label>
         <label>{tr(language,"sellerPassword")}<span className="ps-password-row"><input name="password" type={showPassword?"text":"password"} required minLength={12} maxLength={160} autoComplete={register?"new-password":"current-password"}/><button type="button" aria-label={tr(language,showPassword?"sellerHidePassword":"sellerShowPassword")} aria-pressed={showPassword} onClick={()=>setShowPassword(v=>!v)}>{showPassword?<EyeOff/>:<Eye/>}</button></span></label>
         {register&&<><label>{tr(language,"sellerConfirmPassword")}<input name="confirmPassword" type={showPassword?"text":"password"} required minLength={12} maxLength={160} autoComplete="new-password"/></label><p className="ps-market-note">{tr(language,"sellerPassHint")}</p></>}
         <button disabled={busy} className="ps-market-primary">{busy?tr(language,"sellerWorking"):tr(language,register?"sellerCreateLogin":"sellerSignIn")}</button>
@@ -190,9 +216,9 @@ export default function SellerPortal(){
     </section>}
     {data?.user?.role==="client"&&!seller&&<section className="ps-market-panel"><h2>{tr(language,"sellerApplyTitle")}</h2>
       <p>{tr(language,"sellerApplyDescription")}</p>
-      <form className="ps-market-form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run({action:"sellerApply",brand:f.get("brand"),bio:f.get("bio"),rights:f.get("rights")==="on"},"Seller application submitted for review.")}}>
-        <label>{tr(language,"sellerBrand")}<input name="brand" required minLength={3} maxLength={65} placeholder="Your editing brand"/></label>
-        <label>{tr(language,"sellerAbout")}<textarea name="bio" required minLength={20} maxLength={500} rows={4} placeholder="Which products will you sell, and which tools do they support?"/></label>
+      <form className="ps-market-form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run({action:"sellerApply",brand:f.get("brand"),bio:f.get("bio"),rights:f.get("rights")==="on"},tr(language,"sellerApplicationSent"))}}>
+        <label>{tr(language,"sellerBrand")}<input name="brand" required minLength={3} maxLength={65} placeholder={tr(language,"sellerBrandHint")}/></label>
+        <label>{tr(language,"sellerAbout")}<textarea name="bio" required minLength={20} maxLength={500} rows={4} placeholder={tr(language,"sellerBioHint")}/></label>
         <label className="ps-market-check"><input name="rights" type="checkbox" required/> {tr(language,"sellerRights")}</label>
         <button className="ps-market-primary" disabled={busy}>{tr(language,"sellerApplyButton")}</button>
       </form>
@@ -211,27 +237,27 @@ export default function SellerPortal(){
       <p>{tr(language,"sellerUploadDescription")} ({data.rate}% {tr(language,"sellerCommission")})</p>
       <form ref={productForm} className="ps-market-form" onSubmit={e=>void createProduct(e)}>
         <div className="ps-seller-step"><span>01</span><strong>{tr(language,"sellerStepFile")}</strong></div>
-        <label className="ps-seller-file-field">{tr(language,"sellerFileLabel")}<input type="file" ref={fieldFile} required accept=".zip,.rar,.7z,.cube,.prfpset,.mogrt,.ffx,.drfx,.pdf,.mp4,.webm,.mov" onChange={e=>{const picked=e.target.files?.[0]??null;setFile(picked);setAiRange(null);setAiMessage("");if(picked)void suggestProduct(picked)}}/>{file&&<span className="ps-selected-file" role="status">{tr(language,"sellerFileReady")}: {file.name} · {(file.size/1024/1024).toFixed(1)} MB</span>}</label>
+        <label className="ps-seller-file-field">{tr(language,"sellerFileLabel")}<input type="file" ref={fieldFile} disabled={busy||aiBusy} required accept=".zip,.rar,.7z,.cube,.prfpset,.mogrt,.ffx,.drfx,.pdf,.mp4,.webm,.mov" onChange={e=>{const picked=e.target.files?.[0]??null;setFile(picked);setAiRange(null);setAiMessage("");if(picked)void suggestProduct(picked)}}/>{file&&<span className="ps-selected-file" role="status">{tr(language,"sellerFileReady")}: {file.name} · {file.size<1024?file.size+" B":file.size<1024*1024?Math.ceil(file.size/1024)+" KB":(file.size/1024/1024).toFixed(1)+" MB"}</span>}</label>
         <div className="ps-market-panel ps-seller-ai-panel">
           <div className="ps-ai-glass-heading">
             <span className="ps-ai-glass-icon"><Sparkles aria-hidden="true" /></span>
             <div><h3>AI Seller Assistant</h3><small>Smart product draft</small></div>
             <span className="ps-ai-glass-label">AI</span>
           </div>
-          <p className="ps-market-note">{tr(language,"sellerAiDescription")}</p><label>{tr(language,"sellerAiNotes")}<textarea name="aiBrief" maxLength={450} rows={2} placeholder="What is this editing product for? Only share non-private details."/></label>
+          <p className="ps-market-note">{tr(language,"sellerAiDescription")}</p><label>{tr(language,"sellerAiNotes")}<textarea name="aiBrief" maxLength={450} rows={3} placeholder={tr(language,"sellerBriefHint")}/></label>
           <button type="button" className="ps-ai-glass-action" disabled={busy||aiBusy||!file} onClick={()=>void suggestProduct()}><Sparkles aria-hidden="true"/>{tr(language,aiBusy?"sellerAiGenerating":"sellerAiGenerate")}</button>
           {aiRange&&<p role="status">{tr(language,"sellerAiPrice")}: {money(aiRange.min)}–{money(aiRange.max)}. {tr(language,"sellerAiNote")}</p>}
           {aiMessage&&<p role="status" className="ps-market-success">{aiMessage}</p>}
         </div>
         <div className="ps-seller-step"><span>02</span><strong>{tr(language,"sellerStepReview")}</strong></div>
         <label>{tr(language,"sellerProductName")}<input name="name" required minLength={4} maxLength={100} placeholder="Cinematic LUT Pack"/></label>
-        <label>{tr(language,"sellerDescription")}<textarea name="description" required minLength={30} maxLength={1000} rows={4} placeholder="Describe files, editor compatibility and what buyers receive."/></label>
+        <label>{tr(language,"sellerDescription")}<textarea name="description" required minLength={30} maxLength={1000} rows={4} placeholder={tr(language,"sellerDescriptionHint")}/></label>
         <div className="ps-market-columns"><label>{tr(language,"sellerCategory")}<select name="kind">{kinds.map(k=><option key={k} value={k}>{k}</option>)}</select></label>
         <label>{tr(language,"sellerEditor")}<select name="tool">{Object.entries(editorLabels).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label></div>
         <label>{tr(language,"sellerPrice")}<input type="number" name="price" min="29" max="50000" step="1" required defaultValue={499}/></label>
         <label>{tr(language,"sellerTags")}<input name="tags" maxLength={240} placeholder="cinematic, color grading, reels"/></label>
-        <label>{tr(language,"sellerDemo")}<input type="file" accept=".mp4,.webm,video/mp4,video/webm" onChange={e=>setDemo(e.target.files?.[0]??null)}/></label>
-        {progress>0&&<div className="ps-upload-progress" role="status"><span>{tr(language,"sellerUploadProgress")}: {progress}%</span><progress value={progress} max={100}/></div>}
+        <label>{tr(language,"sellerDemo")}<input type="file" disabled={busy} accept=".mp4,.webm,video/mp4,video/webm" onChange={e=>setDemo(e.target.files?.[0]??null)}/></label>
+        {progress>0&&<div className="ps-upload-progress" role="status"><span>{progress===100?tr(language,"sellerSaving"):tr(language,"sellerUploadProgress")+" "+progress+"%"}</span><progress value={progress} max={100}/></div>}
         <label className="ps-market-check"><input type="checkbox" name="rights" required/> {tr(language,"sellerProductRights")}</label>
         <button className="ps-market-primary" disabled={busy||aiBusy||!file}>{tr(language,busy?"sellerSaving":"sellerSubmit")}<ArrowRight/></button>
       </form></section>}
@@ -263,6 +289,6 @@ export default function SellerPortal(){
       {!admin.sales.length?<p>No seller sales yet.</p>:admin.sales.map(s=><article key={s.receipt} className="ps-market-item"><div><strong>{s.brand}: {s.name}</strong><p>Sale {money(s.gross)} · Your commission {money(s.commission)}</p><small>Seller share {money(s.sellerAmount)} · {s.status} · {s.settled?"Settled":"Not settled"}</small></div>
       {s.status==="earned"&&!s.settled&&s.orderState==="paid"&&<form className="ps-market-settle" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run({action:"adminSettle",receipt:s.receipt,reference:f.get("reference")},"Manual payout recorded.")}}><input name="reference" minLength={6} required placeholder="Actual payout reference"/><button disabled={busy}>Mark paid</button></form>}
       </article>)}</section></>}
-    <p className="ps-market-disclaimer">Seller payouts require separate identity, tax, compliance and payment-provider onboarding. This dashboard records earnings and manually confirmed payouts; it does not transfer money or promise settlement.</p>
+    <p className="ps-market-disclaimer">{tr(language,"sellerDisclaimer")}</p>
   </main>;
 }

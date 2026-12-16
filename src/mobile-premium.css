@@ -74,3 +74,44 @@
   .ps-shop-filters button,.ps-store-sections a,.ps-market-entry a,.ps-language-toggle{animation:none!important;transition:none!important;transform:none!important}
   .ps-shop-result-count,.ps-selected-file{animation:none!important}
 }
+
+/* The glass theme sets icon buttons to grid. Keep both language labels
+   inside the button and both seller actions on the same row. */
+.ps-seller-toolbar{display:flex;align-items:center;gap:.5rem}
+:root[data-standalone] .ps-seller-toolbar .ps-language-toggle,
+.store-home .store-header button.ps-language-toggle{
+  display:inline-flex;align-items:center;justify-content:center;line-height:1;
+  gap:.22rem;padding:0 .42rem;width:auto;min-width:2.75rem;
+}
+:root[data-standalone] .ps-seller-toolbar .ps-language-toggle svg,
+.store-home .store-header button.ps-language-toggle svg{width:1rem;height:1rem}
+.ps-seller,.ps-seller .ps-market-panel,.ps-seller .ps-market-form{grid-template-columns:minmax(0,1fr)}
+.ps-seller :is(.ps-market-panel,.ps-market-form,label,.ps-seller-identity>div,.ps-market-item>div){
+  min-width:0;overflow-wrap:anywhere;
+}
+.ps-seller-identity{flex-wrap:wrap}
+.ps-seller .ps-market-form input[type=file]{max-width:100%;font-size:.82rem}
+.ps-seller :is(.ps-market-alert,.ps-market-success,input,textarea,select,button){scroll-margin-block:.7rem}
+@media(max-width:570px){
+  .ps-seller{gap:.75rem}
+  :root[data-standalone] .ps-seller-glass-header{padding:.87rem 1rem}
+  .ps-seller .ps-market-split{display:grid;grid-template-columns:1.2fr 1fr;gap:.4rem}
+  .ps-seller .ps-market-split span{padding:.48rem .55rem;line-height:1.35;font-size:.7rem}
+  .ps-seller .ps-market-panel{gap:.7rem;padding:.87rem}
+  .ps-seller .ps-market-form{gap:.7rem}
+  .ps-seller .ps-market-buttons{grid-template-columns:1fr 1fr}
+  .store-home .store-header .catalog-title{min-width:0}
+  .store-home .store-header .catalog-title h1{font-size:clamp(1.1rem,5.3vw,1.45rem)}
+  .store-home .store-header .catalog-title p{font-size:.68rem}
+  .store-home .store-header{gap:.25rem}
+  .store-home .store-header :is(button.glass,.glass.shop-wishes){min-height:44px;height:44px;width:44px}
+  .store-home .store-header button.ps-language-toggle{padding:0;width:44px}
+  .store-home .store-header button.ps-language-toggle svg{width:.88rem;height:.88rem}
+  .ps-seller .ps-market-status{white-space:normal;max-width:100%}
+}
+@media(max-width:355px){
+  .store-home .store-header .catalog-title h1{font-size:1rem}
+  .store-home .store-header .catalog-title p{font-size:.61rem}
+  .ps-seller .ps-market-split span{font-size:.67rem;padding:.45rem .4rem}
+  .ps-seller .ps-market-split svg{width:1rem;height:1rem}
+}

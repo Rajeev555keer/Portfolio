@@ -512,7 +512,7 @@ export default function StoreHome({
               aria-label={"See all " + group.title}
               onClick={() => browse(group)}
             >
-              See all <ArrowRight />
+              {language === "hi" ? "सभी देखें" : "See all"} <ArrowRight />
             </button>
           )}
         </div>
@@ -630,7 +630,7 @@ export default function StoreHome({
             <Link to="/marketplace" aria-current={marketplace ? "page" : undefined}><Store /> {tr(language, "sellerMarketplace")}</Link>
           </nav>
         )}
-        {marketplace && catalogue && !sellerCheckoutEnabled && <p className="ps-market-alert" role="status">Seller checkout is currently in preview while marketplace payment and payout verification is completed. Seller applications and listings are open, but buyers cannot purchase seller products yet.</p>}
+        {marketplace && catalogue && !sellerCheckoutEnabled && <p className="ps-market-alert" role="status">{tr(language, "marketCheckoutNotice")}</p>}
         {catalogue && !productId && !saved && <div className="ps-market-entry">
           <div><strong>{tr(language, "sellerEntryTitle")}</strong><p>{tr(language, "sellerEntryDescription")}</p></div>
           <Link to="/seller">{tr(language, "sellerDashboard")} <ArrowRight /></Link>
@@ -756,7 +756,7 @@ export default function StoreHome({
               <div className="store-heading">
                 <h2>{tr(language, "freePresets")}</h2>
                 <Link to="/store" className="inline-flex items-center">
-                  See all <ArrowRight />
+                  {language === "hi" ? "सभी देखें" : "See all"} <ArrowRight />
                 </Link>
               </div>
               <div className="store-grid">
@@ -841,7 +841,7 @@ export default function StoreHome({
                     {cart.length === 0 ? (
                       <div className="empty-cart">
                         <ShoppingBag />
-                        <p>Your cart is empty.</p>
+                        <p>{tr(language, "emptyCart")}</p>
                         <button type="button" className="shop-primary" onClick={() => browse(all)}>
                           Browse products
                         </button>
@@ -942,7 +942,7 @@ export default function StoreHome({
                               close();
                             }}
                           >
-                            Continue to payment <ArrowRight />
+                            {tr(language, "paymentCTA")} <ArrowRight />
                           </button>
                         )}
                         <a
@@ -959,7 +959,7 @@ export default function StoreHome({
                           target="_blank"
                           rel="noopener noreferrer"
                         >
-                          Enquire on WhatsApp <ArrowUpRight />
+                          {tr(language, "whatsappCTA")} <ArrowUpRight />
                         </a>
                         {!hasPublished && (
                           <button
@@ -975,7 +975,7 @@ export default function StoreHome({
                           </button>
                         )}
                         <button type="button" className="continue-shopping" onClick={close}>
-                          Continue browsing
+                          {tr(language, "continueBrowsing")}
                         </button>
                       </>
                     )}
@@ -1000,7 +1000,7 @@ export default function StoreHome({
                       onClick={(event) => add(detail, event.currentTarget)}
                     >
                       <ShoppingCart />
-                      {inCart ? "View cart" : "Add to cart · ₹" + detail.price}
+                      {inCart ? tr(language, "viewCart") : tr(language, "addToCart") + " · ₹" + detail.price}
                     </button>
                   </>
                 ) : shelf ? (
@@ -1009,8 +1009,8 @@ export default function StoreHome({
                       <Search />
                       <input
                         type="search"
-                        aria-label="Search packs"
-                        placeholder="Search packs and presets"
+                        aria-label={tr(language, "searchPack")}
+                        placeholder={tr(language, "searchPack")}
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                       />
@@ -1043,7 +1043,7 @@ export default function StoreHome({
                     )}
                     {!matches.length && !freeMatches.length && (
                       <div className="empty-cart">
-                        <p>No matches found.</p>
+                        <p>{tr(language, "noMatches")}</p>
                         <button className="shop-primary" type="button" onClick={() => browse(all)}>
                           Show all products
                         </button>

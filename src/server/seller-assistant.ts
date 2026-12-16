@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { authorize } from "./studio-auth.ts";
+import { sellerSession } from "./seller-otp.ts";
 import { database, StudioError } from "./studio-db.ts";
 import { generateSellerDraft } from "./seller-ai.ts";
 import { inputSchema } from "../lib/seller-draft.ts";
@@ -19,10 +19,8 @@ export async function sellerAssistant(req:Request){
   if(text.length>4000) return reply({error:"Input too large."},413);
   const input=inputSchema.parse(JSON.parse(text));
   const counted=await database(db=>{
-   const user=authorize(db,req);
-   if(user.role!=="client" || !db.prepare(
-      "SELECT 1 FROM sellers WHERE person=? AND status='approved'"
-     ).get(user.id)) throw new StudioError("Approved seller account required.",403);
+   const user=sellerSession(db,req);
+   if(!user.canUpload) throw new StudioError("Verify by OTP or wait for seller approval.",403);
    const day=new Date().toISOString().slice(0,10);
    const count=Number(db.prepare("SELECT uses FROM seller_ai_daily WHERE seller=? AND day=?").get(user.id,day)?.uses??0);
    if(count>=8)throw new StudioError("Daily limit reached. You can still create listings manually.",429);

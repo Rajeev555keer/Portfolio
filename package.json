@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test:seller": "node --test tests/seller-ai.test.mjs tests/seller-assistant-api.test.mjs tests/seller-upload.test.mjs",
+    "test:seller": "node --test tests/seller-ai.test.mjs tests/seller-assistant-api.test.mjs tests/seller-otp.test.mjs tests/seller-upload.test.mjs",
     "test:neon": "node --test tests/neon-db.test.mjs"
   },
   "dependencies": {

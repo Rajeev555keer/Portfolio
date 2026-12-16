@@ -143,6 +143,11 @@ export async function authenticate(db: DB, req: Request, input: unknown, registe
     return null;
   }
   db.prepare("DELETE FROM attempts WHERE bucket=?").run(buckets[1]);
+  return issueSession(db, req, id);
+}
+
+export function issueSession(db: DB, req: Request, id: string) {
+  const now = Date.now();
   db.prepare("DELETE FROM sessions WHERE expires<=? OR token=?").run(now, session(req));
   const token = randomBytes(32).toString("base64url");
   db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(digest(token), id, now + ttl * 1000);

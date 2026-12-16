@@ -18,6 +18,17 @@ CREATE TABLE IF NOT EXISTS claims(digest TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, person TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS sessions_by_person_expiry ON sessions(person,expires);
 CREATE TABLE IF NOT EXISTS attempts(bucket TEXT PRIMARY KEY, hits INTEGER NOT NULL, until INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS seller_otp_challenges(
+ target TEXT PRIMARY KEY, handle TEXT NOT NULL UNIQUE, sid TEXT, expires INTEGER NOT NULL,
+ attempts INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS seller_otp_access(
+ person TEXT PRIMARY KEY REFERENCES users(id), channel TEXT CHECK(channel IN ('email','sms')),
+ verifiedAt INTEGER, restricted INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS seller_otp_sessions(
+ token TEXT PRIMARY KEY REFERENCES sessions(token) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS products(
  id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, kind TEXT NOT NULL, tool TEXT NOT NULL,
  price INTEGER NOT NULL, file TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL

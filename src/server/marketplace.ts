@@ -2,11 +2,12 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { head, issueSignedToken, presignUrl, getDownloadUrl } from "@vercel/blob";
 import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
-import { authorize, type User } from "./studio-auth.ts";
+import { otpChannels, sellerOtp, sellerSession } from "./seller-otp.ts";
 import { database, StudioError, type DB } from "./studio-db.ts";
 import { cleanTags } from "../lib/seller-draft.ts";
 import { b2UploadUrl, b2DownloadUrl, hasB2Storage, inspectB2Asset, isB2Asset, newB2Asset, MAX_B2_ASSET_BYTES } from "./b2-storage.ts";
 
+type User = ReturnType<typeof sellerSession>;
 const uuid = z.string().uuid();
 const validFile = /^(?:b2:)?assets\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,72}\.(zip|rar|7z|cube|prfpset|mogrt|ffx|drfx|pdf|mp4|webm|mov)$/i;
 const validExt = /\.(zip|rar|7z|cube|prfpset|mogrt|ffx|drfx|pdf|mp4|webm|mov)$/i;
@@ -97,6 +98,7 @@ function adminData(db: DB) {
 function state(db: DB, user: User | null) {
   return {
     user,
+    otpChannels: otpChannels(),
     rate: currentCommission(db),
     ...(user?.role === "client" && hasB2Storage() ? { smallUploadLimit } : {}),
     ...(user?.role === "client" ? sellerData(db, user) : {}),
@@ -107,13 +109,12 @@ export function sellerCanAcceptPayments(db: DB, seller: string) {
   return !!db.prepare("SELECT 1 FROM sellers s JOIN seller_verification v ON v.seller=s.person " +
     "WHERE s.person=? AND s.status='approved' AND v.status='verified' AND v.providerReference!=''").get(seller);
 }
-function mustBeSeller(db: DB, user: User) {
+function mustBeSeller(user: User) {
   check(user.role === "client", "Please use a customer account.", 403);
-  const row = db.prepare("SELECT status FROM sellers WHERE person=?").get(user.id);
-  check(row?.status === "approved", "Your seller account needs approval.", 403);
+  check(user.canUpload, "Verify by OTP or wait for seller approval.", 403);
 }
 async function createUpload(db: DB, user: User, raw: unknown, sizeRaw?: unknown) {
-  mustBeSeller(db, user);
+  mustBeSeller(user);
   const name = z.string().min(4).max(200).parse(raw);
   check(validExt.test(name), "Unsupported file. Upload a digital editing file.", 400);
   const dot = name.lastIndexOf(".");
@@ -145,7 +146,7 @@ async function createUpload(db: DB, user: User, raw: unknown, sizeRaw?: unknown)
   return { token, path, type:"application/octet-stream", storage:"blob" };
 }
 async function createDemoUpload(db: DB,user:User,raw:unknown){
-  mustBeSeller(db,user);
+  mustBeSeller(user);
   const name=z.string().min(5).max(180).regex(/\.(mp4|webm)$/i).parse(raw);
   const path="demos/"+randomUUID()+"/"+name.replace(/[^a-zA-Z0-9_-]+/g,"-").replace(/-mp4$/i,".mp4").replace(/-webm$/i,".webm").slice(0,76);
   check(validDemo.test(path),"Choose an MP4 or WebM demo.");
@@ -180,6 +181,8 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
       const v=z.object({brand:z.string().trim().min(3).max(65),bio:z.string().trim().min(20).max(500),rights:z.literal(true)}).parse(b);
       const existing=db.prepare("SELECT status FROM sellers WHERE person=?").get(user.id);
       check(!existing || existing.status==="rejected","Seller application is already submitted.",409);
+      // Re-applications after an owner rejection still require explicit approval.
+      if(existing) db.prepare("INSERT INTO seller_otp_access(person,restricted) VALUES(?,1) ON CONFLICT(person) DO UPDATE SET restricted=1").run(user.id);
       if(existing) db.prepare("UPDATE sellers SET brand=?,bio=?,status='pending',note='',updated=? WHERE person=?")
         .run(v.brand,v.bio,now,user.id);
       else db.prepare("INSERT INTO sellers(person,sellerId,brand,bio,status,created,updated) VALUES(?,?,?,?,'pending',?,?)")
@@ -201,7 +204,7 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
       return {};
     }
     case "sellerProduct": {
-      mustBeSeller(db,user);
+      mustBeSeller(user);
       const v=z.object({
         name:z.string().trim().min(4).max(100),description:z.string().trim().min(30).max(1000),
         kind:kinds,tool:tools,price:z.number().int().min(29).max(50000),
@@ -229,7 +232,7 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
       return {product:id};
     }
     case "sellerWithdraw": {
-      mustBeSeller(db,user);
+      mustBeSeller(user);
       const product=uuid.parse(b.product);
       check(!!db.prepare("SELECT 1 FROM seller_products WHERE product=? AND seller=? AND status IN ('pending','approved')").get(product,user.id),
         "Listing not found.",404);
@@ -318,9 +321,13 @@ export async function marketplace(req: Request) {
       check(Number(req.headers.get("content-length")??0)<24000,"Request too large.",413);
     }
     const body:Record<string,unknown>=post?z.record(z.unknown()).parse(await req.json()):{};
+    if(body.action==="sellerOtpStart" || body.action==="sellerOtpVerify"){
+      check(req.headers.get("origin")===url.origin,"Invalid request origin.",403);
+      return await sellerOtp(req,body);
+    }
     return await database(async db=>{
       let user:User|null=null;
-      try{user=authorize(db,req)}catch(e){if(!(e instanceof StudioError&&e.status===401))throw e}
+      try{user=sellerSession(db,req)}catch(e){if(!(e instanceof StudioError&&e.status===401))throw e}
       if(!post)return reply(state(db,user));
       check(user,"Sign in to manage a seller account.",401);
       const extra=await mutate(db,user,body);
@@ -348,7 +355,7 @@ async function uploadSmallFile(req: Request) {
   }
   const bytes = await req.arrayBuffer();
   check(bytes.byteLength === length, "Incomplete upload.");
-  const reservation = await database(async db => createUpload(db, authorize(db, req), name, length));
+  const reservation = await database(async db => createUpload(db, sellerSession(db, req), name, length));
   check(reservation.uploadUrl && reservation.storage === "b2", "Private upload is unavailable.", 503);
   // The database lock has been released before the network request.
   try {

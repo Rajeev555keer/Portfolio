@@ -115,3 +115,24 @@
   .ps-seller .ps-market-split span{font-size:.67rem;padding:.45rem .4rem}
   .ps-seller .ps-market-split svg{width:1rem;height:1rem}
 }
+
+/* Seller sign-in and verification */
+.ps-seller .ps-otp .ps-market-buttons button{
+  display:inline-flex;align-items:center;justify-content:center;gap:.4rem;flex:1;min-width:0;
+}
+.ps-otp .ps-market-buttons svg,.ps-otp-off svg{width:1.1rem;height:1.1rem;flex:none}
+.ps-otp .ps-market-buttons [aria-pressed=true]{background:color-mix(in srgb,var(--primary) 10%,transparent)}
+.ps-otp bdi{font-weight:700;color:var(--foreground);overflow-wrap:anywhere}
+.ps-seller .ps-otp .ps-market-form input.ps-otp-code{
+  letter-spacing:.28em;font-size:1.2rem;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;
+}
+.ps-otp-links,.ps-otp-off{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.ps-otp-links{justify-content:space-between}
+.ps-seller .ps-otp-link,.ps-otp-links button{
+  min-height:44px;padding:.55rem .65rem;font-weight:700;font-size:.8rem;color:var(--primary);text-underline-offset:.2rem;
+}
+.ps-otp-links button:disabled{color:var(--muted-foreground);cursor:default}
+.ps-seller .ps-otp-link:hover,.ps-otp-links button:enabled:hover{text-decoration:underline}
+.ps-otp-off{flex-wrap:nowrap;background:var(--secondary);color:var(--muted-foreground);
+  font-size:.8rem;line-height:1.5;padding:.8rem;border-radius:1rem}
+.ps-otp-off svg{color:var(--primary)}

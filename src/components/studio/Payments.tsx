@@ -33,7 +33,10 @@ function launch(Gateway: PaymentWindow, session: Checkout) {
       currency: "INR",
       name: site.name,
       description: session.description,
-      prefill: { email: session.email, name: session.name },
+      prefill: {
+        name: session.name,
+        ...(session.email.includes("@") ? { email: session.email } : { contact: session.email }),
+      },
       theme: { color: "#6243df" },
       handler: (values: Callback) => resolve(values),
       modal: { ondismiss: () => resolve(null) },

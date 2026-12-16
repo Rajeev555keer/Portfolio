@@ -45,7 +45,10 @@ export async function launchMembership(pass: import("@/lib/programmes").Mandate)
         " monthly · up to " +
         pass.cycles +
         " payments",
-      prefill: { email: pass.email, name: pass.name },
+      prefill: {
+        name: pass.name,
+        ...(pass.email.includes("@") ? { email: pass.email } : { contact: pass.email }),
+      },
       theme: { color: "#6243df" },
       handler: (v: Record<string, string>) =>
         resolve({

@@ -6,6 +6,7 @@ import { LanguageToggle } from "./AppSettings";
 import { tr } from "@/lib/prestore-i18n";
 import { requestStudio } from "@/lib/studio-api";
 import { money } from "@/lib/studio";
+import SellerOtp from "./SellerOtp";
 import { SellerInsights, SellerTrustAdmin } from "./SellerTrust";
 import type { SellerDraft } from "@/lib/seller-draft";
 
@@ -16,7 +17,8 @@ type SellerApplication = { person:string; sellerId:string;brand:string;bio:strin
 type ReviewProduct = { product:string; seller:string;name:string;brand:string;description:string;kind:string;tool:string;price:number;status:string;note:string };
 type AdminSale = {receipt:string;seller:string;product:string;brand:string;name:string;gross:number;commission:number;sellerAmount:number;status:string;settled:number;orderState:string};
 type MarketState = {
-  user:null|{id:string;role:"admin"|"client";name:string;email:string};
+  user:null|{id:string;role:"admin"|"client";name:string;email:string;canUpload:boolean};
+  otpChannels:("email"|"sms")[];
   rate:number;
   smallUploadLimit?:number;
   seller?:Seller|null;
@@ -43,6 +45,7 @@ async function send(body?:Record<string,unknown>):Promise<MarketState> {
 }
 export default function SellerPortal(){
   const { language } = usePreferences();
+  const [passwordMode,setPasswordMode] = useState(false);
   const [showPassword,setShowPassword] = useState(false);
   const [data,setData]=useState<MarketState|null>(null);
   const [error,setError]=useState("");
@@ -74,6 +77,20 @@ export default function SellerPortal(){
     catch(e){setError(e instanceof Error?e.message:"Action failed.");return null}
     finally{setBusy(false)}
   }
+  async function changedAccount(){
+    try{localStorage.setItem("rk.account.changed",crypto.randomUUID())}catch{ /* optional */ }
+    setRegister(false);setShowPassword(false);setPasswordMode(false);setNotice("");
+    await reload();
+  }
+  async function signOut(){
+    setBusy(true);
+    try{
+      await requestStudio({action:"logout"});
+      setFile(null);setDemo(null);setProgress(0);setAiMessage("");setAiRange(null);
+      setData(null);await changedAccount();
+    }catch{setError(language==="hi"?"लॉगआउट नहीं हो पाया।":"Unable to sign out.")}
+    finally{setBusy(false)}
+  }
   function handleAccount(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     const form=new FormData(event.currentTarget);
@@ -92,8 +109,7 @@ export default function SellerPortal(){
       ...(register?{name:form.get("name")}:{}),email:String(form.get("email")??"").trim(),password
     }).then(async result=>{
       if(!result.workspace)throw new Error("Unable to sign in.");
-      try{localStorage.setItem("rk.account.changed",crypto.randomUUID())}catch{ /* optional */ }
-      setRegister(false);await reload();
+      await changedAccount();
     }).catch(e=>setError(e instanceof Error&&e.message!=="Check the form fields and try again."
       ? e.message:tr(language,"sellerCheckAccount")))
       .finally(()=>setBusy(false));
@@ -203,7 +219,14 @@ export default function SellerPortal(){
     {error?<p ref={feedback} className="ps-market-alert" role="alert"><CircleAlert/>{error}</p>
       :notice&&<p ref={feedback} className="ps-market-success" role="status"><CircleCheck/>{notice}</p>}
     {!data&&!error&&<p role="status">{tr(language,"sellerLoading")}</p>}
-    {data&&!data.user&&<section className="ps-market-panel">
+    {data&&!data.user&&<>
+      {!passwordMode&&<SellerOtp channels={data.otpChannels} onVerified={changedAccount}/>}
+      {!!data.otpChannels.length&&<button type="button" className="ps-otp-link" disabled={busy}
+        onClick={()=>{setPasswordMode(v=>!v);setShowPassword(false);setError("")}}>
+        {passwordMode?(language==="hi"?"OTP से लॉगिन करें":"Use OTP instead"):(language==="hi"?"पासवर्ड से लॉगिन करें या अकाउंट बनाएं":"Sign in or register with a password")}
+      </button>}
+    </>}
+    {data&&!data.user&&(passwordMode||!data.otpChannels.length)&&<section className="ps-market-panel">
       <h2>{tr(language,"sellerAuthTitle")}</h2><p>{tr(language,"sellerAuthDescription")}</p>
       <div className="ps-market-buttons" role="group" aria-label={tr(language,"sellerAuthTitle")}><button type="button" aria-pressed={!register} onClick={()=>{setRegister(false);setShowPassword(false);setError("");}}>{tr(language,"sellerSignIn")}</button><button type="button" aria-pressed={register} onClick={()=>{setRegister(true);setShowPassword(false);setError("");}}>{tr(language,"sellerCreateAccount")}</button></div>
       <form onSubmit={handleAccount} className="ps-market-form">
@@ -214,6 +237,12 @@ export default function SellerPortal(){
         <button disabled={busy} className="ps-market-primary">{busy?tr(language,"sellerWorking"):tr(language,register?"sellerCreateLogin":"sellerSignIn")}</button>
       </form><p className="ps-market-note">{tr(language,"sellerAccountNote")}</p>
     </section>}
+    {data?.user?.role==="client"&&<div className="ps-otp-links">
+      <small>{language==="hi"?"सेलर अकाउंट":"Seller account"}</small>
+      <button type="button" disabled={busy||aiBusy} onClick={()=>void signOut()}>{language==="hi"?"लॉगआउट":"Sign out"}</button>
+    </div>}
+    {data?.user?.role==="client"&&!data.user.canUpload&&(!seller||seller.status==="pending")&&
+      <SellerOtp key={data.user.id} current={data.user.email} channels={data.otpChannels} onVerified={changedAccount}/>}
     {data?.user?.role==="client"&&!seller&&<section className="ps-market-panel"><h2>{tr(language,"sellerApplyTitle")}</h2>
       <p>{tr(language,"sellerApplyDescription")}</p>
       <form className="ps-market-form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run({action:"sellerApply",brand:f.get("brand"),bio:f.get("bio"),rights:f.get("rights")==="on"},tr(language,"sellerApplicationSent"))}}>
@@ -225,15 +254,13 @@ export default function SellerPortal(){
     </section>}
     {seller&&<><section className="ps-market-panel">
       <div className="ps-seller-identity"><div><small>{tr(language,"sellerYourId")}</small><h2>{seller.sellerId}</h2><p>{seller.brand}</p></div>
-        <span className={"ps-market-status "+seller.status}>{fields[seller.status]||seller.status}</span></div>
+        <span className={"ps-market-status "+seller.status}>{language==="hi"?({pending:"समीक्षा जारी",approved:"मंज़ूर",rejected:"अस्वीकृत",suspended:"निलंबित"})[seller.status]:fields[seller.status]||seller.status}</span></div>
       {seller.note&&<p className="ps-market-note">Admin feedback: {seller.note}</p>}
-      {seller.status==="pending"&&<p>{tr(language,"sellerPending")}</p>}
+      {seller.status==="pending"&&<p>{tr(language,data.user?.canUpload?"sellerPendingUpload":"sellerPending")}</p>}
       {seller.status==="rejected"&&<p>{tr(language,"sellerRejected")}</p>}
       {seller.status==="suspended"&&<p>{tr(language,"sellerSuspended")}</p>}
     </section>
-    <SellerInsights verification={data?.verification} analytics={data?.analytics} products={data?.products??[]} run={run} busy={busy}/>
-    <div className="ps-market-stats"><div><small>Earned (all verified sales)</small><strong>{money(earnings)}</strong></div><div><small>Marked externally paid</small><strong>{money(settled)}</strong></div><div><small>Unsettled</small><strong>{money(earnings-settled)}</strong></div></div>
-    {seller.status==="approved"&&<section className="ps-market-panel"><h2><FileUp/> {tr(language,"sellerUploadTitle")}</h2>
+    {data.user?.canUpload&&<section className="ps-market-panel"><h2><FileUp/> {tr(language,"sellerUploadTitle")}</h2>
       <p>{tr(language,"sellerUploadDescription")} ({data.rate}% {tr(language,"sellerCommission")})</p>
       <form ref={productForm} className="ps-market-form" onSubmit={e=>void createProduct(e)}>
         <div className="ps-seller-step"><span>01</span><strong>{tr(language,"sellerStepFile")}</strong></div>
@@ -261,10 +288,12 @@ export default function SellerPortal(){
         <label className="ps-market-check"><input type="checkbox" name="rights" required/> {tr(language,"sellerProductRights")}</label>
         <button className="ps-market-primary" disabled={busy||aiBusy||!file}>{tr(language,busy?"sellerSaving":"sellerSubmit")}<ArrowRight/></button>
       </form></section>}
+    <SellerInsights verification={data?.verification} analytics={data?.analytics} products={data?.products??[]} run={run} busy={busy}/>
+    <div className="ps-market-stats"><div><small>Earned (all verified sales)</small><strong>{money(earnings)}</strong></div><div><small>Marked externally paid</small><strong>{money(settled)}</strong></div><div><small>Unsettled</small><strong>{money(earnings-settled)}</strong></div></div>
     <section className="ps-market-panel"><h2><Package/> {tr(language,"sellerProductList")}</h2>
       {!(data.products??[]).length?<p>{tr(language,"sellerNoProducts")}</p>:
       (data.products??[]).map(p=><article className="ps-market-item" key={p.id}><div><strong>{p.name}</strong><p>{editorLabels[p.tool]||p.tool} · {p.kind} · {money(p.price)}</p><small>{p.note||"Review status is shown on the right."}</small></div>
-        <div><span className={"ps-market-status "+p.status}>{fields[p.status]||p.status}</span>{(p.status==="approved"||p.status==="pending")&&<button type="button" disabled={busy} onClick={()=>void run({action:"sellerWithdraw",product:p.id},"Product withdrawn from marketplace.")}>Withdraw</button>}</div></article>)}</section>
+        <div><span className={"ps-market-status "+p.status}>{fields[p.status]||p.status}</span>{data.user?.canUpload&&(p.status==="approved"||p.status==="pending")&&<button type="button" disabled={busy} onClick={()=>void run({action:"sellerWithdraw",product:p.id},"Product withdrawn from marketplace.")}>Withdraw</button>}</div></article>)}</section>
     <section className="ps-market-panel"><h2><Wallet/> {tr(language,"sellerEarnings")}</h2>
       <p>Commission is calculated on the final discounted purchase price. This is a ledger—not an automatic payout. Refunds reverse earnings.</p>
       {!saleRows.length?<p>No verified sales yet.</p>:saleRows.map(s=><div className="ps-market-item" key={s.receipt}><div><strong>{s.name}</strong><p>Sale {money(s.gross)} · Commission ({s.rate}%) {money(s.commission)}</p><small>{s.status==="refunded"?"Refunded":s.settled?"Paid outside PreStore":"Awaiting manual settlement"}</small></div><strong>{money(s.sellerAmount)}</strong></div>)}

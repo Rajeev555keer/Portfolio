@@ -1,0 +1,76 @@
+/* PreStore mobile shopping polish: touch-first, readable, and motion respectful. */
+.ps-language-toggle {
+  display:inline-flex;align-items:center;justify-content:center;gap:.18rem;
+  min-width:2.6rem;min-height:2.75rem;padding:.32rem .45rem;border:1px solid var(--border);
+  border-radius:999px;flex-shrink:0;font-weight:800;font-size:.69rem;color:var(--foreground);
+  background:var(--card);white-space:nowrap;
+}
+.ps-language-toggle svg{height:1rem;width:1rem;color:var(--primary)}
+.ps-language-toggle:focus-visible,.ps-shop-filters button:focus-visible,
+.ps-shop-sort select:focus-visible,.ps-market-form :is(input,textarea,select,button):focus-visible{
+  outline:2px solid var(--primary);outline-offset:3px;
+}
+.ps-language-options{margin-bottom:.65rem}
+.ps-settings-subtitle{font-size:.88rem;font-weight:750;margin-top:.85rem}
+.ps-shop-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.65rem;align-items:center;margin:.65rem 0 .25rem}
+.ps-shop-filters{display:flex;gap:.4rem;min-width:0;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;padding:.2rem .1rem}
+.ps-shop-filters::-webkit-scrollbar{display:none}
+.ps-shop-filters button{flex:none;padding:.55rem .75rem;min-height:2.75rem;
+  border:1px solid var(--border);border-radius:999px;background:var(--card);
+  color:var(--muted-foreground);font-size:.78rem;font-weight:750;
+  transition:background-color .18s,color .18s,border-color .18s,transform .18s;
+}
+.ps-shop-filters button[aria-pressed=true]{
+  background:var(--primary);color:var(--primary-foreground);border-color:var(--primary);
+}
+.ps-shop-sort{display:grid;gap:.16rem;color:var(--muted-foreground);font-size:.68rem;font-weight:750}
+.ps-shop-sort select{min-width:6.7rem;max-width:11rem;padding:.5rem .55rem;
+  border-radius:.7rem;background:var(--card);color:var(--foreground);
+  border:1px solid var(--border);font-size:.78rem;min-height:2.6rem;
+}
+.ps-shop-result-count{font-size:.75rem;color:var(--muted-foreground)}
+.ps-selected-file{display:block;overflow-wrap:anywhere;word-break:break-word;
+  padding:.55rem .65rem;border-radius:.7rem;border:1px solid color-mix(in srgb,var(--primary) 35%,var(--border));
+  background:color-mix(in srgb,var(--primary) 8%,var(--card));color:var(--foreground);font-size:.77rem;
+}
+.ps-password-row{display:flex;min-width:0;align-items:stretch;gap:.4rem}
+.ps-password-row input{flex:1;min-width:0}
+.ps-market-form .ps-password-row button{flex:none;min-height:3rem;width:3rem;
+  display:grid;place-items:center;border:1px solid var(--border);border-radius:.7rem;
+  background:var(--card);color:var(--foreground);
+}
+.ps-market-form .ps-password-row button svg{width:1.15rem;height:1.15rem}
+.ps-upload-progress{display:grid;gap:.4rem;font-size:.78rem;font-weight:700}
+.ps-upload-progress progress{display:block;width:100%;height:.55rem;border:0;border-radius:999px;
+  appearance:none;overflow:hidden;background:var(--secondary)}
+.ps-upload-progress progress::-webkit-progress-bar{background:var(--secondary);border-radius:999px}
+.ps-upload-progress progress::-webkit-progress-value{background:var(--primary);border-radius:999px}
+.ps-upload-progress progress::-moz-progress-bar{background:var(--primary);border-radius:999px}
+.ps-market-form input[type=file]{font-size:.8rem}
+.ps-market-form label{overflow-wrap:anywhere}
+.ps-market-buttons button{min-height:2.9rem}
+.ps-market-primary{min-height:3.15rem}
+.ps-store-sections a,.ps-market-entry a{transition:transform .2s ease,border-color .2s ease,background-color .2s ease}
+.ps-store-sections a:active,.ps-market-entry a:active{transform:scale(.98)}
+@media(max-width:570px){
+  .store-header{gap:.3rem}
+  .ps-language-toggle{min-width:2.45rem;padding:.3rem}
+  .ps-shop-controls{grid-template-columns:minmax(0,1fr)}
+  .ps-shop-sort{grid-template-columns:auto minmax(0,1fr);align-items:center;justify-self:start;gap:.5rem}
+  .ps-shop-sort select{max-width:min(66vw,15rem)}
+  .ps-market-form input:not([type=checkbox]),.ps-market-form textarea,.ps-market-form select{font-size:1rem}
+  .ps-market-buttons{display:grid;grid-template-columns:1fr 1fr}
+  .ps-market-buttons button{padding:.6rem .35rem}
+  .ps-market-entry a{min-height:2.75rem}
+}
+@media(prefers-reduced-motion:no-preference){
+  .ps-shop-filters button:active{transform:scale(.965)}
+  .ps-language-toggle:active{transform:scale(.94)}
+  .ps-shop-result-count{animation:ps-mobile-fade-in .18s ease-out both}
+  .ps-selected-file{animation:ps-mobile-fade-in .24s ease-out both}
+  @keyframes ps-mobile-fade-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+}
+@media(prefers-reduced-motion:reduce){
+  .ps-shop-filters button,.ps-store-sections a,.ps-market-entry a,.ps-language-toggle{animation:none!important;transition:none!important;transform:none!important}
+  .ps-shop-result-count,.ps-selected-file{animation:none!important}
+}

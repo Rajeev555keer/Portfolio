@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Sparkles, BadgeCheck, CircleAlert, CircleCheck, Download, FileUp, Package, RefreshCw, ShieldCheck, ShoppingBag, Store, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowRight, Sparkles, BadgeCheck, CircleAlert, CircleCheck, Download, Eye, EyeOff, FileUp, Package, RefreshCw, ShieldCheck, ShoppingBag, Store, Wallet } from "lucide-react";
+import { usePreferences } from "@/lib/app-preferences";
+import { tr } from "@/lib/prestore-i18n";
 import { requestStudio } from "@/lib/studio-api";
 import { money } from "@/lib/studio";
 import { SellerInsights, SellerTrustAdmin } from "./SellerTrust";
@@ -38,6 +40,8 @@ async function send(body?:Record<string,unknown>):Promise<MarketState> {
   return data;
 }
 export default function SellerPortal(){
+  const { language } = usePreferences();
+  const [showPassword,setShowPassword] = useState(false);
   const [data,setData]=useState<MarketState|null>(null);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
@@ -67,6 +71,10 @@ export default function SellerPortal(){
   function handleAccount(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     const form=new FormData(event.currentTarget);
+    if(register && form.get("password")!==form.get("confirmPassword")){
+      setError(tr(language,"sellerMismatch"));
+      return;
+    }
     setBusy(true);setError("");
     requestStudio({
       action:register?"register":"login",programme:"seller",
@@ -99,7 +107,7 @@ export default function SellerPortal(){
       (form.elements.namedItem("price") as HTMLInputElement).value=String(draft.price);
       (form.elements.namedItem("tags") as HTMLInputElement).value=draft.tags.join(", ");
       setAiRange({min:draft.priceMin,max:draft.priceMax});
-      setAiMessage("Suggestions added. Review and edit everything before submitting. "+(result.remaining!==undefined?result.remaining+" AI requests left today.":""));
+      setAiMessage(tr(language,"sellerAiSuccess")+" "+(result.remaining!==undefined?result.remaining+" "+tr(language,"sellerAiRemaining")+".":""));
     }catch(e){setError(e instanceof Error?e.message:"AI suggestions are unavailable. Enter details manually.")}
     finally{setAiBusy(false)}
   }
@@ -150,7 +158,7 @@ export default function SellerPortal(){
         tags:String(form.get("tags")||"").split(",").map(x=>x.trim()).filter(Boolean),
         file:session.path,rights:form.get("rights")==="on"
       });
-      setData(created);setNotice("Product sent for admin review. It is not public yet.");
+      setData(created);setNotice(tr(language,"sellerUploadNotice"));
       setFile(null);setDemo(null);setProgress(0);setAiMessage("");setAiRange(null);formElement.reset();
       if(fieldFile.current)fieldFile.current.value="";
     }catch(err){setError(err instanceof Error?err.message:"Unable to submit product.")}
@@ -161,75 +169,75 @@ export default function SellerPortal(){
   const earnings=saleRows.filter(s=>s.status==="earned").reduce((sum,s)=>sum+s.sellerAmount,0);
   const settled=saleRows.filter(s=>s.status==="earned"&&s.settled).reduce((sum,s)=>sum+s.sellerAmount,0);
   return <main className="app-page ps-seller">
-    <div className="ps-seller-top"><Link to="/marketplace"><ArrowLeft/> Marketplace</Link><button type="button" onClick={()=>void reload()} aria-label="Refresh seller dashboard"><RefreshCw/></button></div>
-    <header className="ps-market-head ps-seller-glass-header"><span className="ps-market-eyebrow"><Store/> PRESTORE CREATORS</span><h1>{admin?"Marketplace Admin":"Sell on PreStore"}</h1>
-      <p>{admin?"Approve creators, check product files and track commissions.":"Create your seller ID, upload editing products, and earn from verified sales."}</p></header>
-    <div className="ps-market-split"><span><ShieldCheck/> Admin-reviewed sellers and files</span><span><Wallet/> {data?data.rate:10}% platform commission</span></div>
+    <div className="ps-seller-top"><Link to="/marketplace"><ArrowLeft/> {tr(language,"sellerBack")}</Link><button type="button" onClick={()=>void reload()} aria-label={tr(language,"sellerRefresh")}><RefreshCw/></button></div>
+    <header className="ps-market-head ps-seller-glass-header"><span className="ps-market-eyebrow"><Store/> {tr(language,"sellerEyebrow")}</span><h1>{tr(language,admin?"sellerAdminTitle":"sellerSellTitle")}</h1>
+      <p>{tr(language,admin?"sellerAdminSubtitle":"sellerSellSubtitle")}</p></header>
+    <div className="ps-market-split"><span><ShieldCheck/> {tr(language,"sellerTrust")}</span><span><Wallet/> {data?data.rate:10}% {tr(language,"sellerCommission")}</span></div>
     {error&&<p className="ps-market-alert" role="alert"><CircleAlert/>{error}</p>}
     {notice&&<p className="ps-market-success" role="status"><CircleCheck/>{notice}</p>}
-    {!data&&!error&&<p role="status">Loading marketplace account…</p>}
+    {!data&&!error&&<p role="status">{tr(language,"sellerLoading")}</p>}
     {data&&!data.user&&<section className="ps-market-panel">
-      <h2>Sign in or create a seller account</h2><p>Existing PreStore customers can use the same email and password. New sellers can create a customer account here.</p>
-      <div className="ps-market-buttons"><button type="button" aria-pressed={!register} onClick={()=>setRegister(false)}>Sign in</button><button type="button" aria-pressed={register} onClick={()=>setRegister(true)}>Create account</button></div>
+      <h2>{tr(language,"sellerAuthTitle")}</h2><p>{tr(language,"sellerAuthDescription")}</p>
+      <div className="ps-market-buttons" role="group" aria-label="Account action"><button type="button" aria-pressed={!register} onClick={()=>{setRegister(false);setShowPassword(false);setError("");}}>{tr(language,"sellerSignIn")}</button><button type="button" aria-pressed={register} onClick={()=>{setRegister(true);setShowPassword(false);setError("");}}>{tr(language,"sellerCreateAccount")}</button></div>
       <form onSubmit={handleAccount} className="ps-market-form">
         {register&&<label>Full name<input name="name" required minLength={2} maxLength={90} autoComplete="name"/></label>}
         <label>Email<input name="email" type="email" required autoComplete="email"/></label>
         <label>Password<input name="password" type="password" required minLength={12} maxLength={160} autoComplete={register?"new-password":"current-password"}/></label>
         <button disabled={busy} className="ps-market-primary">{busy?"Working…":register?"Create seller login":"Sign in"}</button>
-      </form><p className="ps-market-note">Your seller ID will be issued after submitting an application. Account creation alone does not authorize selling.</p>
+      </form><p className="ps-market-note">{tr(language,"sellerAccountNote")}</p>
     </section>}
     {data?.user?.role==="client"&&!seller&&<section className="ps-market-panel"><h2>Apply for your Seller ID</h2>
       <p>We review each application before enabling uploads. Only sell files you created or have permission to redistribute.</p>
       <form className="ps-market-form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run({action:"sellerApply",brand:f.get("brand"),bio:f.get("bio"),rights:f.get("rights")==="on"},"Seller application submitted for review.")}}>
-        <label>Shop / Creator name<input name="brand" required minLength={3} maxLength={65} placeholder="Your editing brand"/></label>
-        <label>About your editing products<textarea name="bio" required minLength={20} maxLength={500} rows={4} placeholder="Which products will you sell, and which tools do they support?"/></label>
-        <label className="ps-market-check"><input name="rights" type="checkbox" required/> I confirm I own these products or have distribution rights, and accept the review and commission process.</label>
-        <button className="ps-market-primary" disabled={busy}>Submit application</button>
+        <label>{tr(language,"sellerBrand")}<input name="brand" required minLength={3} maxLength={65} placeholder="Your editing brand"/></label>
+        <label>{tr(language,"sellerAbout")}<textarea name="bio" required minLength={20} maxLength={500} rows={4} placeholder="Which products will you sell, and which tools do they support?"/></label>
+        <label className="ps-market-check"><input name="rights" type="checkbox" required/> {tr(language,"sellerRights")}</label>
+        <button className="ps-market-primary" disabled={busy}>{tr(language,"sellerApplyButton")}</button>
       </form>
     </section>}
     {seller&&<><section className="ps-market-panel">
-      <div className="ps-seller-identity"><div><small>YOUR SELLER ID</small><h2>{seller.sellerId}</h2><p>{seller.brand}</p></div>
+      <div className="ps-seller-identity"><div><small>{tr(language,"sellerYourId")}</small><h2>{seller.sellerId}</h2><p>{seller.brand}</p></div>
         <span className={"ps-market-status "+seller.status}>{fields[seller.status]||seller.status}</span></div>
       {seller.note&&<p className="ps-market-note">Admin feedback: {seller.note}</p>}
-      {seller.status==="pending"&&<p>We are reviewing your seller application. You can upload products only after approval.</p>}
-      {seller.status==="rejected"&&<p>Your application was rejected. Contact support and apply again with corrected details.</p>}
-      {seller.status==="suspended"&&<p>Your seller account is suspended. New uploads and product sales are disabled.</p>}
+      {seller.status==="pending"&&<p>{tr(language,"sellerPending")}</p>}
+      {seller.status==="rejected"&&<p>{tr(language,"sellerRejected")}</p>}
+      {seller.status==="suspended"&&<p>{tr(language,"sellerSuspended")}</p>}
     </section>
     <SellerInsights verification={data?.verification} analytics={data?.analytics} products={data?.products??[]} run={run} busy={busy}/>
     <div className="ps-market-stats"><div><small>Earned (all verified sales)</small><strong>{money(earnings)}</strong></div><div><small>Marked externally paid</small><strong>{money(settled)}</strong></div><div><small>Unsettled</small><strong>{money(earnings-settled)}</strong></div></div>
     {seller.status==="approved"&&<section className="ps-market-panel"><h2><FileUp/> Upload an editing product</h2>
       <p>Select a private digital asset. Products stay hidden until admin reviews and approves them. Price includes {data.rate}% PreStore commission.</p>
       <form ref={productForm} className="ps-market-form" onSubmit={e=>void createProduct(e)}>
-        <div className="ps-seller-step"><span>01</span><strong>Upload your asset</strong></div>
-        <label className="ps-seller-file-field">Product file (up to 200 MB)<input type="file" ref={fieldFile} required accept=".zip,.rar,.7z,.cube,.prfpset,.mogrt,.ffx,.drfx,.pdf,.mp4,.webm,.mov" onChange={e=>{const picked=e.target.files?.[0]??null;setFile(picked);setAiRange(null);setAiMessage("");if(picked)void suggestProduct(picked)}}/></label>
+        <div className="ps-seller-step"><span>01</span><strong>{tr(language,"sellerStepFile")}</strong></div>
+        <label className="ps-seller-file-field">{tr(language,"sellerFileLabel")}<input type="file" ref={fieldFile} required accept=".zip,.rar,.7z,.cube,.prfpset,.mogrt,.ffx,.drfx,.pdf,.mp4,.webm,.mov" onChange={e=>{const picked=e.target.files?.[0]??null;setFile(picked);setAiRange(null);setAiMessage("");if(picked)void suggestProduct(picked)}}/>{file&&<span className="ps-selected-file" role="status">{tr(language,"sellerFileReady")}: {file.name} · {(file.size/1024/1024).toFixed(1)} MB</span>}</label>
         <div className="ps-market-panel ps-seller-ai-panel">
           <div className="ps-ai-glass-heading">
             <span className="ps-ai-glass-icon"><Sparkles aria-hidden="true" /></span>
             <div><h3>AI Seller Assistant</h3><small>Smart product draft</small></div>
             <span className="ps-ai-glass-label">AI</span>
           </div>
-          <p className="ps-market-note">Automatically suggest title, description, category, tags and a starting price based on the filename and your notes. AI cannot inspect the contents of your file.</p><label>Product notes for AI (optional)<textarea name="aiBrief" maxLength={450} rows={2} placeholder="What is this editing product for? Only share non-private details."/></label>
-          <button type="button" className="ps-ai-glass-action" disabled={busy||aiBusy||!file} onClick={()=>void suggestProduct()}><Sparkles aria-hidden="true"/>{aiBusy?"Generating suggestions…":"Generate AI product details"}</button>
-          {aiRange&&<p role="status">Suggested starting price range: {money(aiRange.min)}–{money(aiRange.max)}. This is an estimate, not market research.</p>}
+          <p className="ps-market-note">{tr(language,"sellerAiDescription")}</p><label>{tr(language,"sellerAiNotes")}<textarea name="aiBrief" maxLength={450} rows={2} placeholder="What is this editing product for? Only share non-private details."/></label>
+          <button type="button" className="ps-ai-glass-action" disabled={busy||aiBusy||!file} onClick={()=>void suggestProduct()}><Sparkles aria-hidden="true"/>{tr(language,aiBusy?"sellerAiGenerating":"sellerAiGenerate")}</button>
+          {aiRange&&<p role="status">{tr(language,"sellerAiPrice")}: {money(aiRange.min)}–{money(aiRange.max)}. {tr(language,"sellerAiNote")}</p>}
           {aiMessage&&<p role="status" className="ps-market-success">{aiMessage}</p>}
         </div>
-        <div className="ps-seller-step"><span>02</span><strong>Review product details</strong></div>
-        <label>Product title<input name="name" required minLength={4} maxLength={100} placeholder="Cinematic LUT Pack"/></label>
-        <label>Description<textarea name="description" required minLength={30} maxLength={1000} rows={4} placeholder="Describe files, editor compatibility and what buyers receive."/></label>
-        <div className="ps-market-columns"><label>Product category<select name="kind">{kinds.map(k=><option key={k} value={k}>{k}</option>)}</select></label>
-        <label>Editing software<select name="tool">{Object.entries(editorLabels).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label></div>
-        <label>Price in INR (₹29–₹50,000)<input type="number" name="price" min="29" max="50000" step="1" required defaultValue={499}/></label>
-        <label>Search tags (up to 8, separated by commas)<input name="tags" maxLength={240} placeholder="cinematic, color grading, reels"/></label>
-        <label>Optional real product demo (MP4/WebM, max 30 MB)<input type="file" accept=".mp4,.webm,video/mp4,video/webm" onChange={e=>setDemo(e.target.files?.[0]??null)}/></label>
-        {progress>0&&<p role="status">Uploading: {progress}%</p>}
-        <label className="ps-market-check"><input type="checkbox" name="rights" required/> I created or am licensed to resell this file.</label>
-        <button className="ps-market-primary" disabled={busy||aiBusy||!file}>{busy?"Saving…":"Submit product for approval"}<ArrowRight/></button>
+        <div className="ps-seller-step"><span>02</span><strong>{tr(language,"sellerStepReview")}</strong></div>
+        <label>{tr(language,"sellerProductName")}<input name="name" required minLength={4} maxLength={100} placeholder="Cinematic LUT Pack"/></label>
+        <label>{tr(language,"sellerDescription")}<textarea name="description" required minLength={30} maxLength={1000} rows={4} placeholder="Describe files, editor compatibility and what buyers receive."/></label>
+        <div className="ps-market-columns"><label>{tr(language,"sellerCategory")}<select name="kind">{kinds.map(k=><option key={k} value={k}>{k}</option>)}</select></label>
+        <label>{tr(language,"sellerEditor")}<select name="tool">{Object.entries(editorLabels).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label></div>
+        <label>{tr(language,"sellerPrice")}<input type="number" name="price" min="29" max="50000" step="1" required defaultValue={499}/></label>
+        <label>{tr(language,"sellerTags")}<input name="tags" maxLength={240} placeholder="cinematic, color grading, reels"/></label>
+        <label>{tr(language,"sellerDemo")}<input type="file" accept=".mp4,.webm,video/mp4,video/webm" onChange={e=>setDemo(e.target.files?.[0]??null)}/></label>
+        {progress>0&&<div className="ps-upload-progress" role="status"><span>{tr(language,"sellerUploadProgress")}: {progress}%</span><progress value={progress} max={100}/></div>}
+        <label className="ps-market-check"><input type="checkbox" name="rights" required/> {tr(language,"sellerProductRights")}</label>
+        <button className="ps-market-primary" disabled={busy||aiBusy||!file}>{tr(language,busy?"sellerSaving":"sellerSubmit")}<ArrowRight/></button>
       </form></section>}
-    <section className="ps-market-panel"><h2><Package/> My products</h2>
-      {!(data.products??[]).length?<p>No products yet.</p>:
+    <section className="ps-market-panel"><h2><Package/> {tr(language,"sellerProductList")}</h2>
+      {!(data.products??[]).length?<p>{tr(language,"sellerNoProducts")}</p>:
       (data.products??[]).map(p=><article className="ps-market-item" key={p.id}><div><strong>{p.name}</strong><p>{editorLabels[p.tool]||p.tool} · {p.kind} · {money(p.price)}</p><small>{p.note||"Review status is shown on the right."}</small></div>
         <div><span className={"ps-market-status "+p.status}>{fields[p.status]||p.status}</span>{(p.status==="approved"||p.status==="pending")&&<button type="button" disabled={busy} onClick={()=>void run({action:"sellerWithdraw",product:p.id},"Product withdrawn from marketplace.")}>Withdraw</button>}</div></article>)}</section>
-    <section className="ps-market-panel"><h2><Wallet/> Seller earnings</h2>
+    <section className="ps-market-panel"><h2><Wallet/> {tr(language,"sellerEarnings")}</h2>
       <p>Commission is calculated on the final discounted purchase price. This is a ledger—not an automatic payout. Refunds reverse earnings.</p>
       {!saleRows.length?<p>No verified sales yet.</p>:saleRows.map(s=><div className="ps-market-item" key={s.receipt}><div><strong>{s.name}</strong><p>Sale {money(s.gross)} · Commission ({s.rate}%) {money(s.commission)}</p><small>{s.status==="refunded"?"Refunded":s.settled?"Paid outside PreStore":"Awaiting manual settlement"}</small></div><strong>{money(s.sellerAmount)}</strong></div>)}
     </section></>}

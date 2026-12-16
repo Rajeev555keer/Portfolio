@@ -257,7 +257,7 @@ function ProductCatalogue({ items, marketplace = false, ...actions }: Parameters
         </label>
       </div>
       <p className="ps-search-hint">{tr(language, "searchHint")} · shaadi, wedding, blue, मुफ्त LUT</p>
-      {(query || filter || availability !== "all") && <p className="ps-shop-result-count" role="status">{matches.length + presets.length} {tr(language,"searchResults")}</p>
+      {(query || filter || availability !== "all") && <p className="ps-shop-result-count" role="status">{matches.length + presets.length} {tr(language,"searchResults")}</p>}
       {!query && !filter && !marketplace && <FinderShortcut />}
       {available.length > 0 && (
         <section className="catalog-group">

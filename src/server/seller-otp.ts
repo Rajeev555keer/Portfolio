@@ -1,3 +1,4 @@
+import { otpVerified } from "./public-listings.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
@@ -38,22 +39,6 @@ function config() {
 }
 export function otpChannels() {
   return config()?.enabled ?? [];
-}
-
-// A verified Preview owner can carry over a public ID, never a login, role,
-// approval or session. A pre-existing production ID always takes priority.
-function newSellerId(db: DB, to: string, channel: Channel) {
-  const reservation =
-    process.env.PRESTORE_SELLER_ID_RESERVATION?.trim().split("|");
-  if (
-    channel === "sms" &&
-    reservation?.length === 2 &&
-    reservation[0] === to &&
-    /^PS-[A-F0-9]{12}$/.test(reservation[1]) &&
-    !db.prepare("SELECT 1 FROM sellers WHERE sellerId=?").get(reservation[1])
-  )
-    return reservation[1];
-  return "PS-" + randomBytes(6).toString("hex").toUpperCase();
 }
 
 function destination(raw: unknown): { to: string; channel: Channel } {
@@ -202,7 +187,7 @@ function signIn(
   const person = account ? String(account.id) : randomUUID();
   const sellerId = account?.sellerId
     ? String(account.sellerId)
-    : newSellerId(db, to, channel);
+    : "PS-" + randomBytes(6).toString("hex").toUpperCase();
   const name = brand || "Creator " + sellerId.slice(-6);
   if (!account) {
     db.prepare(
@@ -324,20 +309,18 @@ export async function sellerOtp(req: Request, body: Record<string, unknown>) {
   );
 }
 
-// Only this verified session can upload while a new seller is awaiting review.
+// Approval allows uploads by password. Direct publication requires the
+// authenticated OTP session, including for existing password accounts.
 export function sellerSession(db: DB, req: Request) {
   const user = authorize(db, req);
-  const canUpload =
-    user.role === "client" &&
-    !!db
-      .prepare(
-        `
-    SELECT 1 FROM sellers s WHERE s.person=? AND (s.status='approved' OR
-      (s.status='pending' AND EXISTS (
-        SELECT 1 FROM seller_otp_access a JOIN seller_otp_sessions o ON o.token=?
-        WHERE a.person=s.person AND a.restricted=0 AND a.verifiedAt IS NOT NULL
-      )))`,
-      )
-      .get(user.id, session(req));
-  return { ...user, canUpload };
+  const seller = user.role === "client"
+    ? db.prepare(`
+        SELECT s.status, (${otpVerified} AND EXISTS (
+          SELECT 1 FROM seller_otp_sessions WHERE token=?
+        )) AS verified
+        FROM sellers s WHERE s.person=? AND s.status IN ('pending','approved')
+      `).get(session(req), user.id)
+    : undefined;
+  const canPublish = !!seller?.verified;
+  return { ...user, canUpload: canPublish || seller?.status === "approved", canPublish };
 }

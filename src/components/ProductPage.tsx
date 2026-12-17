@@ -10,7 +10,9 @@ import {
   CheckCircle2,
   CircleHelp,
 } from "lucide-react";
-import { software, type Pack } from "@/lib/store";
+import { usePreferences } from "@/lib/app-preferences";
+import { tr } from "@/lib/prestore-i18n";
+import { software, sellerPaymentBlocked, type Pack } from "@/lib/store";
 import { money } from "@/lib/studio";
 import { colorMatrix, lookAsset } from "@/lib/color-presets";
 import { site } from "@/data/site";
@@ -158,6 +160,8 @@ export function ProductPage({
   related: Pack[];
 }) {
   const { grade, page } = pack;
+  const { language } = usePreferences();
+  const blocked = sellerPaymentBlocked(pack, online && sellerCheckoutEnabled);
   useEffect(() => {
     if (!pack.published) return;
     let visitor: string;
@@ -200,6 +204,7 @@ export function ProductPage({
         </section>
       )}
       <p className="shop-description">{pack.description}</p>
+      {blocked && <p className="store-note" role="status">{tr(language, "sellerPaymentOff")}</p>}
       <section className="shop-specs">
         <dl>
           <div>
@@ -296,7 +301,7 @@ export function ProductPage({
       {page?.sellerId && <Link className="ps-creator-inline-link" to="/creator/$sellerId" params={{sellerId:page.sellerId}}><span><strong>Visit {page.sellerName}’s shop</strong><small>Explore the creator’s published products</small></span><ArrowRight /></Link>}
       {!!related.length && (
         <section className="shop-related">
-          <h2>More from Rajeev</h2>
+          <h2>More to explore</h2>
           {related.map((p) => (
             <Link key={p.id} to="/product/$productId" params={{ productId: p.id }}>
               <span>{p.name}</span>
@@ -310,8 +315,10 @@ export function ProductPage({
       <div className="shop-dock">
         {grade ? (
           <DownloadPreset grade={grade} cta />
-        ) : page?.sellerOwner && !sellerCheckoutEnabled ? (
-          <div role="status" className="ps-market-alert">Seller purchases are not enabled yet. This product has been reviewed, but checkout is coming soon.</div>
+        ) : blocked ? (
+          <button className="shop-primary" onClick={(e) => add(pack, e.currentTarget)}>
+            <ShoppingCart /> {tr(language, inCart ? "viewCart" : "addToCart")} · {money(pack.price)}
+          </button>
         ) : (
           <>
             <button

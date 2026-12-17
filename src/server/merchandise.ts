@@ -1,3 +1,4 @@
+import { publicProduct, sellerJoins } from "./public-listings.ts";
 import { z } from "zod";
 import { head } from "@vercel/blob";
 import { StudioError, type DB } from "./studio-db.ts";
@@ -39,20 +40,22 @@ export async function saveDetails(
   );
 }
 
-export function listings(db: DB) {
+export function listings(db: DB, sellerPayments = false) {
   return db
     .prepare(
       `SELECT p.id,p.name,p.price,p.tool,p.kind,p.description,p.active,p.created,
   COALESCE(d.compatibility,'') compatibility,COALESCE(d.contents,'') contents,COALESCE(d.bytes,0) bytes,
-  COALESCE(d.demo,'')!='' demo,COALESCE(s.licensing,'none') licensing,
+  COALESCE(d.demo,'')!='' demo,COALESCE(ls.licensing,'none') licensing,
   COALESCE((SELECT version FROM product_releases WHERE product=p.id ORDER BY id DESC LIMIT 1),'1.0') version,
-  p.file,COALESCE(sp.seller,'') sellerOwner,COALESCE(se.brand,'') sellerName,
-  COALESCE(se.sellerId,'') sellerId FROM products p LEFT JOIN product_details d ON d.product=p.id
-  LEFT JOIN library_settings s ON s.product=p.id LEFT JOIN seller_products sp ON sp.product=p.id
-  LEFT JOIN sellers se ON se.person=sp.seller WHERE p.active=1 AND
-  (sp.product IS NULL OR (sp.status='approved' AND se.status='approved')) ORDER BY p.created DESC`,
+  p.file,COALESCE(sp.seller,'') sellerOwner,COALESCE(s.brand,'') sellerName,
+  COALESCE(s.sellerId,'') sellerId,
+  CASE WHEN ? AND s.status='approved' AND v.status='verified' AND v.providerReference!=''
+    THEN 1 ELSE 0 END sellerPaymentReady FROM products p LEFT JOIN product_details d ON d.product=p.id
+  LEFT JOIN library_settings ls ON ls.product=p.id ${sellerJoins}
+  LEFT JOIN seller_verification v ON v.seller=sp.seller
+  WHERE ${publicProduct} ORDER BY p.created DESC`,
     )
-    .all()
+    .all(sellerPayments ? 1 : 0)
     .map(({ file, ...listing }) => ({
       ...listing,
       format: String(file).split(".").pop()?.toUpperCase(),

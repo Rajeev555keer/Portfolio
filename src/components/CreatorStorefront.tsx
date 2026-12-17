@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
-import { ArrowLeft, BadgeCheck, Film, Package, ShieldCheck, Star, Store } from "lucide-react";
+import { ArrowLeft, Film, Package, ShieldCheck, Star, Store } from "lucide-react";
 import { money } from "@/lib/studio";
 type Product={id:string;name:string;kind:string;tool:string;price:number;description:string;demo:number;ratingCount:number;avgRating:number};
 type Data={seller:{sellerId:string;brand:string;bio:string;joined:number;reviewStatus:string};products:Product[];error?:string};
@@ -20,9 +20,9 @@ export default function CreatorStorefront(){
   {error&&<p className="ps-market-alert" role="alert">{error}</p>}
   {!data&&!error&&<p role="status">Opening creator storefront…</p>}
   {data&&<><div className="ps-creator-cover"><span><Store/> PRESTORE CREATORS</span><div className="ps-creator-avatar">{data.seller.brand.slice(0,2).toUpperCase()}</div></div>
-   <header className="ps-creator-profile"><p className="ps-premium-eyebrow"><ShieldCheck/> PRESTORE PRODUCT-REVIEWED SELLER</p><h1>{data.seller.brand}</h1>
+   <header className="ps-creator-profile"><p className="ps-premium-eyebrow"><ShieldCheck/> {data.seller.reviewStatus}</p><h1>{data.seller.brand}</h1>
    <p>{data.seller.bio}</p><div className="ps-creator-meta"><span><Package/> {data.products.length} live products</span><span>Seller ID {data.seller.sellerId}</span></div>
-   <p className="ps-premium-note">Products are moderated by PreStore. Product review does not mean government KYC or payout verification.</p></header>
+   <p className="ps-premium-note">Creators publish their own listings. Contact verification is separate from identity and payment checks.</p></header>
    <section className="ps-creator-products"><h2>Products by {data.seller.brand}</h2>
    {data.products.length?data.products.map(p=><Link to="/product/$productId" params={{productId:p.id}} key={p.id} className="ps-creator-product">
     <div className="ps-creator-product-icon"><Film/></div><div><strong>{p.name}</strong><small>{p.kind} · {p.description.slice(0,105)}</small><span>{p.ratingCount>0?<><Star/> {p.avgRating} ({p.ratingCount} reviews)</>:"New product · No reviews yet"}</span></div><b>{money(p.price)}</b>

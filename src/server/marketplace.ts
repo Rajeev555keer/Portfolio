@@ -57,7 +57,7 @@ function sellerData(db: DB, user: User) {
     verification,
     analytics,
     products: seller ? db.prepare(
-      "SELECT p.id,p.name,p.description,p.kind,p.tool,p.price,sp.status,sp.note,sp.created," +
+      "SELECT p.id,p.name,p.description,p.kind,p.tool,p.price,p.active,sp.status,sp.note,sp.created," +
       "COALESCE((SELECT SUM(v.views) FROM product_view_totals v WHERE v.product=p.id AND v.day>=?),0) AS views30," +
       "COALESCE((SELECT COUNT(*) FROM seller_sales sale WHERE sale.product=p.id AND sale.status='earned'),0) AS salesCount " +
       "FROM seller_products sp JOIN products p ON p.id=sp.product " +
@@ -212,6 +212,10 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
         file:z.string().regex(validFile),rights:z.literal(true),
         tags:z.array(z.string().trim().min(2).max(30)).max(8).optional(),
       }).parse(b);
+      // Older clients promise a private review. Publish only when the UI
+      // explicitly requested it and this session is still eligible.
+      const published=b.publishNow===true;
+      check(!published || user.canPublish,"Verify by OTP to publish directly.",403);
       const count=Number(db.prepare("SELECT COUNT(*) AS n FROM seller_products WHERE seller=?").get(user.id)?.n??0);
       check(count<60,"Seller listing limit reached.",429);
       check(!!db.prepare("SELECT 1 FROM seller_uploads WHERE path=? AND seller=?").get(v.file,user.id),"Upload the file from your own seller account.",403);
@@ -221,16 +225,16 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
         "Complete the private file upload before submitting.");
       const demo=await validateDemo(db,user,b.demo);
       const id=randomUUID();
-      db.prepare("INSERT INTO products(id,name,description,kind,tool,price,file,active,created) VALUES(?,?,?,?,?,?,?,0,?)")
-        .run(id,v.name,v.description,v.kind,v.tool,v.price,v.file,now);
+      db.prepare("INSERT INTO products(id,name,description,kind,tool,price,file,active,created) VALUES(?,?,?,?,?,?,?,?,?)")
+        .run(id,v.name,v.description,v.kind,v.tool,v.price,v.file,published?1:0,now);
       db.prepare("INSERT INTO product_details(product,compatibility,contents,demo,bytes) VALUES(?,?,?,?,?)")
         .run(id,"","Digital editing asset submitted by seller",demo,uploaded.size);
-      db.prepare("INSERT INTO seller_products(product,seller,status,created,updated) VALUES(?,?,'pending',?,?)")
-        .run(id,user.id,now,now);
+      db.prepare("INSERT INTO seller_products(product,seller,status,created,updated) VALUES(?,?,?,?,?)")
+        .run(id,user.id,published?"approved":"pending",now,now);
       db.prepare("INSERT INTO seller_product_tags(product,tags) VALUES(?,?)").run(id,JSON.stringify(cleanTags(v.tags??[])));
       db.prepare("INSERT INTO product_releases(product,version,notes,created) VALUES(?,'1.0','Seller original',?)").run(id,now);
       db.prepare("INSERT INTO library_settings(product,guide,licensing,revision) VALUES(?,'Follow the creator installation instructions.','none',1)").run(id);
-      return {product:id};
+      return {product:id,published};
     }
     case "sellerWithdraw": {
       mustBeSeller(user);
@@ -247,7 +251,8 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
       const note=z.string().trim().max(350).parse(b.note??"");
       const row=db.prepare("UPDATE sellers SET status=?,note=?,updated=? WHERE person=?").run(status,note,now,person);
       check(row.changes,"Seller not found.",404);
-      if(status!=="approved")db.prepare("UPDATE products SET active=0 WHERE id IN (SELECT product FROM seller_products WHERE seller=?)").run(person);
+      if(status==="approved")db.prepare("UPDATE seller_otp_access SET restricted=0 WHERE person=?").run(person);
+      else db.prepare("UPDATE products SET active=0 WHERE id IN (SELECT product FROM seller_products WHERE seller=?)").run(person);
       return {};
     }
     case "adminProduct": {

@@ -11,13 +11,13 @@ import { SellerInsights, SellerTrustAdmin } from "./SellerTrust";
 import type { SellerDraft } from "@/lib/seller-draft";
 
 type Seller = { sellerId:string; brand:string; bio:string; status:"pending"|"approved"|"rejected"|"suspended"; note:string };
-type SellerProduct = { id:string; name:string; description:string; kind:string; tool:string; price:number; status:string; note:string; views30?:number; salesCount?:number };
+type SellerProduct = { id:string; active:number; name:string; description:string; kind:string; tool:string; price:number; status:string; note:string; views30?:number; salesCount?:number };
 type SellerSale = {receipt:string; name:string; gross:number; rate:number; commission:number; sellerAmount:number; status:string; payoutReference:string; settled:number};
 type SellerApplication = { person:string; sellerId:string;brand:string;bio:string;status:string;note:string;email:string;name:string };
 type ReviewProduct = { product:string; seller:string;name:string;brand:string;description:string;kind:string;tool:string;price:number;status:string;note:string };
 type AdminSale = {receipt:string;seller:string;product:string;brand:string;name:string;gross:number;commission:number;sellerAmount:number;status:string;settled:number;orderState:string};
 type MarketState = {
-  user:null|{id:string;role:"admin"|"client";name:string;email:string;canUpload:boolean};
+  user:null|{id:string;role:"admin"|"client";name:string;email:string;canUpload:boolean;canPublish:boolean};
   otpChannels:("email"|"sms")[];
   smsTrial?:boolean;
   rate:number;
@@ -28,7 +28,7 @@ type MarketState = {
   products?:SellerProduct[];
   sales?:SellerSale[];
   admin?:{sellers:SellerApplication[];products:ReviewProduct[];sales:AdminSale[];verifications:{seller:string;sellerId:string;brand:string;legalName:string;businessType:string;status:string;note:string;submitted:number;providerReference:string}[]};
-  product?:string;token?:string;path?:string;type?:string;reviewUrl?:string;uploadUrl?:string;storage?:string;
+  published?:boolean;product?:string;token?:string;path?:string;type?:string;reviewUrl?:string;uploadUrl?:string;storage?:string;
   error?:string;
 };
 const kinds = ["Plugin","Presets","LUTs","Templates","Transitions","Overlays","Motion Graphics","Sound Effects","Fonts","Stock Footage"];
@@ -197,12 +197,12 @@ export default function SellerPortal(){
         demoPath=video.path;
       }
       const created=await send({
-        action:"sellerProduct",demo:demoPath, name:form.get("name"),description:form.get("description"),
+        action:"sellerProduct",publishNow:data?.user?.canPublish===true,demo:demoPath, name:form.get("name"),description:form.get("description"),
         kind:form.get("kind"),tool:form.get("tool"),price:Number(form.get("price")),
         tags:String(form.get("tags")||"").split(",").map(x=>x.trim()).filter(Boolean),
         file:path,rights:form.get("rights")==="on"
       });
-      setData(created);setNotice(tr(language,"sellerUploadNotice"));
+      setData(created);setNotice(tr(language,created.published?"sellerPublished":"sellerUploadNotice"));
       setFile(null);setDemo(null);setProgress(0);setAiMessage("");setAiRange(null);formElement.reset();
       if(fieldFile.current)fieldFile.current.value="";
     }catch(err){setProgress(0);setError(err instanceof Error?err.message:tr(language,"sellerUploadFailed"))}
@@ -242,7 +242,7 @@ export default function SellerPortal(){
       <small>{language==="hi"?"सेलर अकाउंट":"Seller account"}</small>
       <button type="button" disabled={busy||aiBusy} onClick={()=>void signOut()}>{language==="hi"?"लॉगआउट":"Sign out"}</button>
     </div>}
-    {data?.user?.role==="client"&&!data.user.canUpload&&(!seller||seller.status==="pending")&&
+    {data?.user?.role==="client"&&!data.user.canPublish&&(!seller||seller.status==="pending"||seller.status==="approved")&&
       <SellerOtp key={data.user.id} current={data.user.email} channels={data.otpChannels??[]} smsTrial={data.smsTrial} onVerified={changedAccount}/>}
     {data?.user?.role==="client"&&!seller&&<section className="ps-market-panel"><h2>{tr(language,"sellerApplyTitle")}</h2>
       <p>{tr(language,"sellerApplyDescription")}</p>
@@ -255,14 +255,14 @@ export default function SellerPortal(){
     </section>}
     {seller&&<><section className="ps-market-panel">
       <div className="ps-seller-identity"><div><small>{tr(language,"sellerYourId")}</small><h2>{seller.sellerId}</h2><p>{seller.brand}</p></div>
-        <span className={"ps-market-status "+seller.status}>{language==="hi"?({pending:"समीक्षा जारी",approved:"मंज़ूर",rejected:"अस्वीकृत",suspended:"निलंबित"})[seller.status]:fields[seller.status]||seller.status}</span></div>
+        <span className={"ps-market-status "+(data.user?.canPublish?"approved":seller.status)}>{data.user?.canPublish?tr(language,"sellerVerified"):language==="hi"?({pending:"समीक्षा जारी",approved:"मंज़ूर",rejected:"अस्वीकृत",suspended:"निलंबित"})[seller.status]:fields[seller.status]||seller.status}</span></div>
       {seller.note&&<p className="ps-market-note">Admin feedback: {seller.note}</p>}
-      {seller.status==="pending"&&<p>{tr(language,data.user?.canUpload?"sellerPendingUpload":"sellerPending")}</p>}
+      {(data.user?.canPublish||seller.status==="pending")&&<p>{tr(language,data.user?.canPublish?"sellerPendingUpload":"sellerPending")}</p>}
       {seller.status==="rejected"&&<p>{tr(language,"sellerRejected")}</p>}
       {seller.status==="suspended"&&<p>{tr(language,"sellerSuspended")}</p>}
     </section>
     {data.user?.canUpload&&<section className="ps-market-panel"><h2><FileUp/> {tr(language,"sellerUploadTitle")}</h2>
-      <p>{tr(language,"sellerUploadDescription")} ({data.rate}% {tr(language,"sellerCommission")})</p>
+      <p>{tr(language,data.user.canPublish?"sellerPublishInfo":"sellerUploadDescription")} ({data.rate}% {tr(language,"sellerCommission")})</p>
       <form ref={productForm} className="ps-market-form" onSubmit={e=>void createProduct(e)}>
         <div className="ps-seller-step"><span>01</span><strong>{tr(language,"sellerStepFile")}</strong></div>
         <label className="ps-seller-file-field">{tr(language,"sellerFileLabel")}<input type="file" ref={fieldFile} disabled={busy||aiBusy} required accept=".zip,.rar,.7z,.cube,.prfpset,.mogrt,.ffx,.drfx,.pdf,.mp4,.webm,.mov" onChange={e=>{const picked=e.target.files?.[0]??null;setFile(picked);setAiRange(null);setAiMessage("");if(picked)void suggestProduct(picked)}}/>{file&&<span className="ps-selected-file" role="status">{tr(language,"sellerFileReady")}: {file.name} · {file.size<1024?file.size+" B":file.size<1024*1024?Math.ceil(file.size/1024)+" KB":(file.size/1024/1024).toFixed(1)+" MB"}</span>}</label>
@@ -287,14 +287,14 @@ export default function SellerPortal(){
         <label>{tr(language,"sellerDemo")}<input type="file" disabled={busy} accept=".mp4,.webm,video/mp4,video/webm" onChange={e=>setDemo(e.target.files?.[0]??null)}/></label>
         {progress>0&&<div className="ps-upload-progress" role="status"><span>{progress===100?tr(language,"sellerSaving"):tr(language,"sellerUploadProgress")+" "+progress+"%"}</span><progress value={progress} max={100}/></div>}
         <label className="ps-market-check"><input type="checkbox" name="rights" required/> {tr(language,"sellerProductRights")}</label>
-        <button className="ps-market-primary" disabled={busy||aiBusy||!file}>{tr(language,busy?"sellerSaving":"sellerSubmit")}<ArrowRight/></button>
+        <button className="ps-market-primary" disabled={busy||aiBusy||!file}>{tr(language,busy?"sellerSaving":data.user.canPublish?"sellerPublish":"sellerSubmit")}<ArrowRight/></button>
       </form></section>}
     <SellerInsights verification={data?.verification} analytics={data?.analytics} products={data?.products??[]} run={run} busy={busy}/>
     <div className="ps-market-stats"><div><small>Earned (all verified sales)</small><strong>{money(earnings)}</strong></div><div><small>Marked externally paid</small><strong>{money(settled)}</strong></div><div><small>Unsettled</small><strong>{money(earnings-settled)}</strong></div></div>
     <section className="ps-market-panel"><h2><Package/> {tr(language,"sellerProductList")}</h2>
       {!(data.products??[]).length?<p>{tr(language,"sellerNoProducts")}</p>:
-      (data.products??[]).map(p=><article className="ps-market-item" key={p.id}><div><strong>{p.name}</strong><p>{editorLabels[p.tool]||p.tool} · {p.kind} · {money(p.price)}</p><small>{p.note||"Review status is shown on the right."}</small></div>
-        <div><span className={"ps-market-status "+p.status}>{fields[p.status]||p.status}</span>{data.user?.canUpload&&(p.status==="approved"||p.status==="pending")&&<button type="button" disabled={busy} onClick={()=>void run({action:"sellerWithdraw",product:p.id},"Product withdrawn from marketplace.")}>Withdraw</button>}</div></article>)}</section>
+      (data.products??[]).map(p=><article className="ps-market-item" key={p.id}><div>{p.status==="approved"&&!!p.active?<Link to="/product/$productId" params={{productId:p.id}}><strong>{p.name} ↗</strong></Link>:<strong>{p.name}</strong>}<p>{editorLabels[p.tool]||p.tool} · {p.kind} · {money(p.price)}</p>{p.note&&<small>{p.note}</small>}</div>
+        <div><span className={"ps-market-status "+p.status}>{p.status==="approved"?tr(language,p.active?"sellerLive":"sellerHidden"):fields[p.status]||p.status}</span>{data.user?.canUpload&&(p.status==="approved"||p.status==="pending")&&<button type="button" disabled={busy} onClick={()=>void run({action:"sellerWithdraw",product:p.id},"Product withdrawn from marketplace.")}>Withdraw</button>}</div></article>)}</section>
     <section className="ps-market-panel"><h2><Wallet/> {tr(language,"sellerEarnings")}</h2>
       <p>Commission is calculated on the final discounted purchase price. This is a ledger—not an automatic payout. Refunds reverse earnings.</p>
       {!saleRows.length?<p>No verified sales yet.</p>:saleRows.map(s=><div className="ps-market-item" key={s.receipt}><div><strong>{s.name}</strong><p>Sale {money(s.gross)} · Commission ({s.rate}%) {money(s.commission)}</p><small>{s.status==="refunded"?"Refunded":s.settled?"Paid outside PreStore":"Awaiting manual settlement"}</small></div><strong>{money(s.sellerAmount)}</strong></div>)}
@@ -306,13 +306,13 @@ export default function SellerPortal(){
       {!admin.sellers.length?<p>No seller applications.</p>:admin.sellers.map(s=><article className="ps-market-item" key={s.person}><div><strong>{s.brand}</strong><small>{s.sellerId} · {s.name}</small><p>{s.bio}</p><small>{s.note||s.status}</small></div><div className="ps-market-admin-actions">
       {s.status!=="approved"&&<button disabled={busy} onClick={()=>void run({action:"adminSeller",person:s.person,status:"approved",note:""},"Seller approved.")}>Approve</button>}
       {s.status!=="rejected"&&<button disabled={busy} onClick={()=>void run({action:"adminSeller",person:s.person,status:"rejected",note:"Application did not meet seller requirements."},"Seller rejected.")}>Reject</button>}
-      {s.status==="approved"&&<button disabled={busy} onClick={()=>void run({action:"adminSeller",person:s.person,status:"suspended",note:"Account paused for review."},"Seller suspended.")}>Suspend</button>}
+      {(s.status==="approved"||s.status==="pending")&&<button disabled={busy} onClick={()=>void run({action:"adminSeller",person:s.person,status:"suspended",note:"Account paused for review."},"Seller suspended.")}>Suspend</button>}
       </div></article>)}</section>
       <section className="ps-market-panel"><h2><FileUp/> Product moderation</h2>
       {!admin.products.length?<p>No seller products submitted.</p>:admin.products.map(p=><article key={p.product} className="ps-market-item"><div><strong>{p.name}</strong><small>By {p.brand}</small><p>{p.description}</p><small>{p.kind} · {editorLabels[p.tool]} · {money(p.price)} · {fields[p.status]||p.status}</small></div><div className="ps-market-admin-actions">
       <button type="button" disabled={busy} onClick={async()=>{const res=await run({action:"adminReviewFile",product:p.product},"Private review link ready.");if(res?.reviewUrl)window.open(res.reviewUrl,"_blank","noopener,noreferrer")}}>Review file</button>
-      {p.status!=="approved"&&<button type="button" disabled={busy} onClick={()=>void run({action:"adminProduct",product:p.product,status:"approved",note:""},"Product approved and published.")}>Publish</button>}
-      {p.status!=="rejected"&&<button type="button" disabled={busy} onClick={()=>void run({action:"adminProduct",product:p.product,status:"rejected",note:"Please submit an original, compatible editing file."},"Product rejected.")}>Reject</button>}
+      {p.status!=="withdrawn"&&p.status!=="approved"&&<button type="button" disabled={busy} onClick={()=>void run({action:"adminProduct",product:p.product,status:"approved",note:""},"Product approved and published.")}>Publish</button>}
+      {p.status!=="withdrawn"&&p.status!=="rejected"&&<button type="button" disabled={busy} onClick={()=>void run({action:"adminProduct",product:p.product,status:"rejected",note:"Please submit an original, compatible editing file."},"Product rejected.")}>Reject</button>}
       </div></article>)}</section>
       <section className="ps-market-panel"><h2><Wallet/> Seller commission & settlement</h2>
       <p>Mark a payout only after you actually pay the seller outside PreStore and verify the transaction. Eligible sales must be 7+ days old and not refunded.</p>

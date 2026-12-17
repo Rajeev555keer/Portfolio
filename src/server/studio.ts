@@ -1,3 +1,4 @@
+import { publicProduct, sellerJoins } from "./public-listings.ts";
 import { offeredPass, memberships, passAction, passDownload } from "./memberships.ts";
 import { partnerData, partnerAction, affiliateSettings, referralLink } from "./affiliates.ts";
 import { launchFiles } from "./launch-files.ts";
@@ -540,7 +541,7 @@ export async function studio(req: Request) {
       if (!post && url.searchParams.has("demo")) {
         const row = db
           .prepare(
-            "SELECT d.demo FROM product_details d JOIN products p ON p.id=d.product WHERE p.id=? AND p.active=1",
+            `SELECT d.demo FROM product_details d JOIN products p ON p.id=d.product ${sellerJoins} WHERE p.id=? AND ${publicProduct}`,
           )
           .get(id.parse(url.searchParams.get("demo")));
         check(row?.demo, "Demo unavailable.", 404);
@@ -558,10 +559,13 @@ export async function studio(req: Request) {
             if (!(err instanceof StudioError && err.status === 401)) throw err;
           }
         }
+        const paymentsOnline = gateway(db).enabled;
+        const sellerCheckoutEnabled = paymentsOnline && process.env.PRESTORE_SELLER_CHECKOUT_ENABLED === "true" &&
+          process.env.PRESTORE_PAYOUT_PROVIDER_APPROVED === "true";
         return json({
-          paymentsOnline: gateway(db).enabled,
-          sellerCheckoutEnabled: process.env.PRESTORE_SELLER_CHECKOUT_ENABLED === "true" && process.env.PRESTORE_PAYOUT_PROVIDER_APPROVED === "true",
-          products: listings(db),
+          paymentsOnline,
+          sellerCheckoutEnabled,
+          products: listings(db, sellerCheckoutEnabled),
           offers: offers(db),
           wishlist,
         });

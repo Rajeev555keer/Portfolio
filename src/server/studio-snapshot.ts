@@ -32,7 +32,6 @@ export async function saveSnapshot(
   path: string,
   bytes: Buffer,
   previous: Awaited<ReturnType<typeof loadSnapshot>>,
-  ttlDays?: number,
 ) {
   const commit = (version?: string) =>
     put(path, bytes, {
@@ -41,7 +40,6 @@ export async function saveSnapshot(
       contentType: "application/octet-stream",
       allowOverwrite: !!version,
       ifMatch: version,
-      ...(ttlDays ? { ttlDays } : {}),
     });
   if (!previous) return commit();
   const { etag } = previous;

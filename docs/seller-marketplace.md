@@ -1,16 +1,17 @@
-# PreStore Seller Marketplace (MVP)
+# PreStore Seller Marketplace
 - Owner products and verified seller marketplace products are shown in separate Store sections.
 - Sellers can use a verified email ID or Indian mobile number. The password and application flow remains available for existing accounts and when OTP delivery is disabled.
-- A successful OTP creates or reuses one Seller ID (PS- followed by a random hex ID). Verified sessions can upload privately while awaiting review. The owner approves both the seller and the listing before it goes public.
+- A successful OTP creates or reuses one Seller ID (PS- followed by a random hex ID). In a verified OTP session, the dashboard offers **Publish now**. The server validates file ownership, size, registration, price and rights. It activates the listing and creator page in one transaction. The original file stays private. Only the listing and optional demo are public.
 - The seller uploads an original product to private object storage. The seller's ownership of the upload path is checked server-side.
-- Every submitted product is inactive/pending until the owner reviews and approves it. Only approved products of currently approved sellers can be publicly listed or purchased.
+- The dashboard sends `publishNow: true` with new OTP listings. Older clients and password-only uploads go to manual review. Existing drafts and rejected or withdrawn listings stay hidden. Suspending a seller hides their products. An owner restriction survives a fresh OTP login.
+- Buyers can browse public listings, save items to a cart and review the total. A seller item blocks payment for the entire cart unless the gateway, provider, seller checkout and that seller’s verification are all ready. An OTP does not authorize an order or payout.
 - Initially supports digital editing assets: presets, plugins, LUTs, templates, transitions, overlays, motion graphics, sound effects, fonts, stock footage. Allowed file types are ZIP, RAR, 7z, CUBE, PRFPSET, MOGRT, FFX, DRFX, PDF, MP4, WebM, MOV.
 - Default PreStore commission: 10%, adjustable by admin between 1% and 50%.
 - For seller purchases, checkout snapshots seller ID and commission rate; verified captured payments write per-item ledger entries using actual discounted sale price. Refunds reverse the seller earnings.
 - Seller dashboard shows products, approvals and earnings; it does NOT transfer money.
 - Admin can approve/reject/suspend sellers, review private files, approve/reject products, set the commission rate and mark **real external payouts** as settled after 7 days.
-- **Before public seller launch:** legal and compliance review for seller identity/KYC, GST and invoices, payouts/settlement/tax treatment, refund policy, copyright takedowns, data retention and chargeback/disputes. Razorpay marketplace/split settlement features require provider-specific onboarding and approval.
-- Product moderation must include a manual content inspection; file format validation is not malware scanning.
+- **Before enabling seller payments** review seller identity/KYC, GST and invoices, payouts/settlement/tax treatment, refund policy, copyright takedowns, data retention and chargeback/disputes. Razorpay marketplace/split settlement features require provider-specific onboarding and approval.
+- Owners can remove published listings. Inspect files before enabling sales. File format checks do not scan the contents for malware.
 - Existing signed Android v2 app displays deployed website changes automatically, subject to connectivity and cache refresh. Native package rebuild is not required for website UI updates.
 
 ## Enable seller OTP in Preview
@@ -25,7 +26,7 @@
    | `TWILIO_API_KEY_SECRET` | Secret for the same key |
    | `PRESTORE_OTP_CHANNELS` | `email`, `sms` or `email,sms` |
 
-3. Redeploy the protected Preview, open `/seller` and use your own authorized test destination. After verification, confirm that the dashboard shows a Seller ID and private upload form. Sign out and use the **same** email or number to confirm that the ID and products are unchanged. Clear the channel list and redeploy to stop new OTP sends.
+3. Redeploy the protected Preview, open `/seller` and use your own authorized test destination. After verification, confirm that the dashboard shows a Seller ID and the Publish now button. Sign out and use the **same** email or number to confirm that the ID and products are unchanged. Clear the channel list and redeploy to stop new OTP sends.
 
 Email and phone are independent sign-in identities. Existing email users should use their original email. The server normalizes Indian numbers to +91 and stores that identifier in the unique login column. A store name is optional. The default public name uses random characters from the Seller ID. Admin, invited, disabled, project-only, rejected and suspended accounts cannot switch to seller OTP.
 
@@ -35,6 +36,6 @@ Run `npm run test:seller` locally. The OTP tests use temporary data and simulate
 
 ## Live seller access
 
-Production uses its own restricted Verify API key, private Blob database and file store. Keep the Preview database and B2 credentials separate. Set `PRESTORE_SMS_TRIAL=1` to show the verified-number restriction and the email/password option. A reserved seller ID can be carried forward by setting the server-only secret `PRESTORE_SELLER_ID_RESERVATION` to the verified E.164 phone, a vertical bar and the public seller ID. The server uses it only after Twilio approval, without copying any account permissions. Remove the reservation after the first verified sign-in. Existing production IDs always take priority.
+Production uses its own restricted Verify API key, private Blob database and file store. Keep the Preview database and B2 credentials separate. Set `PRESTORE_SMS_TRIAL=1` to show the verified-number restriction and the email/password option. Existing production Seller IDs remain tied to their original accounts.
 
-The first trial production build checks the legacy schema, tests a conditional write on a temporary private preset and saves a byte-verified copy of the database in the same private store. The original stays at `studio/v1.sqlite`. Subsequent builds retain the initial backup. Avoid restoring that backup over newer orders, sessions or accounts.
+Trial production builds check SQLite integrity and the private backup before any additive schema update. The live database stays at `studio/v1.sqlite`. Retain the initial backup without restoring it over newer orders, sessions or accounts.

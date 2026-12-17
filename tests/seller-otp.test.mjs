@@ -11,6 +11,7 @@ import {
   sellerCanAcceptPayments,
 } from "../src/server/marketplace.ts";
 import { sellerAssistant } from "../src/server/seller-assistant.ts";
+import { experience } from "../src/server/store-experience.ts";
 import { studio } from "../src/server/studio.ts";
 
 const origin = "https://preview.example.test";
@@ -38,7 +39,6 @@ function fixture(t) {
     TWILIO_API_KEY_SECRET: randomBytes(24).toString("hex"),
     PRESTORE_OTP_CHANNELS: "email,sms",
     PRESTORE_SMS_TRIAL: "",
-    PRESTORE_SELLER_ID_RESERVATION: "",
     B2_STORAGE_ENABLED: "1",
     B2_KEY_ID: "fixture",
     B2_APPLICATION_KEY: "fixture-secret",
@@ -187,15 +187,12 @@ test("unconfigured channels, invalid numbers, untrusted origins and provider err
   assert.equal((await call()).user, null);
 });
 
-test("only a verified matching phone keeps its reserved ID and no approval is imported", async (t) => {
+test("only verified phones receive a durable, distinct public ID and publishing access", async (t) => {
   const fake = fixture(t);
-  const reserved = "PS-ABCDEF012345";
-  process.env.PRESTORE_SELLER_ID_RESERVATION = mobile + "|" + reserved;
   process.env.PRESTORE_SMS_TRIAL = "1";
   const publicState = await call();
   assert.equal(publicState.smsTrial, true);
   assert.ok(!JSON.stringify(publicState).includes(mobile));
-  assert.ok(!JSON.stringify(publicState).includes(reserved));
   const { challenge } = await call(requestCode(mobile));
   await call(proof(mobile, challenge, { code: "000000" }), "", 400);
   await database(async (db) =>
@@ -203,21 +200,22 @@ test("only a verified matching phone keeps its reserved ID and no approval is im
   );
   const { cookie } = await call(proof(mobile, challenge));
   const state = await call(null, cookie);
-  assert.equal(state.seller.sellerId, reserved);
+  const assigned = state.seller.sellerId;
+  assert.match(assigned, /^PS-[A-F0-9]{12}$/);
+  assert.equal(state.user.canPublish, true);
   assert.equal(state.seller.status, "pending");
   assert.equal(state.user.canUpload, true);
   assert.equal(state.user.role, "client");
   const other = await call(null, await login(address));
-  assert.notEqual(other.seller.sellerId, reserved);
-  process.env.PRESTORE_SELLER_ID_RESERVATION = "+919876543211|" + reserved;
-  const collision = await call(null, await login("+919876543211"));
-  assert.notEqual(collision.seller.sellerId, reserved);
-  assert.equal((await call(null, cookie)).seller.sellerId, reserved);
+  assert.notEqual(other.seller.sellerId, assigned);
+  const second = await call(null, await login("+919876543211"));
+  assert.notEqual(second.seller.sellerId, assigned);
+  assert.equal((await call(null, cookie)).seller.sellerId, assigned);
   fake.denied = true;
   await call(requestCode("+919876543212"), "", 422);
 });
 
-test("email verification creates one seller, grants private uploads and AI, never publishes", async (t) => {
+test("email verification gives upload and AI access and keeps old review submissions private", async (t) => {
   const fake = fixture(t);
   const { challenge } = await call(requestCode("  CREATOR@EXAMPLE.TEST "));
   await call(requestCode(address), "", 429);
@@ -278,6 +276,7 @@ test("email verification creates one seller, grants private uploads and AI, neve
     cookie,
   );
   assert.equal(submission.products[0].status, "pending");
+  assert.equal(submission.published, false);
   const publish = {
     action: "adminProduct",
     product: submission.product,
@@ -372,6 +371,7 @@ test("verification preserves existing password and brand, grants pending access 
   assert.equal(seller.brand, "My Store");
   assert.equal(user.canUpload, true);
   assert.equal((await call(null, original)).user.canUpload, false);
+  assert.equal((await call(null, original)).user.canPublish, false);
   await database(async (db) => {
     assert.equal(
       db.prepare("SELECT password FROM users WHERE id=?").get(user.id).password,
@@ -380,6 +380,7 @@ test("verification preserves existing password and brand, grants pending access 
     db.prepare("UPDATE sellers SET status='suspended'").run();
   });
   assert.equal((await call(null, current)).user.canUpload, false);
+  assert.equal((await call(null, current)).user.canPublish, false);
   await call(
     { action: "sellerUpload", name: "file.cube", size: 10 },
     current,
@@ -408,3 +409,98 @@ for (const [name, args] of [
     );
   });
 }
+
+async function prepareListing(cookie) {
+  const file = Buffer.from('TITLE "Private test file"\n');
+  const upload = await marketplace(new Request(origin + "/api/marketplace", {
+    method: "POST",
+    headers: {
+      Origin: origin, Cookie: cookie, "X-PreStore-Marketplace": "1",
+      "Content-Type": "application/octet-stream", "X-PreStore-Filename": "private.cube",
+      "Content-Length": String(file.length),
+    },
+    body: file,
+  }));
+  assert.equal(upload.status, 200);
+  return {
+    action: "sellerProduct", name: "Golden Hour LUT", description: "Warm outdoor footage with balanced skin tones.",
+    tool: "dr", kind: "LUTs", price: 99, rights: true, file: (await upload.json()).path, publishNow: true,
+  };
+}
+async function catalog() {
+  const response = await studio(new Request(origin + "/api/studio?catalog=1"));
+  assert.equal(response.status, 200);
+  return response.json();
+}
+async function publicPage(query, status = 200) {
+  const response = await experience(new Request(origin + "/api/experience?" + query));
+  assert.equal(response.status, status);
+  return response.json();
+}
+
+for (const contact of [address, mobile]) {
+  test((contact === mobile ? "SMS" : "Email") + " OTP publishes the new listing, withholds the file and permits withdrawal", async (t) => {
+    fixture(t);
+    const cookie = await login(contact, "Golden Creator");
+    const { user, seller } = await call(null, cookie);
+    assert.equal(user.canPublish, true);
+    const shop = "seller=" + seller.sellerId;
+    await publicPage(shop, 404);
+    const privateItem = await prepareListing(cookie);
+    await call({ ...privateItem, publishNow: false }, cookie);
+    assert.equal((await catalog()).products.length, 0);
+    const listing = await prepareListing(cookie);
+    await call({ ...listing, rights: false }, cookie, 400);
+    const created = await call(listing, cookie);
+    assert.equal(created.published, true);
+    assert.equal(created.seller.status, "pending");
+    assert.equal(created.products.find(p => p.id === created.product).active, 1);
+    assert.equal(created.products.filter(p => p.status === "pending").length, 1);
+    await call(listing, cookie, 409);
+    const cat = await catalog();
+    assert.equal(cat.sellerCheckoutEnabled, false);
+    assert.equal(cat.products.length, 1);
+    assert.equal(cat.products[0].id, created.product);
+    assert.equal(cat.products[0].sellerPaymentReady, 0);
+    assert.equal(cat.products[0].sellerName, "Golden Creator");
+    const profile = await publicPage(shop);
+    assert.equal(profile.seller.reviewStatus, "OTP verified");
+    assert.equal(profile.products.length, 1);
+    assert.equal(profile.products[0].id, created.product);
+    assert.equal((await publicPage("product=" + created.product)).canReview, false);
+    for (const body of [cat, profile]) {
+      const raw = JSON.stringify(body);
+      for (const secret of [contact, listing.file, privateItem.file, "private.cube", "b2:assets/", "providerReference"])
+        assert.equal(raw.includes(secret), false);
+    }
+    assert.equal(await database(async db => sellerCanAcceptPayments(db,user.id)), false);
+    await call({ action:"sellerWithdraw", product:created.product }, cookie);
+    assert.equal((await catalog()).products.length, 0);
+    await publicPage(shop, 404);
+    await publicPage("product=" + created.product, 404);
+  });
+}
+
+test("approved password accounts cannot forge OTP publishing and moderation hides direct listings", async t => {
+  fixture(t);
+  const password = await seed("client", 1, "approved");
+  const input = await prepareListing(password);
+  await call({ ...input, canPublish: true }, password, 403);
+  const verified = await login(address);
+  await call(input, password, 403);
+  const created = await call(input, verified);
+  assert.equal(created.published, true);
+  assert.equal((await catalog()).products.length, 1);
+  await database(async db => {
+    db.prepare("UPDATE sellers SET status='suspended'").run();
+  });
+  assert.equal((await catalog()).products.length, 0);
+  await publicPage("product=" + created.product, 404);
+  await call(input, verified, 403);
+  await database(async db => {
+    db.prepare("UPDATE sellers SET status='pending'").run();
+    db.prepare("UPDATE seller_otp_access SET restricted=1").run();
+  });
+  assert.equal((await catalog()).products.length, 0);
+  assert.equal((await call(null, verified)).user.canPublish, false);
+});

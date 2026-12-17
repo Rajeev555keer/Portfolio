@@ -84,6 +84,7 @@ test("marketplace seller IDs, moderation, uploads, commission splits and refunds
  const publicItem=available.find(p=>p.id===product);
  assert.equal(publicItem.sellerName,"Film Creator");
  assert.equal(publicItem.sellerOwner,sellerId);
+ assert.equal(publicItem.sellerPaymentReady,0);
  const c=commissionSplit(450,10);
  assert.deepEqual(c,{gross:450,commission:45,sellerAmount:405});
  await call(marketplace,adminCookie,{action:"adminRate",rate:15});
@@ -133,6 +134,11 @@ test("marketplace seller IDs, moderation, uploads, commission splits and refunds
  await call(marketplace,bc,{action:"adminVerification",seller:sellerId,status:"verified",note:"Checked with licensed identity partner",reference:"PROVIDER-TEST-001"},403);
  await call(marketplace,adminCookie,{action:"adminVerification",seller:sellerId,status:"verified",note:"Checked with licensed identity partner",reference:"PROVIDER-TEST-001"});
  assert.equal((await call(marketplace,sc)).verification.status,"verified");
+ const paymentReady=await database(async db=>listings(db,true).find(p=>p.id===product));
+ assert.equal(paymentReady.sellerPaymentReady,1);
+ assert.equal("providerReference" in paymentReady,false);
+ assert.equal("file" in paymentReady,false);
+ assert.equal((await database(async db=>listings(db)))[0].sellerPaymentReady,0);
  const storefront=await view("",undefined,origin+"/api/experience?seller="+stats.seller.sellerId);
  assert.equal(storefront.seller.brand,"Film Creator");
  assert.equal(storefront.products.length,1);

@@ -1,3 +1,4 @@
+import { publicProduct, publicSeller as visibleSeller, sellerJoins } from "./public-listings.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { authorize, type User } from "./studio-auth.ts";
@@ -40,15 +41,13 @@ function ratings(db: DB, product: string) {
 }
 function isPublished(db: DB, product: string) {
   return !!db.prepare(
-    "SELECT 1 FROM products p LEFT JOIN seller_products sp ON sp.product=p.id " +
-    "LEFT JOIN sellers s ON s.person=sp.seller WHERE p.id=? AND p.active=1 " +
-    "AND (sp.product IS NULL OR (sp.status='approved' AND s.status='approved'))"
+    `SELECT 1 FROM products p ${sellerJoins} WHERE p.id=? AND ${publicProduct}`
   ).get(product);
 }
 function publicSeller(db: DB, code: string) {
   const seller = db.prepare(
-    "SELECT s.person,s.sellerId,s.brand,s.bio,s.created FROM sellers s " +
-    "WHERE s.sellerId=? AND s.status='approved'"
+    "SELECT s.person,s.sellerId,s.brand,s.bio,s.created,s.status FROM sellers s " +
+    `WHERE s.sellerId=? AND ${visibleSeller}`
   ).get(code);
   check(seller, "Creator shop is unavailable.", 404);
   const products = db.prepare(
@@ -61,7 +60,10 @@ function publicSeller(db: DB, code: string) {
     "LEFT JOIN product_details d ON d.product=p.id " +
     "WHERE sp.seller=? AND sp.status='approved' AND p.active=1 ORDER BY p.created DESC"
   ).all(seller.person);
-  return { seller: { sellerId:seller.sellerId, brand:seller.brand, bio:seller.bio, joined:seller.created, reviewStatus:"PreStore-reviewed" }, products };
+  // A private application alone should never expose a new creator profile.
+  const reviewed = seller.status === "approved";
+  check(reviewed || products.length, "Creator shop is unavailable.", 404);
+  return { seller: { sellerId:seller.sellerId, brand:seller.brand, bio:reviewed?seller.bio:"", joined:seller.created, reviewStatus:reviewed?"PreStore seller":"OTP verified" }, products };
 }
 function moderationQueue(db: DB) {
   return db.prepare(

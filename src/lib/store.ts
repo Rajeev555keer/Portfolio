@@ -20,6 +20,11 @@ export type Pack = {
   grade?: import("./color-presets").Grade;
 };
 
+// Seller items can be saved and priced even before online payments launch.
+export function sellerPaymentBlocked(pack: Pack, enabled: boolean) {
+  return !!pack.page?.sellerOwner && (!enabled || pack.page.sellerPaymentReady !== 1);
+}
+
 export const bestPicks: Pack[] = [
   {
     id: "type",

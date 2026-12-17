@@ -43,6 +43,7 @@ import {
   restoreCart,
   reviews,
   searchCatalog,
+  sellerPaymentBlocked,
   software,
   total,
   type Pack,
@@ -76,10 +77,8 @@ function Products({
   cart,
   open,
   add,
-  sellerCheckoutEnabled = false,
 }: {
   items: Pack[];
-  sellerCheckoutEnabled?: boolean;
   cart: Pack[];
   open: (p: Pack, source: HTMLElement) => void;
   add: (p: Pack, source: HTMLElement) => void;
@@ -121,8 +120,6 @@ function Products({
             >
               <Play />
             </button>
-          ) : pack.page?.sellerOwner && !sellerCheckoutEnabled ? (
-            <span className="ps-market-status pending">{tr(language, "paymentsSoon")}</span>
           ) : (
             <button
               type="button"
@@ -355,6 +352,9 @@ export default function StoreHome({
     [published],
   );
   const hasPublished = cart.some((p) => p.published);
+  const hasSeller = cart.some((p) => p.page?.sellerOwner);
+  const sellerPayments = online && sellerCheckoutEnabled;
+  const paymentBlocked = cart.some((p) => sellerPaymentBlocked(p, sellerPayments));
   const saving = promotion
     ? cart.reduce(
         (sum, p) =>
@@ -490,7 +490,6 @@ export default function StoreHome({
     setShelf(group);
   }
   function add(pack: Pack, source: HTMLElement) {
-    if (pack.page?.sellerOwner && !sellerCheckoutEnabled) return;
     const cover = source
       .closest(".pack-card, .store-dialog, .shop-product")
       ?.querySelector(".pack-art");
@@ -630,7 +629,6 @@ export default function StoreHome({
             <Link to="/marketplace" aria-current={marketplace ? "page" : undefined}><Store /> {tr(language, "sellerMarketplace")}</Link>
           </nav>
         )}
-        {marketplace && catalogue && !sellerCheckoutEnabled && <p className="ps-market-alert" role="status">{tr(language, "marketCheckoutNotice")}</p>}
         {catalogue && !productId && !saved && <div className="ps-market-entry">
           <div><strong>{tr(language, "sellerEntryTitle")}</strong><p>{tr(language, "sellerEntryDescription")}</p></div>
           <Link to="/seller">{tr(language, "sellerDashboard")} <ArrowRight /></Link>
@@ -664,7 +662,7 @@ export default function StoreHome({
               pack={selected}
               inCart={cart.some((p) => covers(p, selected))}
               online={online}
-              sellerCheckoutEnabled={sellerCheckoutEnabled}
+              sellerCheckoutEnabled={sellerPayments}
               add={add}
               buy={() => setCheckout({ packs: [selected], amount: selected.price })}
               related={products.filter((p) => p.id !== selected.id).slice(0, 3)}
@@ -741,7 +739,16 @@ export default function StoreHome({
         ) : catalogue ? (
           <>
             <SmartRecommendations items={(published ?? []).filter(p => marketplace ? !!p.page?.sellerOwner : !p.page?.sellerOwner)} />
-            <ProductCatalogue items={all.items} marketplace={marketplace} sellerCheckoutEnabled={sellerCheckoutEnabled} cart={cart} open={openPack} add={add} />
+            {marketplace && !all.items.length ? (
+              !failed && <section className="rk-hub text-center" role="status">
+                <p>{tr(language, published === null ? "marketLoading" : "marketEmpty")}</p>
+                {published !== null && <Link className="hub-secondary" to="/store">
+                  {tr(language,"browseProducts")} <ArrowRight />
+                </Link>}
+              </section>
+            ) : (
+              <ProductCatalogue items={all.items} marketplace={marketplace} cart={cart} open={openPack} add={add} />
+            )}
           </>
         ) : (
           <>
@@ -818,7 +825,9 @@ export default function StoreHome({
                 )}
                 <DialogTitle aria-live="polite">{viewing}</DialogTitle>
                 <DialogDescription>
-                  {showCart
+                  {showCart && paymentBlocked
+                    ? tr(language, "marketCheckoutNotice")
+                    : showCart
                     ? hasPublished
                       ? online
                         ? "Only available products will be charged. Samples are excluded."
@@ -864,7 +873,7 @@ export default function StoreHome({
                               </strong>
                               <small>
                                 {pack.includes ? pack.description : software[pack.tools[0]]}
-                                {hasPublished && (pack.published ? " · Available" : " · Sample")}
+                                {hasPublished && !paymentBlocked && (pack.published ? " · Available" : " · Sample")}
                               </small>
                             </span>
                             <b>₹{pack.price}</b>
@@ -879,7 +888,7 @@ export default function StoreHome({
                             </button>
                           </div>
                         ))}
-                        {hasPublished && (
+                        {hasPublished && !paymentBlocked && (
                           <>
                             {promotion ? (
                               <div className="hub-dialog-coupon">
@@ -927,7 +936,7 @@ export default function StoreHome({
                           </strong>
                         </div>
                         <ShopLinks />
-                        {hasPublished && online && (
+                        {hasPublished && online && !paymentBlocked && (
                           <button
                             type="button"
                             className="shop-primary"
@@ -945,7 +954,7 @@ export default function StoreHome({
                             {tr(language, "paymentCTA")} <ArrowRight />
                           </button>
                         )}
-                        <a
+                        {!hasSeller && <a
                           className={hasPublished && online ? "continue-shopping" : "shop-primary"}
                           href={whatsapp(
                             "Hi Rajeev, please confirm availability and pricing for " +
@@ -960,7 +969,10 @@ export default function StoreHome({
                           rel="noopener noreferrer"
                         >
                           {tr(language, "whatsappCTA")} <ArrowUpRight />
-                        </a>
+                        </a>}
+                        {paymentBlocked && <button type="button" className="continue-shopping" onClick={close}>
+                          {tr(language, "browseProducts")} <ArrowRight />
+                        </button>}
                         {!hasPublished && (
                           <button
                             type="button"

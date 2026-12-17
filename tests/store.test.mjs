@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addPack, bundles, catalog, restoreCart, searchCatalog, total } from "../src/lib/store.ts";
+import { addPack, bundles, catalog, restoreCart, searchCatalog, sellerPaymentBlocked, total } from "../src/lib/store.ts";
 import { colorMatrix, cubePlanes, cubeSize, grades } from "../src/lib/color-presets.ts";
 
 test("software and text filters can be combined, with a fallback for empty queries", () => {
@@ -55,4 +55,20 @@ test("downloads contain a full 33³ LUT in red-first order matching the preview"
       });
     }
   }
+});
+
+test("public seller cart works without payment and mixed carts require every seller", () => {
+  const seller = { ...catalog[0], id: "seller-1", published: true, page: { sellerOwner: "seller" } };
+  const direct = { ...seller, id: "store-1", page: {} };
+  const cart = addPack([direct], seller);
+  assert.equal(cart.length, 2);
+  assert.equal(total(cart), direct.price + seller.price);
+  assert.equal(sellerPaymentBlocked(direct, false), false);
+  assert.equal(cart.some(p => sellerPaymentBlocked(p, true)), true);
+  const ready = { ...seller, page: { ...seller.page, sellerPaymentReady: 1 } };
+  assert.equal(sellerPaymentBlocked(ready, false), true);
+  assert.equal(sellerPaymentBlocked(ready, true), false);
+  assert.equal([ready, seller].some(p => sellerPaymentBlocked(p, true)), true);
+  assert.deepEqual(restoreCart(JSON.stringify([seller.id]), [seller]), [seller]);
+  assert.deepEqual(restoreCart(JSON.stringify([seller.id]), []), []);
 });

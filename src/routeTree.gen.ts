@@ -12,17 +12,21 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as AffiliatesRouteImport } from './routes/affiliates'
+import { Route as AiStudioRouteImport } from './routes/ai-studio'
 import { Route as ContactRouteImport } from './routes/contact'
+import { Route as DownloadRouteImport } from './routes/download'
 import { Route as FinderRouteImport } from './routes/finder'
 import { Route as FreeResourcesRouteImport } from './routes/free-resources'
 import { Route as JourneyRouteImport } from './routes/journey'
 import { Route as LibraryRouteImport } from './routes/library'
+import { Route as MarketplaceRouteImport } from './routes/marketplace'
 import { Route as MembershipRouteImport } from './routes/membership'
 import { Route as PortfolioRouteImport } from './routes/portfolio'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as RefundsRouteImport } from './routes/refunds'
+import { Route as SellerRouteImport } from './routes/seller'
 import { Route as ShowcaseRouteImport } from './routes/showcase'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StartRouteImport } from './routes/start'
@@ -31,9 +35,13 @@ import { Route as SupportRouteImport } from './routes/support'
 import { Route as TestimonialsRouteImport } from './routes/testimonials'
 import { Route as WishlistRouteImport } from './routes/wishlist'
 import { Route as ApiAssistantRouteImport } from './routes/api.assistant'
+import { Route as ApiExperienceRouteImport } from './routes/api.experience'
 import { Route as ApiLicenceRouteImport } from './routes/api.licence'
+import { Route as ApiMarketplaceRouteImport } from './routes/api.marketplace'
 import { Route as ApiRazorpayRouteImport } from './routes/api.razorpay'
+import { Route as ApiSellerAssistantRouteImport } from './routes/api.seller-assistant'
 import { Route as ApiStudioRouteImport } from './routes/api.studio'
+import { Route as CreatorSellerIdRouteImport } from './routes/creator.$sellerId'
 import { Route as ProductProductIdRouteImport } from './routes/product.$productId'
 import { Route as WorkProjectIdRouteImport } from './routes/work.$projectId'
 
@@ -52,9 +60,19 @@ const AffiliatesRoute = AffiliatesRouteImport.update({
   path: '/affiliates',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AiStudioRoute = AiStudioRouteImport.update({
+  id: '/ai-studio',
+  path: '/ai-studio',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ContactRoute = ContactRouteImport.update({
   id: '/contact',
   path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DownloadRoute = DownloadRouteImport.update({
+  id: '/download',
+  path: '/download',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FinderRoute = FinderRouteImport.update({
@@ -75,6 +93,11 @@ const JourneyRoute = JourneyRouteImport.update({
 const LibraryRoute = LibraryRouteImport.update({
   id: '/library',
   path: '/library',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MarketplaceRoute = MarketplaceRouteImport.update({
+  id: '/marketplace',
+  path: '/marketplace',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MembershipRoute = MembershipRouteImport.update({
@@ -105,6 +128,11 @@ const ProjectsRoute = ProjectsRouteImport.update({
 const RefundsRoute = RefundsRouteImport.update({
   id: '/refunds',
   path: '/refunds',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SellerRoute = SellerRouteImport.update({
+  id: '/seller',
+  path: '/seller',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ShowcaseRoute = ShowcaseRouteImport.update({
@@ -147,9 +175,19 @@ const ApiAssistantRoute = ApiAssistantRouteImport.update({
   path: '/api/assistant',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiExperienceRoute = ApiExperienceRouteImport.update({
+  id: '/api/experience',
+  path: '/api/experience',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiLicenceRoute = ApiLicenceRouteImport.update({
   id: '/api/licence',
   path: '/api/licence',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMarketplaceRoute = ApiMarketplaceRouteImport.update({
+  id: '/api/marketplace',
+  path: '/api/marketplace',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiRazorpayRoute = ApiRazorpayRouteImport.update({
@@ -157,9 +195,19 @@ const ApiRazorpayRoute = ApiRazorpayRouteImport.update({
   path: '/api/razorpay',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSellerAssistantRoute = ApiSellerAssistantRouteImport.update({
+  id: '/api/seller-assistant',
+  path: '/api/seller-assistant',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiStudioRoute = ApiStudioRouteImport.update({
   id: '/api/studio',
   path: '/api/studio',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CreatorSellerIdRoute = CreatorSellerIdRouteImport.update({
+  id: '/creator/$sellerId',
+  path: '/creator/$sellerId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProductProductIdRoute = ProductProductIdRouteImport.update({
@@ -177,17 +225,21 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/affiliates': typeof AffiliatesRoute
+  '/ai-studio': typeof AiStudioRoute
   '/contact': typeof ContactRoute
+  '/download': typeof DownloadRoute
   '/finder': typeof FinderRoute
   '/free-resources': typeof FreeResourcesRoute
   '/journey': typeof JourneyRoute
   '/library': typeof LibraryRoute
+  '/marketplace': typeof MarketplaceRoute
   '/membership': typeof MembershipRoute
   '/portfolio': typeof PortfolioRoute
   '/pricing': typeof PricingRoute
   '/profile': typeof ProfileRoute
   '/projects': typeof ProjectsRoute
   '/refunds': typeof RefundsRoute
+  '/seller': typeof SellerRoute
   '/showcase': typeof ShowcaseRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
@@ -196,9 +248,13 @@ export interface FileRoutesByFullPath {
   '/testimonials': typeof TestimonialsRoute
   '/wishlist': typeof WishlistRoute
   '/api/assistant': typeof ApiAssistantRoute
+  '/api/experience': typeof ApiExperienceRoute
   '/api/licence': typeof ApiLicenceRoute
+  '/api/marketplace': typeof ApiMarketplaceRoute
   '/api/razorpay': typeof ApiRazorpayRoute
+  '/api/seller-assistant': typeof ApiSellerAssistantRoute
   '/api/studio': typeof ApiStudioRoute
+  '/creator/$sellerId': typeof CreatorSellerIdRoute
   '/product/$productId': typeof ProductProductIdRoute
   '/work/$projectId': typeof WorkProjectIdRoute
 }
@@ -206,17 +262,21 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/affiliates': typeof AffiliatesRoute
+  '/ai-studio': typeof AiStudioRoute
   '/contact': typeof ContactRoute
+  '/download': typeof DownloadRoute
   '/finder': typeof FinderRoute
   '/free-resources': typeof FreeResourcesRoute
   '/journey': typeof JourneyRoute
   '/library': typeof LibraryRoute
+  '/marketplace': typeof MarketplaceRoute
   '/membership': typeof MembershipRoute
   '/portfolio': typeof PortfolioRoute
   '/pricing': typeof PricingRoute
   '/profile': typeof ProfileRoute
   '/projects': typeof ProjectsRoute
   '/refunds': typeof RefundsRoute
+  '/seller': typeof SellerRoute
   '/showcase': typeof ShowcaseRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
@@ -225,9 +285,13 @@ export interface FileRoutesByTo {
   '/testimonials': typeof TestimonialsRoute
   '/wishlist': typeof WishlistRoute
   '/api/assistant': typeof ApiAssistantRoute
+  '/api/experience': typeof ApiExperienceRoute
   '/api/licence': typeof ApiLicenceRoute
+  '/api/marketplace': typeof ApiMarketplaceRoute
   '/api/razorpay': typeof ApiRazorpayRoute
+  '/api/seller-assistant': typeof ApiSellerAssistantRoute
   '/api/studio': typeof ApiStudioRoute
+  '/creator/$sellerId': typeof CreatorSellerIdRoute
   '/product/$productId': typeof ProductProductIdRoute
   '/work/$projectId': typeof WorkProjectIdRoute
 }
@@ -236,17 +300,21 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/affiliates': typeof AffiliatesRoute
+  '/ai-studio': typeof AiStudioRoute
   '/contact': typeof ContactRoute
+  '/download': typeof DownloadRoute
   '/finder': typeof FinderRoute
   '/free-resources': typeof FreeResourcesRoute
   '/journey': typeof JourneyRoute
   '/library': typeof LibraryRoute
+  '/marketplace': typeof MarketplaceRoute
   '/membership': typeof MembershipRoute
   '/portfolio': typeof PortfolioRoute
   '/pricing': typeof PricingRoute
   '/profile': typeof ProfileRoute
   '/projects': typeof ProjectsRoute
   '/refunds': typeof RefundsRoute
+  '/seller': typeof SellerRoute
   '/showcase': typeof ShowcaseRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/start': typeof StartRoute
@@ -255,9 +323,13 @@ export interface FileRoutesById {
   '/testimonials': typeof TestimonialsRoute
   '/wishlist': typeof WishlistRoute
   '/api/assistant': typeof ApiAssistantRoute
+  '/api/experience': typeof ApiExperienceRoute
   '/api/licence': typeof ApiLicenceRoute
+  '/api/marketplace': typeof ApiMarketplaceRoute
   '/api/razorpay': typeof ApiRazorpayRoute
+  '/api/seller-assistant': typeof ApiSellerAssistantRoute
   '/api/studio': typeof ApiStudioRoute
+  '/creator/$sellerId': typeof CreatorSellerIdRoute
   '/product/$productId': typeof ProductProductIdRoute
   '/work/$projectId': typeof WorkProjectIdRoute
 }
@@ -267,17 +339,21 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/affiliates'
+    | '/ai-studio'
     | '/contact'
+    | '/download'
     | '/finder'
     | '/free-resources'
     | '/journey'
     | '/library'
+    | '/marketplace'
     | '/membership'
     | '/portfolio'
     | '/pricing'
     | '/profile'
     | '/projects'
     | '/refunds'
+    | '/seller'
     | '/showcase'
     | '/sitemap.xml'
     | '/start'
@@ -286,9 +362,13 @@ export interface FileRouteTypes {
     | '/testimonials'
     | '/wishlist'
     | '/api/assistant'
+    | '/api/experience'
     | '/api/licence'
+    | '/api/marketplace'
     | '/api/razorpay'
+    | '/api/seller-assistant'
     | '/api/studio'
+    | '/creator/$sellerId'
     | '/product/$productId'
     | '/work/$projectId'
   fileRoutesByTo: FileRoutesByTo
@@ -296,17 +376,21 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/affiliates'
+    | '/ai-studio'
     | '/contact'
+    | '/download'
     | '/finder'
     | '/free-resources'
     | '/journey'
     | '/library'
+    | '/marketplace'
     | '/membership'
     | '/portfolio'
     | '/pricing'
     | '/profile'
     | '/projects'
     | '/refunds'
+    | '/seller'
     | '/showcase'
     | '/sitemap.xml'
     | '/start'
@@ -315,9 +399,13 @@ export interface FileRouteTypes {
     | '/testimonials'
     | '/wishlist'
     | '/api/assistant'
+    | '/api/experience'
     | '/api/licence'
+    | '/api/marketplace'
     | '/api/razorpay'
+    | '/api/seller-assistant'
     | '/api/studio'
+    | '/creator/$sellerId'
     | '/product/$productId'
     | '/work/$projectId'
   id:
@@ -325,17 +413,21 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/affiliates'
+    | '/ai-studio'
     | '/contact'
+    | '/download'
     | '/finder'
     | '/free-resources'
     | '/journey'
     | '/library'
+    | '/marketplace'
     | '/membership'
     | '/portfolio'
     | '/pricing'
     | '/profile'
     | '/projects'
     | '/refunds'
+    | '/seller'
     | '/showcase'
     | '/sitemap.xml'
     | '/start'
@@ -344,9 +436,13 @@ export interface FileRouteTypes {
     | '/testimonials'
     | '/wishlist'
     | '/api/assistant'
+    | '/api/experience'
     | '/api/licence'
+    | '/api/marketplace'
     | '/api/razorpay'
+    | '/api/seller-assistant'
     | '/api/studio'
+    | '/creator/$sellerId'
     | '/product/$productId'
     | '/work/$projectId'
   fileRoutesById: FileRoutesById
@@ -355,17 +451,21 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
   AffiliatesRoute: typeof AffiliatesRoute
+  AiStudioRoute: typeof AiStudioRoute
   ContactRoute: typeof ContactRoute
+  DownloadRoute: typeof DownloadRoute
   FinderRoute: typeof FinderRoute
   FreeResourcesRoute: typeof FreeResourcesRoute
   JourneyRoute: typeof JourneyRoute
   LibraryRoute: typeof LibraryRoute
+  MarketplaceRoute: typeof MarketplaceRoute
   MembershipRoute: typeof MembershipRoute
   PortfolioRoute: typeof PortfolioRoute
   PricingRoute: typeof PricingRoute
   ProfileRoute: typeof ProfileRoute
   ProjectsRoute: typeof ProjectsRoute
   RefundsRoute: typeof RefundsRoute
+  SellerRoute: typeof SellerRoute
   ShowcaseRoute: typeof ShowcaseRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   StartRoute: typeof StartRoute
@@ -374,9 +474,13 @@ export interface RootRouteChildren {
   TestimonialsRoute: typeof TestimonialsRoute
   WishlistRoute: typeof WishlistRoute
   ApiAssistantRoute: typeof ApiAssistantRoute
+  ApiExperienceRoute: typeof ApiExperienceRoute
   ApiLicenceRoute: typeof ApiLicenceRoute
+  ApiMarketplaceRoute: typeof ApiMarketplaceRoute
   ApiRazorpayRoute: typeof ApiRazorpayRoute
+  ApiSellerAssistantRoute: typeof ApiSellerAssistantRoute
   ApiStudioRoute: typeof ApiStudioRoute
+  CreatorSellerIdRoute: typeof CreatorSellerIdRoute
   ProductProductIdRoute: typeof ProductProductIdRoute
   WorkProjectIdRoute: typeof WorkProjectIdRoute
 }
@@ -404,11 +508,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AffiliatesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/ai-studio': {
+      id: '/ai-studio'
+      path: '/ai-studio'
+      fullPath: '/ai-studio'
+      preLoaderRoute: typeof AiStudioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/contact': {
       id: '/contact'
       path: '/contact'
       fullPath: '/contact'
       preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/download': {
+      id: '/download'
+      path: '/download'
+      fullPath: '/download'
+      preLoaderRoute: typeof DownloadRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/finder': {
@@ -437,6 +555,13 @@ declare module '@tanstack/react-router' {
       path: '/library'
       fullPath: '/library'
       preLoaderRoute: typeof LibraryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/marketplace': {
+      id: '/marketplace'
+      path: '/marketplace'
+      fullPath: '/marketplace'
+      preLoaderRoute: typeof MarketplaceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/membership': {
@@ -479,6 +604,13 @@ declare module '@tanstack/react-router' {
       path: '/refunds'
       fullPath: '/refunds'
       preLoaderRoute: typeof RefundsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/seller': {
+      id: '/seller'
+      path: '/seller'
+      fullPath: '/seller'
+      preLoaderRoute: typeof SellerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/showcase': {
@@ -537,11 +669,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAssistantRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/experience': {
+      id: '/api/experience'
+      path: '/api/experience'
+      fullPath: '/api/experience'
+      preLoaderRoute: typeof ApiExperienceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/licence': {
       id: '/api/licence'
       path: '/api/licence'
       fullPath: '/api/licence'
       preLoaderRoute: typeof ApiLicenceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/marketplace': {
+      id: '/api/marketplace'
+      path: '/api/marketplace'
+      fullPath: '/api/marketplace'
+      preLoaderRoute: typeof ApiMarketplaceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/razorpay': {
@@ -551,11 +697,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRazorpayRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/seller-assistant': {
+      id: '/api/seller-assistant'
+      path: '/api/seller-assistant'
+      fullPath: '/api/seller-assistant'
+      preLoaderRoute: typeof ApiSellerAssistantRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/studio': {
       id: '/api/studio'
       path: '/api/studio'
       fullPath: '/api/studio'
       preLoaderRoute: typeof ApiStudioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/creator/$sellerId': {
+      id: '/creator/$sellerId'
+      path: '/creator/$sellerId'
+      fullPath: '/creator/$sellerId'
+      preLoaderRoute: typeof CreatorSellerIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/product/$productId': {
@@ -579,17 +739,21 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
   AffiliatesRoute: AffiliatesRoute,
+  AiStudioRoute: AiStudioRoute,
   ContactRoute: ContactRoute,
+  DownloadRoute: DownloadRoute,
   FinderRoute: FinderRoute,
   FreeResourcesRoute: FreeResourcesRoute,
   JourneyRoute: JourneyRoute,
   LibraryRoute: LibraryRoute,
+  MarketplaceRoute: MarketplaceRoute,
   MembershipRoute: MembershipRoute,
   PortfolioRoute: PortfolioRoute,
   PricingRoute: PricingRoute,
   ProfileRoute: ProfileRoute,
   ProjectsRoute: ProjectsRoute,
   RefundsRoute: RefundsRoute,
+  SellerRoute: SellerRoute,
   ShowcaseRoute: ShowcaseRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   StartRoute: StartRoute,
@@ -598,9 +762,13 @@ const rootRouteChildren: RootRouteChildren = {
   TestimonialsRoute: TestimonialsRoute,
   WishlistRoute: WishlistRoute,
   ApiAssistantRoute: ApiAssistantRoute,
+  ApiExperienceRoute: ApiExperienceRoute,
   ApiLicenceRoute: ApiLicenceRoute,
+  ApiMarketplaceRoute: ApiMarketplaceRoute,
   ApiRazorpayRoute: ApiRazorpayRoute,
+  ApiSellerAssistantRoute: ApiSellerAssistantRoute,
   ApiStudioRoute: ApiStudioRoute,
+  CreatorSellerIdRoute: CreatorSellerIdRoute,
   ProductProductIdRoute: ProductProductIdRoute,
   WorkProjectIdRoute: WorkProjectIdRoute,
 }

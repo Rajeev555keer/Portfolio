@@ -67,6 +67,7 @@ export type Listing = {
   sellerName?: string;
   sellerId?: string;
   sellerOwner?: string;
+  sellerPaymentReady?: number;
 };
 export type Licensing = "none" | "automatic" | "provided";
 export type ManagedProduct = Listing & {

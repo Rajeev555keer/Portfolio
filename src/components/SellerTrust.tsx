@@ -22,7 +22,7 @@ export function SellerInsights({verification,analytics,products,run,busy}:{verif
  </section>
  <section className="ps-market-panel">
   <h2><ShieldCheck/> Seller identity review</h2>
-  <p>Seller account approval and identity/payment verification are separate. Submit basic legal details; do not upload ID cards, bank information or passwords here.</p>
+  <p>You can publish with OTP verification. For payouts, submit basic legal details. Keep ID cards, bank information and passwords private.</p>
   <span className={"ps-market-status "+(verification?.status==="verified"?"approved":"pending")}>{verification?.status==="verified"?"Provider verification recorded":verification?.status==="submitted"?"Verification submitted":verification?.status==="needs_changes"?"Changes requested":"Not submitted"}</span>
   {verification?.note&&<p className="ps-premium-note">{verification.note}</p>}
   {(!verification||verification.status==="needs_changes")&&<form className="ps-market-form" onSubmit={e=>{e.preventDefault();void run({action:"sellerVerification",legalName:name,businessType:kind,consent:true},"Verification request submitted for external checks.")}}>
@@ -31,7 +31,7 @@ export function SellerInsights({verification,analytics,products,run,busy}:{verif
     <p className="ps-premium-note">You consent to PreStore reviewing your application and contacting you for identity verification through an approved external provider.</p>
     <button className="ps-market-primary" disabled={busy}>Submit for verification</button>
   </form>}
-  <p className="ps-premium-note">Third-party checkout and automated payouts remain unavailable until provider onboarding, verified tax/identity records and settlement policies are complete.</p>
+  <p className="ps-premium-note">Online payments and payouts require provider onboarding, verified tax and identity records, and a settlement policy.</p>
  </section></>;
 }
 type Row={product:string;person:string;rating:number;title:string;body:string;productName:string;updated:number};

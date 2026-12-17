@@ -192,18 +192,17 @@ export default function SellerOtp({
             ? "इसी पेज पर 10 मिनट के अंदर OTP डालें।"
             : "Keep this page open and enter the code within 10 minutes."}
         </p>
+      ) : mobile && smsTrial ? (
+        <p>
+          {hi
+            ? "SMS सिर्फ़ वेरिफ़ाइड टेस्ट नंबरों पर आता है। बाकी सेलर नीचे ईमेल और पासवर्ड से अकाउंट बनाएं।"
+            : "SMS works only on verified test numbers. Other sellers can register with email and password below."}
+        </p>
       ) : (
         <p>
           {hi
             ? "OTP वेरिफ़ाई करते ही सेलर ID और अपलोड का एक्सेस मिलेगा। वापस आने पर वही ईमेल या नंबर डालें।"
             : "Verify once to open your seller dashboard and upload presets. Returning sellers, use the same email or mobile as before."}
-        </p>
-      )}
-      {!challenge && mobile && smsTrial && (
-        <p className="ps-market-note">
-          {hi
-            ? "अभी SMS सिर्फ़ पहले से वेरिफ़ाइड टेस्ट नंबरों पर आता है। बाकी सेलर नीचे ईमेल और पासवर्ड से अकाउंट बनाएं।"
-            : "SMS is currently limited to verified test numbers. Other sellers can register with email and password below."}
         </p>
       )}
       {!challenge && !current && channels.length > 1 && (

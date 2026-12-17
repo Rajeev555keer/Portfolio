@@ -1,3 +1,4 @@
+import { GoogleSignIn } from "./studio/GoogleSignIn";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Sparkles, BadgeCheck, CircleAlert, CircleCheck, Download, Eye, EyeOff, FileUp, Package, RefreshCw, ShieldCheck, ShoppingBag, Store, Wallet } from "lucide-react";
@@ -20,6 +21,7 @@ type MarketState = {
   user:null|{id:string;role:"admin"|"client";name:string;email:string;canUpload:boolean;canPublish:boolean;canCreateSeller:boolean};
   otpChannels:("email"|"sms")[];
   smsTrial?:boolean;
+  googleEnabled?:boolean;
   rate:number;
   smallUploadLimit?:number;
   seller?:Seller|null;
@@ -105,6 +107,7 @@ export default function SellerPortal(){
   }
   function handleAccount(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
+    if(busy)return;
     const form=new FormData(event.currentTarget);
     const password=String(form.get("password")??"");
     if(password.length<12||password.length>160){
@@ -232,7 +235,8 @@ export default function SellerPortal(){
       :notice&&<p ref={feedback} className="ps-market-success" role="status"><CircleCheck/>{notice}</p>}
     {!data&&!error&&<p role="status">{tr(language,"sellerLoading")}</p>}
     {data&&!data.user&&<>
-      {!passwordMode&&<SellerOtp channels={data.otpChannels??[]} smsTrial={data.smsTrial} onVerified={changedAccount}/>}
+      {data.googleEnabled&&<GoogleSignIn disabled={busy} onBusy={setBusy} onVerified={changedAccount}/>}
+      {!passwordMode&&<SellerOtp disabled={busy} onBusy={setBusy} channels={data.otpChannels??[]} smsTrial={data.smsTrial} onVerified={changedAccount}/>}
       {!!data.otpChannels?.length&&<button type="button" className="ps-otp-link" disabled={busy}
         onClick={()=>{setPasswordMode(v=>!v);setShowPassword(false);setError("")}}>
         {passwordMode?(language==="hi"?"OTP से लॉगिन करें":"Use OTP instead"):(language==="hi"?"पासवर्ड से लॉगिन करें या अकाउंट बनाएं":"Sign in or register with a password")}

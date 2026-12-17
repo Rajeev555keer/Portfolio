@@ -158,6 +158,8 @@ function signIn(
     : "PS-" + randomBytes(6).toString("hex").toUpperCase();
   const name = accountOnly ? "PreStore member" : brand || "Creator " + sellerId.slice(-6);
   if (!account) {
+    if (db.prepare("SELECT 1 FROM google_accounts WHERE address=?").get(to))
+      throw new StudioError("Use your linked Google account or original sign-in method.", 403);
     db.prepare("INSERT INTO users(id,email,name,role,joined) VALUES(?,?,?,'client',?)").run(
       person,
       to,

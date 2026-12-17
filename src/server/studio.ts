@@ -1,3 +1,4 @@
+import { googleAuth, googleOptions, googleStatus } from "./google-auth.ts";
 import { publicProduct, sellerJoins } from "./public-listings.ts";
 import { offeredPass, memberships, passAction, passDownload } from "./memberships.ts";
 import { partnerData, partnerAction, affiliateSettings, referralLink } from "./affiliates.ts";
@@ -236,7 +237,8 @@ async function manage(db: DB, body: Record<string, unknown>) {
       } else {
         const address = email.parse(body.email);
         check(
-          !db.prepare("SELECT 1 FROM users WHERE email=?").get(address),
+          !db.prepare("SELECT 1 FROM users WHERE email=?").get(address) &&
+            !db.prepare("SELECT 1 FROM google_accounts WHERE address=?").get(address),
           "This email already has an account.",
         );
         db.prepare(
@@ -527,6 +529,8 @@ export async function studio(req: Request) {
       check(Number(req.headers.get("content-length") ?? 0) < 24000, "Request is too large.", 413);
     }
     const body: Record<string, unknown> = post ? z.record(z.unknown()).parse(await req.json()) : {};
+    if (post && (body.action === "googleStart" || body.action === "googleLogin"))
+      return await googleAuth(req,body);
     if (
       !post &&
       !url.searchParams.has("catalog") &&
@@ -690,7 +694,12 @@ export async function studio(req: Request) {
           if (body.action === "upload") return json(extra);
         }
       }
-      return json({ workspace: state(db, user), ...extra });
+      const workspace = state(db, user);
+      if (!post && user.role === "client" && googleOptions(req).googleEnabled) {
+        const status = googleStatus(db,user.id);
+        if (status) return json({ workspace: {...workspace, googleLinked:status.linked}, ...extra });
+      }
+      return json({ workspace, ...extra });
     }, !post || body.action === "login" || body.action === "register" ? 8 : 0);
   } catch (e) {
     if (e instanceof StudioError) return json({ error: e.message }, e.status);

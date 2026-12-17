@@ -1,3 +1,4 @@
+import { GoogleSignIn } from "./GoogleSignIn";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Eye, EyeOff, KeyRound, Mail, Smartphone } from "lucide-react";
 import { usePreferences } from "@/lib/app-preferences";
@@ -6,7 +7,7 @@ import type { Workspace } from "@/lib/studio";
 import { announceAccountChange, requestStudio, StudioFailure } from "@/lib/studio-api";
 import SellerOtp from "../SellerOtp";
 
-type Methods = { otpChannels: ("sms" | "email")[]; smsTrial: boolean };
+type Methods = { googleEnabled?: boolean; otpChannels: ("sms" | "email")[]; smsTrial: boolean };
 type Mode = "otp" | "login" | "register" | "activate";
 type Props = { onSignedIn: (data: Workspace) => void; allowSignup?: boolean };
 
@@ -158,6 +159,9 @@ export function AppLogin({ onSignedIn, allowSignup = true }: Props) {
 
   return (
     <div className="ps-app-login">
+      {methods?.googleEnabled && (
+        <GoogleSignIn onVerified={finish} onBusy={setBusy} disabled={busy} />
+      )}
       {methodsFailed && (
         <button
           className="hub-secondary"
@@ -201,6 +205,7 @@ export function AppLogin({ onSignedIn, allowSignup = true }: Props) {
         methods ? (
           <SellerOtp
             account
+            disabled={busy}
             channels={methods.otpChannels}
             smsTrial={methods.smsTrial}
             onBusy={setBusy}

@@ -74,7 +74,8 @@ export async function authenticate(db: DB, req: Request, input: unknown, registe
       db.prepare("SELECT 1 FROM attempts WHERE bucket=? AND hits>=6 AND until>?").get(bucket, now)
     )
       throw new StudioError("Try again later.", 429);
-    if (db.prepare("SELECT 1 FROM users WHERE lower(email)=?").get(data.email))
+    if (db.prepare("SELECT 1 FROM users WHERE lower(email)=?").get(data.email) ||
+        db.prepare("SELECT 1 FROM google_accounts WHERE address=?").get(data.email))
       throw new StudioError(
         "Account unavailable. Sign in or use your invitation in Projects.",
         409,

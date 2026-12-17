@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { head, issueSignedToken, presignUrl, getDownloadUrl } from "@vercel/blob";
 import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
+import { googleOptions } from "./google-auth.ts";
 import { otpChannels, sellerOtp, sellerSession } from "./seller-otp.ts";
 import { database, StudioError, type DB } from "./studio-db.ts";
 import { cleanTags } from "../lib/seller-draft.ts";
@@ -326,7 +327,7 @@ export async function marketplace(req: Request) {
     const url=new URL(req.url), post=req.method==="POST";
     if(!post&&req.method!=="GET")return reply({error:"Method not allowed."},405);
     if(!post && url.searchParams.has("login")) {
-      return reply({otpChannels:otpChannels(),smsTrial:process.env.PRESTORE_SMS_TRIAL==="1"});
+      return reply({...googleOptions(req),otpChannels:otpChannels(),smsTrial:process.env.PRESTORE_SMS_TRIAL==="1"});
     }
     if(post){
       const origin=req.headers.get("origin");
@@ -345,7 +346,7 @@ export async function marketplace(req: Request) {
     return await database(async db=>{
       let user:User|null=null;
       try{user=sellerSession(db,req)}catch(e){if(!(e instanceof StudioError&&e.status===401))throw e}
-      if(!post)return reply(state(db,user));
+      if(!post)return reply({...state(db,user),...googleOptions(req)});
       check(user,"Sign in to manage a seller account.",401);
       const extra=await mutate(db,user,body);
       const current = body.action==="openSeller" || body.action==="sellerApply" ? sellerSession(db,req) : user;

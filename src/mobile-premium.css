@@ -150,3 +150,12 @@
 .ps-app-login .ps-market-form input:not([type=checkbox]){font-size:1rem;max-width:100%;min-width:0}
 .ps-app-login .ps-market-form button,.ps-app-login .ps-otp-links button{min-height:44px}
 .ps-app-login .ps-market-alert{color:var(--destructive)}
+
+.ps-google-login{
+  display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-items:center;
+  gap:.55rem;min-width:0;max-width:100%;width:100%;text-align:center
+}
+.ps-google-login p{font-size:.8rem;line-height:1.5;color:var(--muted-foreground);max-width:25rem}
+.ps-google-button{min-width:0;width:min(100%,400px);max-width:100%}
+.ps-google-button[inert]{opacity:.65;pointer-events:none}
+.ps-google-login .ps-otp-links{justify-content:center}

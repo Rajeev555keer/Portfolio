@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test:seller": "node --test tests/seller-ai.test.mjs tests/seller-assistant-api.test.mjs tests/seller-otp.test.mjs tests/seller-upload.test.mjs",
+    "test:seller": "node --test tests/seller-ai.test.mjs tests/seller-assistant-api.test.mjs tests/seller-otp.test.mjs tests/google-auth.test.mjs tests/seller-upload.test.mjs",
     "test:neon": "node --test tests/neon-db.test.mjs"
   },
   "dependencies": {
@@ -57,6 +57,7 @@
     "date-fns": "^4.1.0",
     "embla-carousel-react": "^8.6.0",
     "input-otp": "^1.4.2",
+    "jose": "^5.10.0",
     "lucide-react": "^0.575.0",
     "motion": "^12.43.0",
     "react": "^19.2.0",

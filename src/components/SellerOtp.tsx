@@ -7,6 +7,7 @@ type Props = {
   channels: Channel[];
   smsTrial?: boolean;
   account?: boolean;
+  disabled?: boolean;
   onBusy?: (busy: boolean) => void;
   current?: string;
   onVerified: () => Promise<void>;
@@ -17,6 +18,7 @@ export default function SellerOtp({
   current,
   smsTrial,
   account = false,
+  disabled = false,
   onBusy,
   onVerified,
 }: Props) {
@@ -29,7 +31,8 @@ export default function SellerOtp({
   const [challenge, setChallenge] = useState("");
   const [code, setCode] = useState("");
   const [brand, setBrand] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [pending, setBusy] = useState(false);
+  const busy = pending || disabled;
   const [error, setError] = useState("");
   const [wait, setWait] = useState(0);
   const input = useRef<HTMLInputElement>(null);

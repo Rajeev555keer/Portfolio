@@ -1,3 +1,4 @@
+import { GoogleSignIn } from "@/components/studio/GoogleSignIn";
 import { useState } from "react";
 import { usePreferences } from "@/lib/app-preferences";
 import { tr } from "@/lib/prestore-i18n";
@@ -96,6 +97,24 @@ function Profile() {
                   <Link className="hub-primary" to="/seller" search={{ app: 1 }}>
                     <Store /> {tr(language, "sellerDashboard")} <ArrowRight />
                   </Link>
+                )}
+                {data.googleLinked === false && (
+                  <GoogleSignIn
+                    key={data.user.id}
+                    link
+                    disabled={busy}
+                    onBusy={setBusy}
+                    onVerified={async () => {
+                      setBusy(false);
+                      announceAccountChange();
+                      refresh();
+                    }}
+                  />
+                )}
+                {data.googleLinked === true && (
+                  <p role="status">
+                    {language === "hi" ? "Google अकाउंट जुड़ा है" : "Google account connected"}
+                  </p>
                 )}
                 {failed && (
                   <p role="alert">

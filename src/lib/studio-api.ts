@@ -1,6 +1,10 @@
 import type { Workspace, Listing, Checkout, PaymentState } from "./studio";
 
 type Reply = {
+  clientId?: string;
+  challenge?: string;
+  nonce?: string;
+  ok?: boolean;
   offers?: import("./programmes").Offers;
   mandate?: import("./programmes").Mandate;
   referral?: import("./programmes").ReferralToken;
@@ -58,6 +62,13 @@ export async function requestStudio(
   const reply: Reply = await response.json();
   if (!response.ok)
     throw new StudioFailure(reply.error ?? "Request failed. Please retry.", response.status);
+  if (body?.action === "logout" && typeof window !== "undefined") {
+    try {
+      window.google?.accounts?.id?.disableAutoSelect();
+    } catch {
+      /* The session is already revoked. */
+    }
+  }
   return reply;
 }
 

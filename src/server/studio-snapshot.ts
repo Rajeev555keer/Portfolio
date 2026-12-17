@@ -3,7 +3,12 @@ import { BlobPreconditionFailedError, get, head, put } from "@vercel/blob";
 export const studioPath = "studio/v1.sqlite";
 
 export async function loadSnapshot(path: string, required: boolean) {
-  const options = { access: "private", useCache: false } as const;
+  const options = {
+    access: "private",
+    useCache: false,
+    // Compressed responses may have a weak, representation-specific ETag.
+    headers: { "Accept-Encoding": "identity" },
+  } as const;
   let previous = await get(path, options);
   if (!previous && required) {
     // Never silently create a blank production database on an inconclusive read.
@@ -20,13 +25,13 @@ export async function loadSnapshot(path: string, required: boolean) {
   return { bytes, etag: previous.blob.etag };
 }
 
-// Never substitute a newer version in the condition. HTTP reads and the
-// Blob API can quote the same opaque tag differently. An actual race must
-// discard the local edit, including any session tokens it generated.
+// Never replace a precondition with the current version based on HEAD alone.
+// For legacy objects where the HTTP representation and storage tags differ,
+// re-read the original bytes under the metadata version before retrying.
 export async function saveSnapshot(
   path: string,
   bytes: Buffer,
-  etag?: string,
+  previous: Awaited<ReturnType<typeof loadSnapshot>>,
   ttlDays?: number,
 ) {
   const commit = (version?: string) =>
@@ -38,20 +43,24 @@ export async function saveSnapshot(
       ifMatch: version,
       ...(ttlDays ? { ttlDays } : {}),
     });
-  if (!etag) return commit();
+  if (!previous) return commit();
+  const { etag } = previous;
   try {
     return await commit(etag);
   } catch (error) {
     if (!(error instanceof BlobPreconditionFailedError)) throw error;
     const metadata = await head(path);
-    const opaque = (tag: string) => tag.replace(/^"([^"]+)"$/, "$1");
     if (
       metadata.pathname !== path ||
       !metadata.etag ||
       metadata.etag === etag ||
-      opaque(metadata.etag) !== opaque(etag)
+      metadata.size !== previous.bytes.length
     )
       throw error;
+    const current = await loadSnapshot(path, true);
+    if (current?.etag !== etag || !current.bytes.equals(previous.bytes))
+      throw error;
+    // A writer after HEAD still changes the version and fails this exact CAS.
     return commit(metadata.etag);
   }
 }

@@ -205,7 +205,18 @@ export async function database<T>(fn: (db: DB) => Promise<T>, conflictRetries = 
   }
 }
 
-async function databaseOnce<T>(fn: (db: DB) => Promise<T>): Promise<T> {
+// Used only by the release check after it has verified a private backup.
+// Persist additive schema changes once, without generating an account or session.
+export async function upgradeStudioSchema() {
+  if (process.env.PRESTORE_DB_PROVIDER === "neon") throw new Error("Blob migration disabled");
+  return databaseOnce(async (db) => {
+    if (db.prepare("PRAGMA quick_check").get()?.quick_check !== "ok")
+      throw new Error("Invalid SQLite snapshot");
+    return !!db.prepare("SELECT 1 FROM seller_otp_challenges LIMIT 1").get();
+  }, true);
+}
+
+async function databaseOnce<T>(fn: (db: DB) => Promise<T>, migrate = false): Promise<T> {
   const fixture =
     !process.env.VERCEL && process.env.NODE_ENV !== "production" && process.env.RK_STUDIO_TEST_FILE;
   // Connected Blob stores may use short-lived Vercel OIDC credentials (BLOB_STORE_ID)
@@ -216,24 +227,25 @@ async function databaseOnce<T>(fn: (db: DB) => Promise<T>): Promise<T> {
   const path = join(dir, "studio.sqlite");
   let db: DB | undefined;
   try {
-    let etag: string | undefined;
+    let previous: Awaited<ReturnType<typeof loadSnapshot>> = null;
     if (fixture) {
       if (existsSync(fixture)) writeFileSync(path, readFileSync(fixture));
     } else {
-      const previous = await loadSnapshot(studioPath, process.env.VERCEL_ENV === "production");
+      previous = await loadSnapshot(studioPath, migrate || process.env.VERCEL_ENV === "production");
       if (previous) {
-        etag = previous.etag;
         writeFileSync(path, previous.bytes);
       }
     }
     db = new DatabaseSync(path);
+    const oldVersion = migrate ? db.prepare("PRAGMA schema_version").get()?.schema_version : null;
     db.exec(schema);
     // Default rows inserted while opening a legacy schema must not turn a
     // public catalogue or login-page read into a competing database write.
     const changes = db.prepare("SELECT total_changes() AS n");
     const before = changes.get()?.n;
     const result = await fn(db);
-    const changed = changes.get()?.n !== before;
+    const changed = changes.get()?.n !== before ||
+      (migrate && (Number(before) > 0 || db.prepare("PRAGMA schema_version").get()?.schema_version !== oldVersion));
     db.close();
     db = undefined;
     if (changed) {
@@ -241,11 +253,11 @@ async function databaseOnce<T>(fn: (db: DB) => Promise<T>): Promise<T> {
       if (fixture) writeFileSync(fixture, contents);
       else
         try {
-          await saveSnapshot(studioPath, contents, etag);
+          await saveSnapshot(studioPath, contents, previous);
         } catch (e) {
           if (
             e instanceof BlobPreconditionFailedError ||
-            (!etag && e instanceof Error && /already exists/i.test(e.message))
+            (!previous && e instanceof Error && /already exists/i.test(e.message))
           )
             throw new StudioError("Another update arrived. Refresh and try again.", 409);
           throw e;

@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { BlobNotFoundError, get, head, put } from "@vercel/blob";
-import { database } from "../src/server/studio-db.ts";
+import { database, upgradeStudioSchema } from "../src/server/studio-db.ts";
 import {
   loadSnapshot,
   saveSnapshot,
   studioPath,
 } from "../src/server/studio-snapshot.ts";
 
-// Production-only rollout check. Never run migrations against the live object
-// here, export data to build output, or print account identifiers or credentials.
+// Production-only rollout check. Only apply additive schema updates after a
+// backup has been verified. No account data or credentials in build output.
 const backupPath = "backups/prestore-before-seller-otp-v1.sqlite";
 async function verify() {
   const original = await loadSnapshot(studioPath, true);
@@ -37,7 +37,12 @@ async function verify() {
     const copy = await head(backupPath);
     if (copy.pathname !== backupPath || !copy.size)
       throw new Error("Invalid backup");
-    console.log("PreStore initial backup already present");
+    const initial = await loadSnapshot(backupPath, true);
+    if (initial.bytes.length !== copy.size)
+      throw new Error("Backup read failed");
+    console.log("PreStore initial backup already present", {
+      unchangedSinceBackup: initial.bytes.equals(original.bytes),
+    });
     return;
   } catch (error) {
     if (!(error instanceof BlobNotFoundError)) throw error;
@@ -63,7 +68,7 @@ async function verify() {
     versionConsistent: first.etag === read.etag,
   });
   const changed = Buffer.from(data.toString().replace("QA", "OK"));
-  await saveSnapshot(probe, changed, read.etag, 1);
+  await saveSnapshot(probe, changed, read, 1);
   const result = await loadSnapshot(probe, true);
   if (!result.bytes.equals(changed)) throw new Error("Write not visible");
   console.log("PreStore conditional private write verified");
@@ -94,6 +99,14 @@ if (
 ) {
   try {
     await verify();
+    const priorChallenge = await upgradeStudioSchema();
+    console.log("PreStore schema persisted", { priorChallenge });
+    const fresh = await loadSnapshot(studioPath, true);
+    const meta = await head(studioPath);
+    console.log("PreStore database re-read", {
+      versionConsistent: fresh.etag === meta.etag,
+      sizeConsistent: fresh.bytes.length === meta.size,
+    });
   } catch (error) {
     console.error(
       "PreStore production storage check failed",

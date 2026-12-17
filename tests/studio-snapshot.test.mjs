@@ -14,7 +14,7 @@ export class BlobPreconditionFailedError extends Error {}
 export const get = async () => store.bytes && {
   statusCode:200, stream:new Response(store.bytes).body, blob:{etag:JSON.stringify(store.version)}
 };
-export const head = async pathname => ({pathname, etag:store.version});
+export const head = async pathname => ({pathname, etag:store.version, size:store.bytes?.length});
 export async function put(path, bytes, options) {
   store.attempts.push(options);
   if (!options.allowOverwrite || !options.ifMatch) throw Error("Unconditional write");
@@ -29,7 +29,8 @@ const hook = registerHooks({
     return next(specifier, ctx);
   },
 });
-const { database } = await import("../src/server/studio-db.ts");
+const { database, upgradeStudioSchema } =
+  await import("../src/server/studio-db.ts");
 const { loadSnapshot } = await import("../src/server/studio-snapshot.ts");
 const { store } = await import(url);
 hook.deregister();
@@ -57,9 +58,8 @@ test("production reads fail closed, legacy reads do not write, and races never o
     10,
   );
   assert.equal(store.attempts.length, 0);
-  await database(async (db) =>
-    db.prepare("INSERT INTO claims VALUES('new')").run(),
-  );
+  assert.equal(await upgradeStudioSchema(), false);
+  assert.equal(await upgradeStudioSchema(), false);
   assert.deepEqual(
     store.attempts.map((a) => a.ifMatch),
     ['"original"', "original"],
@@ -67,6 +67,10 @@ test("production reads fail closed, legacy reads do not write, and races never o
   assert.ok(
     store.attempts.every((a) => a.access === "private" && !a.addRandomSuffix),
   );
+  await database(async (db) =>
+    db.prepare("INSERT INTO claims VALUES('new')").run(),
+  );
+  const committed = store.attempts.length;
   await assert.rejects(
     database(async (db) => {
       db.prepare("DELETE FROM claims").run();
@@ -74,7 +78,7 @@ test("production reads fail closed, legacy reads do not write, and races never o
     }),
     (e) => e.status === 409,
   );
-  assert.equal(store.attempts.length, 3);
+  assert.equal(store.attempts.length, committed + 1);
   assert.equal(
     await database(
       async (db) => db.prepare("SELECT count(*) AS n FROM claims").get().n,

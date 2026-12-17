@@ -32,3 +32,9 @@ Email and phone are independent sign-in identities. Existing email users should 
 Twilio checks the code. PreStore stores a hashed challenge handle, a destination digest and provider reference during verification. Challenges expire within 10 minutes, allow five attempts and are consumed once. There is a 60-second resend delay, a five-send hourly limit per destination, 12 sends per IP per 15 minutes and a 100-send cap per channel per 24-hour window. Provider fees may apply. The private upload permission belongs to the verified session. Payout verification remains separate.
 
 Run `npm run test:seller` locally. The OTP tests use temporary data and simulated network calls. They send no messages and do not use a live storage bucket.
+
+## Live seller access
+
+Production uses its own restricted Verify API key, private Blob database and file store. Keep the Preview database and B2 credentials separate. Set `PRESTORE_SMS_TRIAL=1` to show the verified-number restriction and the email/password option. A reserved seller ID can be carried forward by setting the server-only secret `PRESTORE_SELLER_ID_RESERVATION` to the verified E.164 phone, a vertical bar and the public seller ID. The server uses it only after Twilio approval, without copying any account permissions. Remove the reservation after the first verified sign-in. Existing production IDs always take priority.
+
+The first trial production build checks the legacy schema, tests a conditional write on a temporary private preset and saves a byte-verified copy of the database in the same private store. The original stays at `studio/v1.sqlite`. Subsequent builds retain the initial backup. Avoid restoring that backup over newer orders, sessions or accounts.

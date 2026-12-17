@@ -37,6 +37,8 @@ function fixture(t) {
     TWILIO_API_KEY_SID: "SK" + "a".repeat(32),
     TWILIO_API_KEY_SECRET: randomBytes(24).toString("hex"),
     PRESTORE_OTP_CHANNELS: "email,sms",
+    PRESTORE_SMS_TRIAL: "",
+    PRESTORE_SELLER_ID_RESERVATION: "",
     B2_STORAGE_ENABLED: "1",
     B2_KEY_ID: "fixture",
     B2_APPLICATION_KEY: "fixture-secret",
@@ -71,6 +73,7 @@ function fixture(t) {
     assert.equal(init.method, "POST");
     assert.ok(init.headers.Authorization.startsWith("Basic "));
     if (fake.unavailable) throw Error("Private provider details");
+    if (fake.denied) return new Response(null, { status: 403 });
     if (init.body.has("To")) {
       assert.equal(url.pathname, "/v2/Services/" + service + "/Verifications");
       fake.sent++;
@@ -182,6 +185,36 @@ test("unconfigured channels, invalid numbers, untrusted origins and provider err
   const { error } = await call(requestCode(address), "", 503);
   assert.doesNotMatch(error, /Private provider/);
   assert.equal((await call()).user, null);
+});
+
+test("only a verified matching phone keeps its reserved ID and no approval is imported", async (t) => {
+  const fake = fixture(t);
+  const reserved = "PS-ABCDEF012345";
+  process.env.PRESTORE_SELLER_ID_RESERVATION = mobile + "|" + reserved;
+  process.env.PRESTORE_SMS_TRIAL = "1";
+  const publicState = await call();
+  assert.equal(publicState.smsTrial, true);
+  assert.ok(!JSON.stringify(publicState).includes(mobile));
+  assert.ok(!JSON.stringify(publicState).includes(reserved));
+  const { challenge } = await call(requestCode(mobile));
+  await call(proof(mobile, challenge, { code: "000000" }), "", 400);
+  await database(async (db) =>
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM sellers").get().n, 0),
+  );
+  const { cookie } = await call(proof(mobile, challenge));
+  const state = await call(null, cookie);
+  assert.equal(state.seller.sellerId, reserved);
+  assert.equal(state.seller.status, "pending");
+  assert.equal(state.user.canUpload, true);
+  assert.equal(state.user.role, "client");
+  const other = await call(null, await login(address));
+  assert.notEqual(other.seller.sellerId, reserved);
+  process.env.PRESTORE_SELLER_ID_RESERVATION = "+919876543211|" + reserved;
+  const collision = await call(null, await login("+919876543211"));
+  assert.notEqual(collision.seller.sellerId, reserved);
+  assert.equal((await call(null, cookie)).seller.sellerId, reserved);
+  fake.denied = true;
+  await call(requestCode("+919876543212"), "", 422);
 });
 
 test("email verification creates one seller, grants private uploads and AI, never publishes", async (t) => {

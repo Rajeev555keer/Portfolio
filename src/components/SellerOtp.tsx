@@ -5,11 +5,17 @@ import { usePreferences } from "@/lib/app-preferences";
 type Channel = "email" | "sms";
 type Props = {
   channels: Channel[];
+  smsTrial?: boolean;
   current?: string;
   onVerified: () => Promise<void>;
 };
 
-export default function SellerOtp({ channels, current, onVerified }: Props) {
+export default function SellerOtp({
+  channels,
+  current,
+  smsTrial,
+  onVerified,
+}: Props) {
   const { language } = usePreferences();
   const hi = language === "hi";
   const [channel, setChannel] = useState<Channel>(
@@ -112,6 +118,12 @@ export default function SellerOtp({ channels, current, onVerified }: Props) {
               ? "थोड़ी देर रुकें, फिर नया OTP मंगाएं।"
               : "Please wait before requesting another OTP.",
           );
+        else if (response.status === 422 && smsTrial && mobile)
+          setError(
+            hi
+              ? "इस नंबर पर SMS नहीं भेज सके। नीचे ईमेल और पासवर्ड वाला विकल्प चुनें।"
+              : "We couldn't send an SMS to this number. Use email and password below.",
+          );
         else if (response.status === 403)
           setError(
             hi
@@ -175,6 +187,13 @@ export default function SellerOtp({ channels, current, onVerified }: Props) {
           {hi
             ? "OTP वेरिफ़ाई करते ही सेलर ID और अपलोड का एक्सेस मिलेगा। वापस आने पर वही ईमेल या नंबर डालें।"
             : "Verify once to open your seller dashboard and upload presets. Returning sellers, use the same email or mobile as before."}
+        </p>
+      )}
+      {!challenge && mobile && smsTrial && (
+        <p className="ps-market-note">
+          {hi
+            ? "अभी SMS सिर्फ़ पहले से वेरिफ़ाइड टेस्ट नंबरों पर आता है। बाकी सेलर नीचे ईमेल और पासवर्ड से अकाउंट बनाएं।"
+            : "SMS is currently limited to verified test numbers. Other sellers can register with email and password below."}
         </p>
       )}
       {!challenge && !current && channels.length > 1 && (

@@ -99,6 +99,7 @@ function state(db: DB, user: User | null) {
   return {
     user,
     otpChannels: otpChannels(),
+    smsTrial: process.env.PRESTORE_SMS_TRIAL === "1",
     rate: currentCommission(db),
     ...(user?.role === "client" && hasB2Storage() ? { smallUploadLimit } : {}),
     ...(user?.role === "client" ? sellerData(db, user) : {}),

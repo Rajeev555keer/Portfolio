@@ -19,6 +19,7 @@ type AdminSale = {receipt:string;seller:string;product:string;brand:string;name:
 type MarketState = {
   user:null|{id:string;role:"admin"|"client";name:string;email:string;canUpload:boolean};
   otpChannels:("email"|"sms")[];
+  smsTrial?:boolean;
   rate:number;
   smallUploadLimit?:number;
   seller?:Seller|null;
@@ -220,13 +221,13 @@ export default function SellerPortal(){
       :notice&&<p ref={feedback} className="ps-market-success" role="status"><CircleCheck/>{notice}</p>}
     {!data&&!error&&<p role="status">{tr(language,"sellerLoading")}</p>}
     {data&&!data.user&&<>
-      {!passwordMode&&<SellerOtp channels={data.otpChannels} onVerified={changedAccount}/>}
-      {!!data.otpChannels.length&&<button type="button" className="ps-otp-link" disabled={busy}
+      {!passwordMode&&<SellerOtp channels={data.otpChannels??[]} smsTrial={data.smsTrial} onVerified={changedAccount}/>}
+      {!!data.otpChannels?.length&&<button type="button" className="ps-otp-link" disabled={busy}
         onClick={()=>{setPasswordMode(v=>!v);setShowPassword(false);setError("")}}>
         {passwordMode?(language==="hi"?"OTP से लॉगिन करें":"Use OTP instead"):(language==="hi"?"पासवर्ड से लॉगिन करें या अकाउंट बनाएं":"Sign in or register with a password")}
       </button>}
     </>}
-    {data&&!data.user&&(passwordMode||!data.otpChannels.length)&&<section className="ps-market-panel">
+    {data&&!data.user&&(passwordMode||!data.otpChannels?.length)&&<section className="ps-market-panel">
       <h2>{tr(language,"sellerAuthTitle")}</h2><p>{tr(language,"sellerAuthDescription")}</p>
       <div className="ps-market-buttons" role="group" aria-label={tr(language,"sellerAuthTitle")}><button type="button" aria-pressed={!register} onClick={()=>{setRegister(false);setShowPassword(false);setError("");}}>{tr(language,"sellerSignIn")}</button><button type="button" aria-pressed={register} onClick={()=>{setRegister(true);setShowPassword(false);setError("");}}>{tr(language,"sellerCreateAccount")}</button></div>
       <form onSubmit={handleAccount} className="ps-market-form">
@@ -242,7 +243,7 @@ export default function SellerPortal(){
       <button type="button" disabled={busy||aiBusy} onClick={()=>void signOut()}>{language==="hi"?"लॉगआउट":"Sign out"}</button>
     </div>}
     {data?.user?.role==="client"&&!data.user.canUpload&&(!seller||seller.status==="pending")&&
-      <SellerOtp key={data.user.id} current={data.user.email} channels={data.otpChannels} onVerified={changedAccount}/>}
+      <SellerOtp key={data.user.id} current={data.user.email} channels={data.otpChannels??[]} smsTrial={data.smsTrial} onVerified={changedAccount}/>}
     {data?.user?.role==="client"&&!seller&&<section className="ps-market-panel"><h2>{tr(language,"sellerApplyTitle")}</h2>
       <p>{tr(language,"sellerApplyDescription")}</p>
       <form className="ps-market-form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run({action:"sellerApply",brand:f.get("brand"),bio:f.get("bio"),rights:f.get("rights")==="on"},tr(language,"sellerApplicationSent"))}}>

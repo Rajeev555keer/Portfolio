@@ -40,6 +40,22 @@ export function otpChannels() {
   return config()?.enabled ?? [];
 }
 
+// A verified Preview owner can carry over a public ID, never a login, role,
+// approval or session. A pre-existing production ID always takes priority.
+function newSellerId(db: DB, to: string, channel: Channel) {
+  const reservation =
+    process.env.PRESTORE_SELLER_ID_RESERVATION?.trim().split("|");
+  if (
+    channel === "sms" &&
+    reservation?.length === 2 &&
+    reservation[0] === to &&
+    /^PS-[A-F0-9]{12}$/.test(reservation[1]) &&
+    !db.prepare("SELECT 1 FROM sellers WHERE sellerId=?").get(reservation[1])
+  )
+    return reservation[1];
+  return "PS-" + randomBytes(6).toString("hex").toUpperCase();
+}
+
 function destination(raw: unknown): { to: string; channel: Channel } {
   const value = z.string().trim().max(180).parse(raw);
   if (value.includes("@")) return { to: email.parse(value), channel: "email" };
@@ -121,6 +137,16 @@ async function provider(
     if (response.status === 429)
       throw new StudioError("Too many OTP requests. Try later.", 429);
     if (proof && [400, 404].includes(response.status)) throw invalid();
+    if (
+      !proof &&
+      channel === "sms" &&
+      process.env.PRESTORE_SMS_TRIAL === "1" &&
+      [400, 403].includes(response.status)
+    )
+      throw new StudioError(
+        "SMS unavailable for this number. Use email and password.",
+        422,
+      );
     if (!response.ok) throw unavailable();
     const entry = await response.json();
     if (
@@ -176,7 +202,7 @@ function signIn(
   const person = account ? String(account.id) : randomUUID();
   const sellerId = account?.sellerId
     ? String(account.sellerId)
-    : "PS-" + randomBytes(6).toString("hex").toUpperCase();
+    : newSellerId(db, to, channel);
   const name = brand || "Creator " + sellerId.slice(-6);
   if (!account) {
     db.prepare(

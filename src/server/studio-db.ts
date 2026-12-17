@@ -2,9 +2,9 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
+import { BlobPreconditionFailedError } from "@vercel/blob";
+import { loadSnapshot, saveSnapshot, studioPath } from "./studio-snapshot.ts";
 
-const key = "studio/v1.sqlite";
 const schema = `
 PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS users(
@@ -220,17 +220,20 @@ async function databaseOnce<T>(fn: (db: DB) => Promise<T>): Promise<T> {
     if (fixture) {
       if (existsSync(fixture)) writeFileSync(path, readFileSync(fixture));
     } else {
-      const previous = await get(key, { access: "private", useCache: false });
+      const previous = await loadSnapshot(studioPath, process.env.VERCEL_ENV === "production");
       if (previous) {
-        if (previous.statusCode !== 200 || !previous.blob.etag) throw new Error("Invalid snapshot");
-        etag = previous.blob.etag;
-        writeFileSync(path, new Uint8Array(await new Response(previous.stream).arrayBuffer()));
+        etag = previous.etag;
+        writeFileSync(path, previous.bytes);
       }
     }
     db = new DatabaseSync(path);
     db.exec(schema);
+    // Default rows inserted while opening a legacy schema must not turn a
+    // public catalogue or login-page read into a competing database write.
+    const changes = db.prepare("SELECT total_changes() AS n");
+    const before = changes.get()?.n;
     const result = await fn(db);
-    const changed = Number(db.prepare("SELECT total_changes() AS n").get()?.n) > 0;
+    const changed = changes.get()?.n !== before;
     db.close();
     db = undefined;
     if (changed) {
@@ -238,13 +241,7 @@ async function databaseOnce<T>(fn: (db: DB) => Promise<T>): Promise<T> {
       if (fixture) writeFileSync(fixture, contents);
       else
         try {
-          await put(key, contents, {
-            access: "private",
-            addRandomSuffix: false,
-            contentType: "application/octet-stream",
-            allowOverwrite: !!etag,
-            ifMatch: etag,
-          });
+          await saveSnapshot(studioPath, contents, etag);
         } catch (e) {
           if (
             e instanceof BlobPreconditionFailedError ||

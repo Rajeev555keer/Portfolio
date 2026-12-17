@@ -1,3 +1,4 @@
+import { AppLogin } from "./studio/AppLogin";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState, useRef } from "react";
 import { ArrowLeft, ArrowRight, Crown, Users, RefreshCw, Sparkles } from "lucide-react";
@@ -12,68 +13,6 @@ import { AffiliatePanel } from "./AffiliatePanel";
 type Input = Record<string, unknown>;
 export type Actions = { busy: boolean; run: (body: Input, success?: string) => Promise<void> };
 export type PanelProps = Actions & { data: Workspace };
-function Guest({
-  signup,
-  affiliate,
-  busy,
-  run,
-}: { signup: boolean; affiliate: boolean } & Actions) {
-  const [create, setCreate] = useState(false);
-  return (
-    <form
-      className="hub-card hub-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const fields = new FormData(e.currentTarget);
-        void run({
-          action: create ? "register" : "login",
-          ...Object.fromEntries(fields),
-          programme: affiliate ? "affiliate" : undefined,
-        });
-      }}
-    >
-      <h2>{create ? "Create a customer account" : "Sign in"}</h2>
-      {signup && (
-        <div className="hub-switch">
-          <button type="button" aria-pressed={!create} onClick={() => setCreate(false)}>
-            Sign in
-          </button>
-          <button type="button" aria-pressed={create} onClick={() => setCreate(true)}>
-            New account
-          </button>
-        </div>
-      )}
-      {create && (
-        <label>
-          Name
-          <input required maxLength={90} name="name" autoComplete="name" />
-        </label>
-      )}
-      <label>
-        Email
-        <input name="email" type="email" required maxLength={180} autoComplete="username" />
-      </label>
-      <label>
-        Password
-        <input
-          name="password"
-          type="password"
-          required
-          minLength={12}
-          maxLength={160}
-          placeholder="At least 12 characters"
-          autoComplete={create ? "new-password" : "current-password"}
-        />
-      </label>
-      <button className="hub-primary" disabled={busy}>
-        {create ? "Create account" : "Continue"} <ArrowRight />
-      </button>
-      <Link className="hub-plain" to="/projects" search={{ app: 1 }}>
-        Have an invitation code? Activate account
-      </Link>
-    </form>
-  );
-}
 
 export function Programmes({ affiliate = false }: { affiliate?: boolean }) {
   const [account, setAccount] = useState<Workspace | null>();
@@ -131,13 +70,6 @@ export function Programmes({ affiliate = false }: { affiliate?: boolean }) {
     try {
       const res = await requestStudio(body);
       update(res.workspace);
-      if (body.action === "register" || body.action === "login") {
-        try {
-          localStorage.setItem("rk.account.changed", crypto.randomUUID());
-        } catch {
-          /* Optional cross-tab notification. */
-        }
-      }
       if (res.mandate) {
         const subscription = res.mandate.subscription;
         const result = await launchMembership(res.mandate);
@@ -336,11 +268,13 @@ export function Programmes({ affiliate = false }: { affiliate?: boolean }) {
                   )}
                 </section>
               )}
-              <Guest
-                affiliate={affiliate}
-                signup={!!(affiliate ? rates?.enabled : pass?.open)}
-                busy={busy}
-                run={run}
+              <AppLogin
+                allowSignup={!!(affiliate ? rates?.enabled : pass?.open)}
+                onSignedIn={(data) => {
+                  setError("");
+                  setAccount(data);
+                  setOffers(data.programmes);
+                }}
               />
             </>
           )}

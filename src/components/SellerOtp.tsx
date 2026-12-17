@@ -6,6 +6,8 @@ type Channel = "email" | "sms";
 type Props = {
   channels: Channel[];
   smsTrial?: boolean;
+  account?: boolean;
+  onBusy?: (busy: boolean) => void;
   current?: string;
   onVerified: () => Promise<void>;
 };
@@ -14,16 +16,14 @@ export default function SellerOtp({
   channels,
   current,
   smsTrial,
+  account = false,
+  onBusy,
   onVerified,
 }: Props) {
   const { language } = usePreferences();
   const hi = language === "hi";
   const [channel, setChannel] = useState<Channel>(
-    current
-      ? current.includes("@")
-        ? "email"
-        : "sms"
-      : (channels[0] ?? "email"),
+    current ? (current.includes("@") ? "email" : "sms") : (channels[0] ?? "email"),
   );
   const [contact, setContact] = useState(current ?? "");
   const [challenge, setChallenge] = useState("");
@@ -68,14 +68,9 @@ export default function SellerOtp({
   async function submit(verify: boolean) {
     if (busy) return;
     const value = contact.trim();
-    if (
-      mobile &&
-      !/^(?:\+?91|0)?[6-9]\d{9}$/.test(value.replace(/[\s()-]/g, ""))
-    ) {
+    if (mobile && !/^(?:\+?91|0)?[6-9]\d{9}$/.test(value.replace(/[\s()-]/g, ""))) {
       setError(
-        hi
-          ? "सही 10 अंकों का मोबाइल नंबर डालें।"
-          : "Enter a 10-digit Indian mobile number.",
+        hi ? "सही 10 अंकों का मोबाइल नंबर डालें।" : "Enter a 10-digit Indian mobile number.",
       );
       return;
     }
@@ -87,6 +82,7 @@ export default function SellerOtp({
       );
       return;
     }
+    onBusy?.(true);
     setBusy(true);
     setError("");
     try {
@@ -102,12 +98,13 @@ export default function SellerOtp({
           verify
             ? {
                 action: "sellerOtpVerify",
+                purpose: account ? "account" : "seller",
                 contact: value,
                 challenge,
                 code,
-                brand: brand.trim(),
+                ...(account ? {} : { brand: brand.trim() }),
               }
-            : { action: "sellerOtpStart", contact: value },
+            : { action: "sellerOtpStart", contact: value, purpose: account ? "account" : "seller" },
         ),
       });
       const result = await response.json();
@@ -127,14 +124,14 @@ export default function SellerOtp({
         else if (response.status === 422 && smsTrial && mobile)
           setError(
             hi
-              ? "इस नंबर पर SMS नहीं भेज सके। नीचे ईमेल और पासवर्ड वाला विकल्प चुनें।"
-              : "We couldn't send an SMS to this number. Use email and password below.",
+              ? "इस नंबर पर SMS नहीं भेज सके। ईमेल और पासवर्ड वाला विकल्प चुनें।"
+              : "We couldn't send an SMS to this number. Use email and password.",
           );
         else if (response.status === 403)
           setError(
             hi
-              ? "इस खाते से OTP लॉगिन नहीं हो सका। सहायता से संपर्क करें।"
-              : "This account cannot use seller OTP. Contact support.",
+              ? "इस खाते के लिए पहले वाला लॉगिन तरीका चुनें।"
+              : "Use the original sign-in method for this account.",
           );
         else if (response.status === 400)
           setError(
@@ -164,6 +161,7 @@ export default function SellerOtp({
           : "OTP service is unavailable. Please try again later.",
       );
     } finally {
+      onBusy?.(false);
       setBusy(false);
     }
   }
@@ -195,8 +193,14 @@ export default function SellerOtp({
       ) : mobile && smsTrial ? (
         <p>
           {hi
-            ? "SMS सिर्फ़ वेरिफ़ाइड टेस्ट नंबरों पर आता है। बाकी सेलर नीचे ईमेल और पासवर्ड से अकाउंट बनाएं।"
-            : "SMS works only on verified test numbers. Other sellers can register with email and password below."}
+            ? "अपने अकाउंट वाला नंबर डालें। SMS अभी सिर्फ़ वेरिफ़ाइड टेस्ट नंबरों पर आता है। दूसरे यूज़र ईमेल और पासवर्ड से अकाउंट बना सकते हैं।"
+            : "Use the number linked to your account. SMS works only for verified test numbers. Other users can sign up with email and password."}
+        </p>
+      ) : account ? (
+        <p>
+          {hi
+            ? "अपने अकाउंट वाला नंबर या ईमेल चुनें। पहली बार लॉगिन करने पर अकाउंट बन जाएगा।"
+            : "Use your original contact. A new contact creates a PreStore account."}
         </p>
       ) : (
         <p>
@@ -220,12 +224,7 @@ export default function SellerOtp({
             <Mail aria-hidden />
             {hi ? "ईमेल ID" : "Email ID"}
           </button>
-          <button
-            type="button"
-            aria-pressed={mobile}
-            disabled={busy}
-            onClick={() => change("sms")}
-          >
+          <button type="button" aria-pressed={mobile} disabled={busy} onClick={() => change("sms")}>
             <Smartphone aria-hidden />
             {hi ? "मोबाइल" : "Mobile"}
           </button>
@@ -280,19 +279,21 @@ export default function SellerOtp({
                 }}
               />
             </label>
-            <label>
-              {hi ? "नए स्टोर का नाम (वैकल्पिक)" : "New store name (optional)"}
-              <input
-                name="brand"
-                autoComplete="organization"
-                placeholder={hi ? "जैसे राज एडिट्स" : "e.g. Raj Edits"}
-                minLength={3}
-                maxLength={65}
-                readOnly={busy}
-                value={brand}
-                onChange={(e) => setBrand(e.target.value)}
-              />
-            </label>
+            {!account && (
+              <label>
+                {hi ? "नए स्टोर का नाम (वैकल्पिक)" : "New store name (optional)"}
+                <input
+                  name="brand"
+                  autoComplete="organization"
+                  placeholder={hi ? "जैसे राज एडिट्स" : "e.g. Raj Edits"}
+                  minLength={3}
+                  maxLength={65}
+                  readOnly={busy}
+                  value={brand}
+                  onChange={(e) => setBrand(e.target.value)}
+                />
+              </label>
+            )}
           </>
         )}
         {error && (
@@ -306,9 +307,13 @@ export default function SellerOtp({
               ? "कृपया रुकें…"
               : "Please wait…"
             : challenge
-              ? hi
-                ? "वेरिफ़ाई करके डैशबोर्ड खोलें"
-                : "Verify & open dashboard"
+              ? account
+                ? hi
+                  ? "वेरिफ़ाई करके लॉगिन करें"
+                  : "Verify and sign in"
+                : hi
+                  ? "वेरिफ़ाई करके डैशबोर्ड खोलें"
+                  : "Verify & open dashboard"
               : hi
                 ? "OTP भेजें"
                 : "Send OTP"}{" "}
@@ -316,24 +321,10 @@ export default function SellerOtp({
         </button>
         {challenge && (
           <div className="ps-otp-links">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => change(channel)}
-            >
-              {current
-                ? hi
-                  ? "वापस"
-                  : "Back"
-                : hi
-                  ? "ID या नंबर बदलें"
-                  : "Change contact"}
+            <button type="button" disabled={busy} onClick={() => change(channel)}>
+              {current ? (hi ? "वापस" : "Back") : hi ? "ID या नंबर बदलें" : "Change contact"}
             </button>
-            <button
-              type="button"
-              disabled={busy || wait > 0}
-              onClick={() => void submit(false)}
-            >
+            <button type="button" disabled={busy || wait > 0} onClick={() => void submit(false)}>
               {hi ? "फिर से भेजें" : "Resend OTP"}
               {wait > 0 && " (" + wait + "s)"}
             </button>

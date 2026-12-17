@@ -1,14 +1,7 @@
+import { AppLogin } from "@/components/studio/AppLogin";
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  ArrowRight,
-  Clock3,
-  Package,
-  ReceiptText,
-  RefreshCw,
-  ShoppingBag,
-  Search,
-} from "lucide-react";
+import { ArrowRight, Clock3, ReceiptText, RefreshCw, ShoppingBag, Search } from "lucide-react";
 import { FreePresets } from "@/components/ColorPresets";
 import { DownloadOnPC } from "@/components/DownloadOnPC";
 import { AccountPanel } from "@/components/studio/AccountPanel";
@@ -33,24 +26,11 @@ function Library() {
       </header>
       <div className="rk-hub account-panel">
         <AccountPanel>
-          {(data, refresh) =>
+          {(data, refresh, signedIn) =>
             data ? (
               <Purchases key={data.user.id} data={data} refresh={refresh} />
             ) : (
-              <section className="hub-card library-welcome">
-                <div className="account-heading">
-                  <span className="account-icon">
-                    <Package />
-                  </span>
-                  <div>
-                    <h2>Your purchases</h2>
-                    <p>Sign in to get your files, licence keys and order history on any device.</p>
-                  </div>
-                </div>
-                <Link className="hub-primary" to="/projects" search={{ app: 1 }} hash="library">
-                  Sign in <ArrowRight />
-                </Link>
-              </section>
+              <AppLogin onSignedIn={signedIn} />
             )
           }
         </AccountPanel>

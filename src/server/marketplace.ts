@@ -177,6 +177,14 @@ async function validateDemo(db:DB,user:User,raw:unknown){
 async function mutate(db: DB, user: User, b: Record<string,unknown>) {
   const now=Date.now();
   switch(b.action) {
+    case "openSeller": {
+      check(user.canCreateSeller,"Verify your account before creating a Seller ID.",403);
+      const sellerId = "PS-" + randomBytes(6).toString("hex").toUpperCase();
+      const brand = z.string().trim().max(65).refine(value => !value || value.length>=3).default("").parse(b.brand);
+      db.prepare("INSERT INTO sellers(person,sellerId,brand,bio,status,created,updated) VALUES(?,?,?,'','pending',?,?)")
+        .run(user.id,sellerId,brand || "Creator " + sellerId.slice(-6),now,now);
+      return {};
+    }
     case "sellerApply": {
       check(user.role==="client","Please create a customer account to become a seller.",403);
       const v=z.object({brand:z.string().trim().min(3).max(65),bio:z.string().trim().min(20).max(500),rights:z.literal(true)}).parse(b);
@@ -317,6 +325,9 @@ export async function marketplace(req: Request) {
   try {
     const url=new URL(req.url), post=req.method==="POST";
     if(!post&&req.method!=="GET")return reply({error:"Method not allowed."},405);
+    if(!post && url.searchParams.has("login")) {
+      return reply({otpChannels:otpChannels(),smsTrial:process.env.PRESTORE_SMS_TRIAL==="1"});
+    }
     if(post){
       const origin=req.headers.get("origin");
       check(origin&&new URL(origin).host===url.host&&(!process.env.VERCEL||new URL(origin).protocol==="https:")&&
@@ -337,7 +348,8 @@ export async function marketplace(req: Request) {
       if(!post)return reply(state(db,user));
       check(user,"Sign in to manage a seller account.",401);
       const extra=await mutate(db,user,body);
-      return reply({...state(db,user),...extra});
+      const current = body.action==="openSeller" || body.action==="sellerApply" ? sellerSession(db,req) : user;
+      return reply({...state(db,current),...extra});
     }, !post ? 8 : 0);
   }catch(e){
     if(e instanceof StudioError)return reply({error:e.message},e.status);

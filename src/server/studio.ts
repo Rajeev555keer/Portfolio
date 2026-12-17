@@ -597,7 +597,7 @@ export async function studio(req: Request) {
           check(
             (gateway(db).enabled && db.prepare("SELECT 1 FROM products WHERE active=1").get()) ||
               (body.programme === "affiliate" && affiliateSettings(db).enabled) ||
-              body.programme === "seller",
+              body.programme === "seller" || body.programme === "app",
             "Store checkout is not available.",
             403,
           );

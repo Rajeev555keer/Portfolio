@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, Sparkles, BadgeCheck, CircleAlert, CircleCheck, 
 import { usePreferences } from "@/lib/app-preferences";
 import { LanguageToggle } from "./AppSettings";
 import { tr } from "@/lib/prestore-i18n";
-import { requestStudio } from "@/lib/studio-api";
+import { announceAccountChange, requestStudio } from "@/lib/studio-api";
 import { money } from "@/lib/studio";
 import SellerOtp from "./SellerOtp";
 import { SellerInsights, SellerTrustAdmin } from "./SellerTrust";
@@ -17,7 +17,7 @@ type SellerApplication = { person:string; sellerId:string;brand:string;bio:strin
 type ReviewProduct = { product:string; seller:string;name:string;brand:string;description:string;kind:string;tool:string;price:number;status:string;note:string };
 type AdminSale = {receipt:string;seller:string;product:string;brand:string;name:string;gross:number;commission:number;sellerAmount:number;status:string;settled:number;orderState:string};
 type MarketState = {
-  user:null|{id:string;role:"admin"|"client";name:string;email:string;canUpload:boolean;canPublish:boolean};
+  user:null|{id:string;role:"admin"|"client";name:string;email:string;canUpload:boolean;canPublish:boolean;canCreateSeller:boolean};
   otpChannels:("email"|"sms")[];
   smsTrial?:boolean;
   rate:number;
@@ -67,7 +67,18 @@ export default function SellerPortal(){
   useEffect(()=>{
     if(error||notice)feedback.current?.scrollIntoView({block:"nearest"});
   },[error,notice]);
-  useEffect(()=>{active.current=true;void reload();return()=>{active.current=false}},[]);
+  useEffect(()=>{
+    active.current=true;
+    void reload();
+    const refreshAccount=(event:StorageEvent)=>{
+      if(event.key==="rk.account.changed")window.location.reload();
+    };
+    window.addEventListener("storage",refreshAccount);
+    return()=>{
+      active.current=false;
+      window.removeEventListener("storage",refreshAccount);
+    };
+  },[]);
   async function reload(){
     try{const result=await send();if(active.current){setData(result);setRateInput(String(result.rate));setError("")}}
     catch(e){if(active.current)setError(e instanceof Error?e.message:"Unable to load seller dashboard.")}
@@ -79,7 +90,7 @@ export default function SellerPortal(){
     finally{setBusy(false)}
   }
   async function changedAccount(){
-    try{localStorage.setItem("rk.account.changed",crypto.randomUUID())}catch{ /* optional */ }
+    announceAccountChange();
     setRegister(false);setShowPassword(false);setPasswordMode(false);setNotice("");
     await reload();
   }
@@ -242,9 +253,20 @@ export default function SellerPortal(){
       <small>{language==="hi"?"सेलर अकाउंट":"Seller account"}</small>
       <button type="button" disabled={busy||aiBusy} onClick={()=>void signOut()}>{language==="hi"?"लॉगआउट":"Sign out"}</button>
     </div>}
-    {data?.user?.role==="client"&&!data.user.canPublish&&(!seller||seller.status==="pending"||seller.status==="approved")&&
+    {data?.user?.role==="client"&&!data.user.canPublish&&!data.user.canCreateSeller&&(!seller||seller.status==="pending"||seller.status==="approved")&&
       <SellerOtp key={data.user.id} current={data.user.email} channels={data.otpChannels??[]} smsTrial={data.smsTrial} onVerified={changedAccount}/>}
-    {data?.user?.role==="client"&&!seller&&<section className="ps-market-panel"><h2>{tr(language,"sellerApplyTitle")}</h2>
+    {data?.user?.canCreateSeller&&!seller&&<section className="ps-market-panel">
+      <h2>{language==="hi"?"अपनी सेलर ID बनाएं":"Create your Seller ID"}</h2>
+      <p>{language==="hi"?"आपका OTP वेरिफ़ाई हो चुका है। इसी अकाउंट से प्रोडक्ट पब्लिश कर सकते हैं।":"Your OTP is verified. Use this account to publish your products."}</p>
+      <form className="ps-market-form" onSubmit={e=>{
+        e.preventDefault();
+        void run({action:"openSeller",brand:new FormData(e.currentTarget).get("brand")},language==="hi"?"सेलर ID बन गई।":"Seller ID created.");
+      }}>
+        <label>{language==="hi"?"स्टोर का नाम (वैकल्पिक)":"Shop name (optional)"}<input name="brand" minLength={3} maxLength={65} autoComplete="organization" placeholder={tr(language,"sellerBrandHint")}/></label>
+        <button className="ps-market-primary" disabled={busy}>{language==="hi"?"सेलर ID बनाएं":"Create Seller ID"} <ArrowRight/></button>
+      </form>
+    </section>}
+    {data?.user?.role==="client"&&!data.user.canCreateSeller&&!seller&&<section className="ps-market-panel"><h2>{tr(language,"sellerApplyTitle")}</h2>
       <p>{tr(language,"sellerApplyDescription")}</p>
       <form className="ps-market-form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run({action:"sellerApply",brand:f.get("brand"),bio:f.get("bio"),rights:f.get("rights")==="on"},tr(language,"sellerApplicationSent"))}}>
         <label>{tr(language,"sellerBrand")}<input name="brand" required minLength={3} maxLength={65} placeholder={tr(language,"sellerBrandHint")}/></label>

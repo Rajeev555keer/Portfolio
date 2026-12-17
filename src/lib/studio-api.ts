@@ -30,6 +30,14 @@ export class StudioFailure extends Error {
     this.status = status;
   }
 }
+export function announceAccountChange() {
+  try {
+    localStorage.setItem("rk.account.changed", crypto.randomUUID());
+  } catch {
+    // The authenticated session is held in the server cookie.
+  }
+}
+
 export async function requestStudio(
   body?: Record<string, unknown>,
   catalog = false,

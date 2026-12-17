@@ -1,14 +1,7 @@
 import { otpVerified } from "./public-listings.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
-import {
-  authorize,
-  cookie,
-  digest,
-  email,
-  issueSession,
-  session,
-} from "./studio-auth.ts";
+import { authorize, cookie, digest, email, issueSession, session } from "./studio-auth.ts";
 import { database, StudioError, type DB } from "./studio-db.ts";
 
 const minute = 60_000;
@@ -28,8 +21,7 @@ function config() {
     !secret
   )
     return null;
-  const enabled =
-    process.env.PRESTORE_OTP_CHANNELS?.split(",").map((c) => c.trim()) ?? [];
+  const enabled = process.env.PRESTORE_OTP_CHANNELS?.split(",").map((c) => c.trim()) ?? [];
   return {
     service,
     key,
@@ -44,13 +36,8 @@ export function otpChannels() {
 function destination(raw: unknown): { to: string; channel: Channel } {
   const value = z.string().trim().max(180).parse(raw);
   if (value.includes("@")) return { to: email.parse(value), channel: "email" };
-  const match = /^(?:\+?91|0)?([6-9]\d{9})$/.exec(
-    value.replace(/[\s()-]/g, ""),
-  );
-  if (!match)
-    throw new StudioError(
-      "Enter an email ID or a 10-digit Indian mobile number.",
-    );
+  const match = /^(?:\+?91|0)?([6-9]\d{9})$/.exec(value.replace(/[\s()-]/g, ""));
+  if (!match) throw new StudioError("Enter an email ID or a 10-digit Indian mobile number.");
   return { to: "+91" + match[1], channel: "sms" };
 }
 
@@ -60,10 +47,7 @@ function checkCurrentUser(db: DB, req: Request, to: string) {
       "SELECT u.email,u.role FROM users u JOIN sessions s ON s.person=u.id WHERE s.token=? AND s.expires>?",
     )
     .get(session(req), Date.now());
-  if (
-    current &&
-    (current.role !== "client" || String(current.email).toLowerCase() !== to)
-  )
+  if (current && (current.role !== "client" || String(current.email).toLowerCase() !== to))
     throw new StudioError("Sign out before switching accounts.", 403);
 }
 
@@ -71,9 +55,7 @@ function checkCurrentUser(db: DB, req: Request, to: string) {
 function limit(db: DB, id: string, max: number, window: number, now: number) {
   const key = digest("seller-otp:" + id);
   if (
-    db
-      .prepare("SELECT 1 FROM attempts WHERE bucket=? AND hits>=? AND until>?")
-      .get(key, max, now)
+    db.prepare("SELECT 1 FROM attempts WHERE bucket=? AND hits>=? AND until>?").get(key, max, now)
   )
     throw new StudioError("Too many OTP requests. Please wait and retry.", 429);
   db.prepare(
@@ -82,15 +64,9 @@ function limit(db: DB, id: string, max: number, window: number, now: number) {
 }
 
 const unavailable = () =>
-  new StudioError(
-    "OTP delivery is temporarily unavailable. Please try later.",
-    503,
-  );
+  new StudioError("OTP delivery is temporarily unavailable. Please try later.", 503);
 const invalid = () =>
-  new StudioError(
-    "Incorrect or expired OTP. Check the code or request another.",
-    400,
-  );
+  new StudioError("Incorrect or expired OTP. Check the code or request another.", 400);
 
 async function provider(
   cfg: NonNullable<ReturnType<typeof config>>,
@@ -111,16 +87,13 @@ async function provider(
         cache: "no-store",
         signal: AbortSignal.timeout(10_000),
         headers: {
-          Authorization:
-            "Basic " +
-            Buffer.from(cfg.key + ":" + cfg.secret).toString("base64"),
+          Authorization: "Basic " + Buffer.from(cfg.key + ":" + cfg.secret).toString("base64"),
           "Content-Type": "application/x-www-form-urlencoded",
         },
         body,
       },
     );
-    if (response.status === 429)
-      throw new StudioError("Too many OTP requests. Try later.", 429);
+    if (response.status === 429) throw new StudioError("Too many OTP requests. Try later.", 429);
     if (proof && [400, 404].includes(response.status)) throw invalid();
     if (
       !proof &&
@@ -128,10 +101,7 @@ async function provider(
       process.env.PRESTORE_SMS_TRIAL === "1" &&
       [400, 403].includes(response.status)
     )
-      throw new StudioError(
-        "SMS unavailable for this number. Use email and password.",
-        422,
-      );
+      throw new StudioError("SMS unavailable for this number. Use email and password.", 422);
     if (!response.ok) throw unavailable();
     const entry = await response.json();
     if (
@@ -157,6 +127,7 @@ function signIn(
   to: string,
   channel: Channel,
   brand: string,
+  accountOnly: boolean,
 ) {
   checkCurrentUser(db, req, to);
   const now = Date.now();
@@ -179,23 +150,25 @@ function signIn(
       !account.shopper ||
       ["rejected", "suspended"].includes(String(account.status)))
   ) {
-    throw new StudioError(
-      "This account cannot use seller OTP. Contact support.",
-      403,
-    );
+    throw new StudioError("This account cannot use OTP. Use your existing sign-in method.", 403);
   }
   const person = account ? String(account.id) : randomUUID();
   const sellerId = account?.sellerId
     ? String(account.sellerId)
     : "PS-" + randomBytes(6).toString("hex").toUpperCase();
-  const name = brand || "Creator " + sellerId.slice(-6);
+  const name = accountOnly ? "PreStore member" : brand || "Creator " + sellerId.slice(-6);
   if (!account) {
-    db.prepare(
-      "INSERT INTO users(id,email,name,role,joined) VALUES(?,?,?,'client',?)",
-    ).run(person, to, name, now);
+    db.prepare("INSERT INTO users(id,email,name,role,joined) VALUES(?,?,?,'client',?)").run(
+      person,
+      to,
+      name,
+      now,
+    );
     db.prepare("INSERT INTO shoppers(person) VALUES(?)").run(person);
   }
-  if (!account?.sellerId) {
+  // A normal app login never enrolls a buyer as a seller. Existing sellers
+  // keep their ID and get the same verified session as on /seller.
+  if (!accountOnly && !account?.sellerId) {
     db.prepare(
       "INSERT INTO sellers(person,sellerId,brand,bio,status,created,updated) VALUES(?,?,?,'','pending',?,?)",
     ).run(person, sellerId, name, now, now);
@@ -213,6 +186,10 @@ export async function sellerOtp(req: Request, body: Record<string, unknown>) {
   const { to, channel } = destination(body.contact);
   const cfg = config();
   if (!cfg?.enabled.includes(channel)) throw unavailable();
+  const accountOnly =
+    z.enum(["account", "seller"]).default("seller").parse(body.purpose) === "account";
+  // Bind the intent to the challenge, while sharing resend and attempt budgets.
+  const handleFor = (value: string) => digest(accountOnly ? "account:" + value : value);
   const target = digest(cfg.service + ":" + channel + ":" + to);
   const headers = {
     "Cache-Control": "private, no-store",
@@ -220,7 +197,7 @@ export async function sellerOtp(req: Request, body: Record<string, unknown>) {
   };
   if (body.action === "sellerOtpStart") {
     const challenge = randomBytes(32).toString("base64url");
-    const handle = digest(challenge);
+    const handle = handleFor(challenge);
     const ip = (
       req.headers.get("x-vercel-forwarded-for") ||
       req.headers.get("x-real-ip") ||
@@ -271,7 +248,7 @@ export async function sellerOtp(req: Request, body: Record<string, unknown>) {
         .default(""),
     })
     .parse(body);
-  const handle = digest(data.challenge);
+  const handle = handleFor(data.challenge);
   const sid = await database(async (db) => {
     checkCurrentUser(db, req, to);
     const now = Date.now();
@@ -281,14 +258,11 @@ export async function sellerOtp(req: Request, body: Record<string, unknown>) {
       )
       .get(target, handle, now);
     if (!row?.sid) throw invalid();
-    if (Number(row.attempts) >= maxAttempts)
-      throw new StudioError("Request a new OTP.", 429);
+    if (Number(row.attempts) >= maxAttempts) throw new StudioError("Request a new OTP.", 429);
     // Count failures across resends too, even if the provider reuses a code.
     db.prepare("DELETE FROM attempts WHERE until<=?").run(now);
     limit(db, "checks:" + target, 10, 10 * minute, now);
-    db.prepare(
-      "UPDATE seller_otp_challenges SET attempts=attempts+1 WHERE handle=?",
-    ).run(handle);
+    db.prepare("UPDATE seller_otp_challenges SET attempts=attempts+1 WHERE handle=?").run(handle);
     return String(row.sid);
   }, 4);
   await provider(cfg, to, channel, { sid, code: data.code });
@@ -301,26 +275,46 @@ export async function sellerOtp(req: Request, body: Record<string, unknown>) {
         .run(target, handle, sid, Date.now()).changes
     )
       throw invalid();
-    return signIn(db, req, to, channel, data.brand);
+    return signIn(db, req, to, channel, data.brand, accountOnly);
   }, 4);
-  return Response.json(
-    { ok: true },
-    { headers: { ...headers, "Set-Cookie": cookie(req, token) } },
-  );
+  return Response.json({ ok: true }, { headers: { ...headers, "Set-Cookie": cookie(req, token) } });
 }
 
 // Approval allows uploads by password. Direct publication requires the
 // authenticated OTP session, including for existing password accounts.
 export function sellerSession(db: DB, req: Request) {
   const user = authorize(db, req);
-  const seller = user.role === "client"
-    ? db.prepare(`
+  const seller =
+    user.role === "client"
+      ? db
+          .prepare(
+            `
         SELECT s.status, (${otpVerified} AND EXISTS (
           SELECT 1 FROM seller_otp_sessions WHERE token=?
         )) AS verified
         FROM sellers s WHERE s.person=? AND s.status IN ('pending','approved')
-      `).get(session(req), user.id)
-    : undefined;
+      `,
+          )
+          .get(session(req), user.id)
+      : undefined;
   const canPublish = !!seller?.verified;
-  return { ...user, canUpload: canPublish || seller?.status === "approved", canPublish };
+  const canCreateSeller =
+    user.role === "client" &&
+    !seller &&
+    !!db
+      .prepare(
+        `
+    SELECT 1 FROM seller_otp_access a
+    JOIN seller_otp_sessions o ON o.token=?
+    WHERE a.person=? AND a.verifiedAt IS NOT NULL AND a.restricted=0
+      AND NOT EXISTS (SELECT 1 FROM sellers WHERE person=a.person)
+  `,
+      )
+      .get(session(req), user.id);
+  return {
+    ...user,
+    canUpload: canPublish || seller?.status === "approved",
+    canPublish,
+    canCreateSeller,
+  };
 }

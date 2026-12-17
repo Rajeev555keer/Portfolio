@@ -117,13 +117,13 @@
 }
 
 /* Seller sign-in and verification */
-.ps-seller .ps-otp .ps-market-buttons button{
+:is(.ps-seller,.ps-app-login) .ps-otp .ps-market-buttons button{
   display:inline-flex;align-items:center;justify-content:center;gap:.4rem;flex:1;min-width:0;
 }
 .ps-otp .ps-market-buttons svg,.ps-otp-off svg{width:1.1rem;height:1.1rem;flex:none}
 .ps-otp .ps-market-buttons [aria-pressed=true]{background:color-mix(in srgb,var(--primary) 10%,transparent)}
 .ps-otp bdi{font-weight:700;color:var(--foreground);overflow-wrap:anywhere}
-.ps-seller .ps-otp .ps-market-form input.ps-otp-code{
+:is(.ps-seller,.ps-app-login) .ps-otp .ps-market-form input.ps-otp-code{
   letter-spacing:.28em;font-size:1.2rem;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;
 }
 .ps-otp-links,.ps-otp-off{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
@@ -136,3 +136,17 @@
 .ps-otp-off{flex-wrap:nowrap;background:var(--secondary);color:var(--muted-foreground);
   font-size:.8rem;line-height:1.5;padding:.8rem;border-radius:1rem}
 .ps-otp-off svg{color:var(--primary)}
+
+/* One sign-in form across Profile, Library and Studio. */
+.ps-app-login,.ps-app-login :is(.ps-market-panel,.ps-market-form,label){
+  min-width:0;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere;
+}
+.ps-app-login{display:grid;gap:.85rem;width:100%;max-width:30rem;margin-inline:auto}
+.ps-app-login .hub-switch{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+.ps-app-login .hub-switch button{min-height:44px;padding:.45rem .3rem;font-size:.82rem}
+.ps-app-login .hub-form h2{display:flex;align-items:center;gap:.5rem}
+.ps-app-login .hub-form h2 svg{color:var(--primary)}
+.ps-app-login .hub-field button{min-width:44px}
+.ps-app-login .ps-market-form input:not([type=checkbox]){font-size:1rem;max-width:100%;min-width:0}
+.ps-app-login .ps-market-form button,.ps-app-login .ps-otp-links button{min-height:44px}
+.ps-app-login .ps-market-alert{color:var(--destructive)}

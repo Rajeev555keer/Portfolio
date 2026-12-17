@@ -401,6 +401,9 @@ for (const [name, args] of [
     await seed(...args);
     const { challenge } = await call(requestCode(address));
     await call(proof(address, challenge), "", 403);
+    await database(async (db) => db.prepare("DELETE FROM attempts").run());
+    const app = await call(appStart(address));
+    await call(appProof(address, app.challenge), "", 403);
     await database(async (db) =>
       assert.equal(
         db.prepare("SELECT COUNT(*) n FROM seller_otp_sessions").get().n,
@@ -503,4 +506,99 @@ test("approved password accounts cannot forge OTP publishing and moderation hide
   });
   assert.equal((await catalog()).products.length, 0);
   assert.equal((await call(null, verified)).user.canPublish, false);
+});
+
+const appStart = (contact) => ({ ...requestCode(contact), purpose: "account" });
+const appProof = (contact, challenge) => proof(contact, challenge, { purpose: "account" });
+const appRequest = (body, cookie = "") => studio(req(body, cookie, {}, "studio"));
+
+test("app login lists configured methods without account data and respects trial settings", async (t) => {
+  fixture(t);
+  const methods = async () => {
+    const response = await marketplace(req(null, "", {}, "marketplace?login=1"));
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control"), /no-store/);
+    return response.json();
+  };
+  assert.deepEqual(await methods(), { otpChannels: ["email", "sms"], smsTrial: false });
+  process.env.PRESTORE_OTP_CHANNELS = "sms";
+  process.env.PRESTORE_SMS_TRIAL = "1";
+  assert.deepEqual(await methods(), { otpChannels: ["sms"], smsTrial: true });
+  delete process.env.TWILIO_API_KEY_SECRET;
+  assert.deepEqual((await methods()).otpChannels, []);
+});
+
+test("app OTP shares a private account with Studio, with one optional step to start selling", async (t) => {
+  const provider = fixture(t);
+  const { challenge } = await call(appStart(mobile));
+  await call(requestCode(mobile), "", 429);
+  await call(proof(mobile, challenge), "", 400);
+  assert.equal(provider.checked, 0);
+  const { cookie } = await call(appProof(mobile, challenge));
+  const account = await call(null, cookie);
+  assert.equal(account.seller, null);
+  assert.equal(account.user.canCreateSeller, true);
+  assert.equal(account.user.canPublish, false);
+  assert.equal(account.user.canUpload, false);
+  const { workspace } = await (await appRequest(null, cookie)).json();
+  assert.equal(workspace.user.id, account.user.id);
+  assert.equal(workspace.user.email, mobile);
+  await call(appProof(mobile, challenge), "", 400);
+  const open = { action: "openSeller", brand: "My Studio" };
+  await call(open, "", 401);
+  const seller = await call(open, cookie);
+  assert.equal(seller.user.id, workspace.user.id);
+  assert.equal(seller.seller.brand, open.brand);
+  assert.match(seller.seller.sellerId, /^PS-[A-F0-9]{12}$/);
+  assert.equal(seller.user.canCreateSeller, false);
+  assert.equal(seller.user.canPublish, true);
+  assert.equal(seller.user.canUpload, true);
+  await call(open, cookie, 403);
+  assert.equal(provider.sent, 1);
+  assert.equal(provider.checked, 1);
+  assert.equal((await appRequest({ action: "logout" }, cookie)).status, 200);
+  assert.equal((await call(null, cookie)).user, null);
+  assert.equal((await appRequest(null, cookie)).status, 401);
+});
+
+test("signing into the app with the same number restores the original seller ID and uploads", async (t) => {
+  fixture(t);
+  const previous = await call(null, await login(mobile, "Original Studio"));
+  await database(async (db) => db.prepare("DELETE FROM attempts").run());
+  const { challenge } = await call(appStart("98765 43210"));
+  const { cookie } = await call(appProof(mobile, challenge));
+  const current = await call(null, cookie);
+  assert.equal(current.user.id, previous.user.id);
+  assert.equal(current.seller.sellerId, previous.seller.sellerId);
+  assert.equal(current.seller.brand, "Original Studio");
+  assert.equal(current.user.canUpload, true);
+  assert.equal(current.user.canPublish, true);
+  assert.equal(current.user.canCreateSeller, false);
+  const { workspace } = await (await appRequest(null, cookie)).json();
+  assert.equal(workspace.user.id, previous.user.id);
+  await database(async (db) => {
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM sellers").get().n, 1);
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM users").get().n, 1);
+  });
+});
+
+test("password signup works without payments, retains one account and cannot claim OTP privileges", async (t) => {
+  const provider = fixture(t);
+  const credentials = { email: address, password: randomBytes(16).toString("hex") };
+  const signup = { action: "register", name: "New member", programme: "app", ...credentials };
+  const response = await appRequest(signup);
+  assert.equal(response.status, 200);
+  const cookie = response.headers.get("set-cookie").split(";")[0];
+  const before = await call(null, cookie);
+  assert.equal(before.seller, null);
+  assert.equal(before.user.canCreateSeller, false);
+  await call({ action: "openSeller" }, cookie, 403);
+  await appRequest({ action: "logout" }, cookie);
+  assert.equal((await appRequest(signup)).status, 409);
+  const login = await appRequest({ action: "login", ...credentials });
+  assert.equal(login.status, 200);
+  const restored = await call(null, login.headers.get("set-cookie").split(";")[0]);
+  assert.equal(restored.user.id, before.user.id);
+  assert.equal(restored.user.canPublish, false);
+  assert.equal(provider.sent, 0);
 });

@@ -1,3 +1,8 @@
+import { useState } from "react";
+import { usePreferences } from "@/lib/app-preferences";
+import { tr } from "@/lib/prestore-i18n";
+import { AppLogin } from "@/components/studio/AppLogin";
+import { announceAccountChange, requestStudio } from "@/lib/studio-api";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -17,7 +22,7 @@ import {
   Video,
   Store,
 } from "lucide-react";
-import { AppSettings } from "@/components/AppSettings";
+import { AppSettings, LanguageToggle } from "@/components/AppSettings";
 import { AppReleaseNotices } from "@/components/PreStoreNotices";
 import { AccountPanel } from "@/components/studio/AccountPanel";
 
@@ -45,32 +50,71 @@ const links = [
 ] as const;
 
 function Profile() {
+  const { language } = usePreferences();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function signOut(refresh: () => void) {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await requestStudio({ action: "logout" });
+      announceAccountChange();
+      refresh();
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <section className="app-page store-home">
-      <h1>Profile</h1>
+      <header className="hub-line">
+        <h1>{tr(language, "navProfile")}</h1>
+        <LanguageToggle />
+      </header>
       <div className="rk-hub account-panel">
         <AccountPanel>
-          {(data) => (
-            <div className="hub-card">
-              <div className="account-heading">
-                <span className="account-icon">
-                  <UserRound />
-                </span>
-                <div>
-                  <h2>{data?.user.name ?? "Your account"}</h2>
-                  <p>{data?.user.email ?? "Access your purchases and client projects."}</p>
+          {(data, refresh, signedIn) =>
+            !data ? (
+              <AppLogin onSignedIn={signedIn} />
+            ) : (
+              <div className="hub-card">
+                <div className="account-heading">
+                  <span className="account-icon">
+                    <UserRound />
+                  </span>
+                  <div>
+                    <h2>{data.user.name}</h2>
+                    <p>{data.user.email}</p>
+                  </div>
                 </div>
+                {data.user.role === "admin" ? (
+                  <Link className="hub-primary" to="/projects" search={{ app: 1 }}>
+                    Admin dashboard <ArrowRight />
+                  </Link>
+                ) : (
+                  <Link className="hub-primary" to="/seller" search={{ app: 1 }}>
+                    <Store /> {tr(language, "sellerDashboard")} <ArrowRight />
+                  </Link>
+                )}
+                {failed && (
+                  <p role="alert">
+                    {language === "hi"
+                      ? "लॉगआउट नहीं हुआ। फिर कोशिश करें।"
+                      : "Couldn’t sign out. Try again."}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="hub-plain"
+                  disabled={busy}
+                  onClick={() => void signOut(refresh)}
+                >
+                  {language === "hi" ? "लॉगआउट करें" : "Sign out"}
+                </button>
               </div>
-              <Link className="hub-primary" to="/projects" search={{ app: 1 }}>
-                {data
-                  ? data.user.role === "admin"
-                    ? "Admin dashboard"
-                    : "Client dashboard"
-                  : "Sign in"}
-                <ArrowRight />
-              </Link>
-            </div>
-          )}
+            )
+          }
         </AccountPanel>
       </div>
       <nav className="account-links" aria-label="Profile links">

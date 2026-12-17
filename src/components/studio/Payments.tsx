@@ -1,3 +1,4 @@
+import { AppLogin } from "./AppLogin";
 import { loadGateway, type PaymentWindow } from "@/lib/razorpay-checkout";
 import { referralToken } from "@/lib/referral";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -470,8 +471,6 @@ export function CartCheckout({
 }) {
   const [account, setAccount] = useState<Workspace["user"] | null>();
   const [error, setError] = useState("");
-  const [create, setCreate] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [paid, setPaid] = useState(false);
   useEffect(() => {
     let current = true;
@@ -490,31 +489,6 @@ export function CartCheckout({
       current = false;
     };
   }, []);
-  async function login(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const v = new FormData(e.currentTarget);
-    setError("");
-    setBusy(true);
-    try {
-      const reply = await requestStudio({
-        action: create ? "register" : "login",
-        name: v.get("name"),
-        email: v.get("email"),
-        password: v.get("password"),
-      });
-      if (!reply.workspace) throw new Error("Sign in failed.");
-      setAccount(reply.workspace.user);
-      try {
-        localStorage.setItem("rk.account.changed", crypto.randomUUID());
-      } catch {
-        /* Private tab. */
-      }
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
   if (paid)
     return (
       <section className="rk-hub app-page">
@@ -572,58 +546,12 @@ export function CartCheckout({
       {account === undefined ? (
         <p>Checking your account…</p>
       ) : account === null ? (
-        <form className="hub-card hub-form" onSubmit={login}>
-          <h2>Save your downloads</h2>
-          <p>Sign in or create a buyer account to access your purchases on any device.</p>
-          <div className="hub-switch">
-            {["Sign in", "Create account"].map((title, i) => (
-              <button
-                key={title}
-                type="button"
-                aria-pressed={create === !!i}
-                onClick={() => {
-                  setCreate(!!i);
-                  setError("");
-                }}
-              >
-                {title}
-              </button>
-            ))}
-          </div>
-          {create && (
-            <label>
-              Name
-              <input name="name" required maxLength={90} autoComplete="name" />
-            </label>
-          )}
-          <label>
-            Email address
-            <input type="email" name="email" required maxLength={180} autoComplete="username" />
-          </label>
-          <label>
-            Password
-            <input
-              name="password"
-              type="password"
-              required
-              minLength={12}
-              maxLength={160}
-              autoComplete={create ? "new-password" : "current-password"}
-              placeholder="At least 12 characters"
-            />
-          </label>
-          {error && (
-            <p className="hub-error" role="alert">
-              {error}
-            </p>
-          )}
-          <button className="hub-primary" disabled={busy}>
-            {busy ? "Please wait…" : create ? "Create buyer account" : "Sign in to continue"}
-          </button>
-          <Link to="/projects" search={{ app: 1 }} className="hub-plain">
-            Have an invitation code?
-          </Link>
-        </form>
+        <AppLogin
+          onSignedIn={(data) => {
+            setError("");
+            setAccount(data.user);
+          }}
+        />
       ) : (
         <div className="hub-card">
           <div className="hub-line">

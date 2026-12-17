@@ -1,22 +1,17 @@
-import { useState, useEffect, useCallback, useRef, type FormEvent, type ReactNode } from "react";
+import { AppLogin } from "./AppLogin";
+import { useState, useEffect, useCallback, useRef, type ReactNode } from "react";
 import {
-  ArrowRight,
   ArrowLeft,
   Cloud,
   HardDrive,
   LogOut,
   RefreshCw,
   ShieldCheck,
-  LockKeyhole,
-  Mail,
-  Ticket,
-  Eye,
-  EyeOff,
   ChevronRight,
 } from "lucide-react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useInstalled } from "@/lib/installed";
-import { requestStudio, StudioFailure } from "@/lib/studio-api";
+import { announceAccountChange, requestStudio, StudioFailure } from "@/lib/studio-api";
 import type { Workspace } from "@/lib/studio";
 import { Dashboard } from "./Dashboard";
 import { StudioForm, type Sheet } from "./StudioForm";
@@ -47,8 +42,6 @@ export function Portal({ local }: { local: ReactNode }) {
     epoch.current++;
     pending.current = false;
   }
-  const [activation, setActivation] = useState(false);
-  const [show, setShow] = useState(false);
   const [progress, setProgress] = useState("");
   const owner = workspace?.user.role === "admin";
   const [screen, setScreen] = useState(landing);
@@ -59,58 +52,45 @@ export function Portal({ local }: { local: ReactNode }) {
     setProgress("");
     setSheet(next);
   }
-  const run = useCallback(
-    async (body?: Record<string, unknown>, success = "") => {
-      if (pending.current) return;
-      const stamp = ++epoch.current;
-      pending.current = true;
-      setBusy(true);
-      setError("");
-      setNotice("");
-      try {
-        const reply = await requestStudio(body);
-        if (stamp !== epoch.current) return;
-        if (!("workspace" in reply)) throw new Error("Studio unavailable. Refresh to try again.");
-        setWorkspace(reply.workspace ?? null);
-        if (body || !reply.workspace) setSheet(null);
-        if (body?.action === "login" || body?.action === "logout") {
-          setScreen(landing());
-          setActivation(false);
-          setShow(false);
-          try {
-            localStorage.setItem("rk.account.changed", crypto.randomUUID());
-          } catch {
-            /* Optional tab sync. */
-          }
-        }
-        if (fromLibrary && body?.action === "login" && reply.workspace) {
-          void navigate({ to: "/library", search: { app: undefined }, replace: true });
-          return;
-        }
-        if (reply.invite)
-          setSheet({ kind: "code", code: reply.invite, email: String(body?.email || "") });
-        else if (reply.order) {
-          setScreen("Payments");
-          setSheet({ kind: "payment", jobId: reply.order });
-        } else setNotice(success);
-      } catch (e) {
-        if (stamp !== epoch.current) return;
-        if (e instanceof StudioFailure && e.status === 401) {
-          setWorkspace(null);
-          setSheet(null);
-          if (!body) return;
-        }
-        setError(e instanceof Error ? e.message : "Connection failed.");
-      } finally {
-        if (stamp === epoch.current) {
-          pending.current = false;
-          setBusy(false);
-          setProgress("");
-        }
+  const run = useCallback(async (body?: Record<string, unknown>, success = "") => {
+    if (pending.current) return;
+    const stamp = ++epoch.current;
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const reply = await requestStudio(body);
+      if (stamp !== epoch.current) return;
+      if (!("workspace" in reply)) throw new Error("Studio unavailable. Refresh to try again.");
+      setWorkspace(reply.workspace ?? null);
+      if (body || !reply.workspace) setSheet(null);
+      if (body?.action === "logout") {
+        setScreen(landing());
+        announceAccountChange();
       }
-    },
-    [fromLibrary, navigate],
-  );
+      if (reply.invite)
+        setSheet({ kind: "code", code: reply.invite, email: String(body?.email || "") });
+      else if (reply.order) {
+        setScreen("Payments");
+        setSheet({ kind: "payment", jobId: reply.order });
+      } else setNotice(success);
+    } catch (e) {
+      if (stamp !== epoch.current) return;
+      if (e instanceof StudioFailure && e.status === 401) {
+        setWorkspace(null);
+        setSheet(null);
+        if (!body) return;
+      }
+      setError(e instanceof Error ? e.message : "Connection failed.");
+    } finally {
+      if (stamp === epoch.current) {
+        pending.current = false;
+        setBusy(false);
+        setProgress("");
+      }
+    }
+  }, []);
   useEffect(() => {
     void run();
     function reset(event: StorageEvent) {
@@ -145,16 +125,6 @@ export function Portal({ local }: { local: ReactNode }) {
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [workspace, sheet, device, run]);
-  function login(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    void run({
-      action: "login",
-      email: form.get("email"),
-      password: form.get("password"),
-      ...(activation ? { code: form.get("code") } : {}),
-    });
-  }
   if (device && installed)
     return (
       <>
@@ -174,7 +144,7 @@ export function Portal({ local }: { local: ReactNode }) {
             <span>
               {workspace ? (owner ? "Admin dashboard" : "Client dashboard") : "Rajeev Keer"}
             </span>
-            <h1>{workspace ? workspace.user.name : "Client studio"}</h1>
+            <h1>{workspace ? workspace.user.name : "PreStore"}</h1>
           </div>
         </div>
         <div className="hub-actions">
@@ -213,119 +183,17 @@ export function Portal({ local }: { local: ReactNode }) {
           )}
         </div>
       ) : !workspace ? (
-        <div className="hub-login">
-          <div className="hub-entry">
-            <div className="hub-key">
-              <LockKeyhole />
-              <i />
-              <i />
-            </div>
-            <h2>
-              All your edits,
-              <br />
-              in one place.
-            </h2>
-            <p>Review videos, request changes and download your final files.</p>
-          </div>
-          <form className="hub-card hub-form" onSubmit={login}>
-            <div className="hub-switch">
-              {["Sign in", "Activate account"].map((t, i) => (
-                <button
-                  type="button"
-                  key={t}
-                  aria-pressed={activation === !!i}
-                  onClick={() => {
-                    setActivation(!!i);
-                    setError("");
-                    setShow(false);
-                  }}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-            {activation && (
-              <p>
-                Use the one-time invitation code Rajeev shared with you. Codes aren’t emailed
-                automatically. For first-time owner setup, use your private RK_OWNER_SETUP value
-                from Vercel.
-              </p>
-            )}
-            <label>
-              Email address
-              <div className="hub-field">
-                <Mail />
-                <input
-                  type="email"
-                  name="email"
-                  autoComplete="username"
-                  placeholder="you@example.com"
-                  required
-                />
-              </div>
-            </label>
-            {activation && (
-              <label>
-                Activation code
-                <div className="hub-field">
-                  <Ticket />
-                  <input
-                    name="code"
-                    required
-                    autoComplete="one-time-code"
-                    maxLength={120}
-                    placeholder="Paste your code"
-                    spellCheck={false}
-                  />
-                </div>
-              </label>
-            )}
-            <label>
-              {activation ? "Create password" : "Password"}
-              <div className="hub-field">
-                <LockKeyhole />
-                <input
-                  type={show ? "text" : "password"}
-                  name="password"
-                  autoComplete={activation ? "new-password" : "current-password"}
-                  minLength={12}
-                  maxLength={160}
-                  required
-                  placeholder={activation ? "At least 12 characters" : "Your password"}
-                />
-                <button
-                  type="button"
-                  aria-label={show ? "Hide password" : "Show password"}
-                  onClick={() => setShow(!show)}
-                >
-                  {show ? <EyeOff /> : <Eye />}
-                </button>
-              </div>
-            </label>
-            {error && (
-              <div className="hub-error" role="alert">
-                {error}
-              </div>
-            )}
-            <button disabled={busy} className="hub-primary">
-              {busy
-                ? "Please wait…"
-                : activation
-                  ? "Activate and sign in"
-                  : fromLibrary
-                    ? "Open My Library"
-                    : "Open dashboard"}
-              <ArrowRight />
-            </button>
-            <details>
-              <summary>Need help signing in?</summary>
-              <p>
-                New clients and clients resetting a password can request a fresh 48-hour code from
-                Rajeev. Choose Activate account to use it.
-              </p>
-            </details>
-          </form>
-        </div>
+        <AppLogin
+          onSignedIn={(data) => {
+            invalidate();
+            setBusy(false);
+            setWorkspace(data);
+            setScreen(landing());
+            open(null);
+            if (fromLibrary)
+              void navigate({ to: "/library", search: { app: undefined }, replace: true });
+          }}
+        />
       ) : (
         <>
           {!sheet && error && (

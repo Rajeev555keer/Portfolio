@@ -98,7 +98,7 @@ function Products({
           <PackArt pack={pack} />
           <strong>
             {pack.name}
-            {pack.published && <small className="hub-pack-tag">{tr(language, "available")}</small>}
+            {pack.published && <small className="hub-pack-tag">{tr(language, pack.page?.sellerOwner ? "sellerLive" : "available")}</small>}
           </strong>
           {pack.page?.sellerName && <small className="ps-market-maker">{tr(language, "by")} {pack.page.sellerName}</small>}
           <span>
@@ -355,7 +355,7 @@ export default function StoreHome({
   const hasSeller = cart.some((p) => p.page?.sellerOwner);
   const sellerPayments = online && sellerCheckoutEnabled;
   const paymentBlocked = cart.some((p) => sellerPaymentBlocked(p, sellerPayments));
-  const saving = promotion
+  const saving = promotion && !paymentBlocked
     ? cart.reduce(
         (sum, p) =>
           sum +
@@ -738,7 +738,9 @@ export default function StoreHome({
           </>
         ) : catalogue ? (
           <>
-            <SmartRecommendations items={(published ?? []).filter(p => marketplace ? !!p.page?.sellerOwner : !p.page?.sellerOwner)} />
+            {(!marketplace || all.items.length > 0) && (
+              <SmartRecommendations items={(published ?? []).filter(p => marketplace ? !!p.page?.sellerOwner : !p.page?.sellerOwner)} />
+            )}
             {marketplace && !all.items.length ? (
               !failed && <section className="rk-hub text-center" role="status">
                 <p>{tr(language, published === null ? "marketLoading" : "marketEmpty")}</p>
@@ -825,14 +827,14 @@ export default function StoreHome({
                 )}
                 <DialogTitle aria-live="polite">{viewing}</DialogTitle>
                 <DialogDescription>
-                  {showCart && paymentBlocked
-                    ? tr(language, "marketCheckoutNotice")
-                    : showCart
-                    ? hasPublished
-                      ? online
-                        ? "Only available products will be charged. Samples are excluded."
-                        : "Order published products via WhatsApp. Samples are for preview only."
-                      : "Preview cart · Confirm pricing and availability with Rajeev."
+                  {showCart
+                    ? cart.length === 0
+                      ? tr(language, "emptyCart")
+                      : paymentBlocked
+                        ? tr(language, "marketCheckoutNotice")
+                        : !hasPublished
+                          ? tr(language, "samplePrices")
+                          : tr(language, online ? "cartOnline" : "cartManual")
                     : detail
                       ? detail.published
                         ? online
@@ -850,9 +852,15 @@ export default function StoreHome({
                     {cart.length === 0 ? (
                       <div className="empty-cart">
                         <ShoppingBag />
-                        <p>{tr(language, "emptyCart")}</p>
-                        <button type="button" className="shop-primary" onClick={() => browse(all)}>
-                          Browse products
+                        <button type="button" className="shop-primary" onClick={() => {
+                          if (marketplace) {
+                            close();
+                            if (!all.items.length) void navigate({ to: "/store" });
+                          } else {
+                            browse(all);
+                          }
+                        }}>
+                          {tr(language, "browseProducts")}
                         </button>
                       </div>
                     ) : (
@@ -868,12 +876,14 @@ export default function StoreHome({
                               <strong>
                                 {pack.name}
                                 {pack.published && (
-                                  <small className="hub-pack-tag">Available</small>
+                                  <small className="hub-pack-tag">
+                                    {tr(language, pack.page?.sellerOwner ? "sellerLive" : "available")}
+                                  </small>
                                 )}
                               </strong>
                               <small>
                                 {pack.includes ? pack.description : software[pack.tools[0]]}
-                                {hasPublished && !paymentBlocked && (pack.published ? " · Available" : " · Sample")}
+                                {hasPublished && !pack.published && " · " + tr(language, "samplePrices")}
                               </small>
                             </span>
                             <b>₹{pack.price}</b>
@@ -970,9 +980,6 @@ export default function StoreHome({
                         >
                           {tr(language, "whatsappCTA")} <ArrowUpRight />
                         </a>}
-                        {paymentBlocked && <button type="button" className="continue-shopping" onClick={close}>
-                          {tr(language, "browseProducts")} <ArrowRight />
-                        </button>}
                         {!hasPublished && (
                           <button
                             type="button"

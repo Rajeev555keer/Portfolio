@@ -118,6 +118,12 @@ export default function SellerOtp({
               ? "थोड़ी देर रुकें, फिर नया OTP मंगाएं।"
               : "Please wait before requesting another OTP.",
           );
+        else if (response.status === 409)
+          setError(
+            hi
+              ? "बदलाव सेव नहीं हुआ। एक मिनट बाद फिर कोशिश करें।"
+              : "We couldn't save the change. Try again in a minute.",
+          );
         else if (response.status === 422 && smsTrial && mobile)
           setError(
             hi
@@ -181,6 +187,10 @@ export default function SellerOtp({
       {challenge ? (
         <p role="status">
           {hi ? "OTP भेजा गया है" : "Code sent to"} <bdi>{contact.trim()}</bdi>
+          <br />
+          {hi
+            ? "इसी पेज पर 10 मिनट के अंदर OTP डालें।"
+            : "Keep this page open and enter the code within 10 minutes."}
         </p>
       ) : (
         <p>

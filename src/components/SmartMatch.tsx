@@ -19,11 +19,14 @@ import {
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { paletteFromImage, type Palette } from "@/lib/reference-look";
-import type { SavedLook } from "@/lib/creator-profile";
+import type { Niche, SavedLook } from "@/lib/creator-profile";
 import { updateProfile, useCreatorProfile } from "@/lib/use-creator-profile";
 import { grades, lookAsset } from "@/lib/color-presets";
 import { maxFiles, neutral, type Adjustments } from "@/lib/smart-lut";
 import type { Match, Reply, Request } from "@/lib/smart-match.worker";
+import { StyleLearning } from "./StyleLearning";
+import { preferredStyle, suggestedMix } from "@/lib/style-learning";
+import { useStyleLearning, recordEdit } from "@/lib/use-style-learning";
 import "../smart-match.css";
 
 type Source = { url: string; video: boolean; local?: boolean };
@@ -74,6 +77,7 @@ export function SmartMatch({
   sampleUrls?: string[];
 }) {
   const t: Text = (en, hi) => (hindi ? hi : en);
+  const niche = useCreatorProfile().filters?.niche ?? "";
   const [source, setSource] = useState<Source | undefined>(() =>
     initial ? { ...initial } : undefined,
   );
@@ -220,6 +224,7 @@ export function SmartMatch({
           {frame && (
             <Editor
               frame={frame}
+              niche={niche}
               files={files}
               t={t}
               video={source.video}
@@ -264,6 +269,7 @@ export function SmartMatch({
         </>
       )}
       {error && <p role="alert">{error}</p>}
+      <StyleLearning t={t} niche={niche} />
       <div className="sm-import">
         <button
           type="button"
@@ -306,15 +312,18 @@ export function SmartMatch({
 }
 
 type Preview = Extract<Reply, { type: "preview" }>;
-type Choice = { match: Match; settings: Adjustments; undo?: Adjustments };
+type Selection = { match: Match; settings: Adjustments; undo?: Adjustments };
+type Choice = Selection & { previous?: Selection };
 function Editor({
   frame,
+  niche,
   files,
   t,
   video,
   reselect,
 }: {
   frame: Frame;
+  niche: Niche | "";
   files: File[];
   t: Text;
   video: boolean;
@@ -332,6 +341,10 @@ function Editor({
   const [rejected, setRejected] = useState<string[]>([]);
   const [failure, setFailure] = useState("");
   const [session, setSession] = useState(0);
+  const learning = useStyleLearning();
+  const [learningError, setLearningError] = useState(false);
+  const recorded = useRef<Frame | null>(null);
+  const afterExport = useRef<(() => void) | null>(null);
   const [reference, setReference] = useState<{ palette: Palette; settings?: Adjustments }>();
 
   useEffect(() => {
@@ -374,6 +387,8 @@ function Editor({
       } else if (data.type === "export") {
         setBusy(false);
         save(data.file, "PreStore-SmartMatch.cube");
+        afterExport.current?.();
+        afterExport.current = null;
       } else if (data.type === "error") setFailure(data.message);
     };
     const pixels = frame.data.slice();
@@ -382,6 +397,7 @@ function Editor({
       [pixels.buffer],
     );
     return () => {
+      afterExport.current = null;
       worker.current = null;
       engine.onmessage = null;
       engine.onerror = null;
@@ -419,7 +435,28 @@ function Editor({
         {t("Comparing 19 strengths per LUT…", "हर LUT को 19 स्तरों पर जाँच रहे हैं…")}
       </div>
     );
-  const { match, settings, undo } = choice;
+  const { match, settings, undo, previous } = choice;
+  const preference = preferredStyle(learning, niche);
+  const personal = preference && list.find((item) => item.id === preference.id);
+  const mix = personal && preference ? suggestedMix(preference, personal.best.strength) : 0;
+  const applied =
+    personal === match &&
+    mix === settings.strength &&
+    !settings.light &&
+    !settings.saturation &&
+    !settings.protect;
+  const record = () => {
+    // A save and a download of the same frame count only once. The frame
+    // identity lives in React and is never hashed, transmitted or persisted.
+    if (!learning?.active || recorded.current === frame) return;
+    const result = recordEdit(niche, {
+      id: match.id,
+      settings,
+      palette: match.id === "reference" ? reference?.palette : undefined,
+    });
+    if (result === "learned") recorded.current = frame;
+    setLearningError(result === "unavailable");
+  };
   function update(next: Choice) {
     ++version.current; // Reject the old preview even before the next effect runs.
     setStats(undefined);
@@ -471,6 +508,7 @@ function Editor({
         disabled={!stats || busy}
         reference={reference?.palette}
         changeReference={setReference}
+        onSaved={record}
         recall={(look) => {
           if (look.palette) {
             setReference({ palette: look.palette, settings: look.settings });
@@ -581,6 +619,52 @@ function Editor({
           </p>
         </div>
       </div>
+      {previous ? (
+        <div className="sm-personal">
+          <span>
+            <Check aria-hidden />
+            {t("Trying your style", "अपनी स्टाइल का प्रीव्यू")}
+          </span>
+          <button type="button" disabled={busy} onClick={() => update(previous)}>
+            <RotateCcw aria-hidden />
+            {t("Undo style", "पिछला लुक")}
+          </button>
+        </div>
+      ) : (
+        personal && (
+          <div className="sm-personal">
+            <span>
+              <Sparkles aria-hidden />
+              {preference?.strength && mix < preference.strength
+                ? t("Your style · adjusted for this shot", "आपकी स्टाइल · शॉट के हिसाब से")
+                : t("Your style", "आपकी स्टाइल")}
+            </span>
+            {applied ? (
+              <span>
+                {personal.name} · {mix}% <Check aria-hidden />
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={!stats || busy}
+                onClick={() =>
+                  update({ match: personal, settings: neutral(mix), previous: choice })
+                }
+              >
+                {t("Try", "आज़माएँ")} {personal.name} · {mix}%
+              </button>
+            )}
+          </div>
+        )
+      )}
+      {learningError && learning?.active && (
+        <p role="alert">
+          {t(
+            "Could not learn from this shot. Check device storage.",
+            "इस शॉट से सीख नहीं पाए। डिवाइस की स्टोरेज जाँचें।",
+          )}
+        </p>
+      )}
       <div className="sm-ranking">
         <div>
           <h3>Fit Check</h3>
@@ -617,6 +701,7 @@ function Editor({
           disabled={!stats || busy}
           onClick={() => {
             setBusy(true);
+            afterExport.current = learning?.active ? record : null;
             worker.current?.postMessage({
               type: "export",
               version: version.current,
@@ -664,6 +749,7 @@ function LookActions({
   disabled,
   reference,
   changeReference,
+  onSaved,
   recall,
 }: {
   choice: Choice;
@@ -671,6 +757,7 @@ function LookActions({
   disabled: boolean;
   reference?: Palette;
   changeReference: (target?: { palette: Palette }) => void;
+  onSaved: () => void;
   recall: (look: SavedLook) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -690,8 +777,10 @@ function LookActions({
     ? t("Reference", "रेफ़रेंस")
     : grades.find((g) => g.id === look?.id)?.name;
   function remember(value?: SavedLook) {
+    const saved = updateProfile({ look: value });
+    if (saved && value) onSaved();
     setError(
-      updateProfile({ look: value })
+      saved
         ? ""
         : t(
             "Device storage unavailable. Check browser settings.",

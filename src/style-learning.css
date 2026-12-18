@@ -1,0 +1,87 @@
+.style-learning {
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  background: var(--card);
+  border-radius: 1rem;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.style-learning summary {
+  display: flex;
+  align-items: center;
+  min-height: 3.1rem;
+  gap: 0.48rem;
+  padding: 0.58rem 0.8rem;
+  cursor: pointer;
+  list-style: none;
+  scroll-margin-bottom: 7rem;
+}
+.style-learning summary::-webkit-details-marker {
+  display: none;
+}
+.style-learning summary span {
+  margin-left: auto;
+  text-align: right;
+  color: var(--sm-ink, var(--primary));
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+.style-learning svg.lucide,
+.sm-personal svg.lucide {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--sm-ink, var(--primary));
+}
+.style-learning[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.style-learning > div {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.12rem 0.8rem 0.75rem;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+.style-learning .style-count {
+  font-weight: 650;
+  color: var(--foreground);
+}
+.style-learning > div > div,
+.sm-personal {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.32rem 0.6rem;
+}
+.style-learning > div button,
+.sm-tool .sm-personal button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.6rem;
+  font-size: 0.76rem;
+  font-weight: 650;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  padding: 0.45rem 0.72rem;
+  color: var(--sm-ink, var(--primary));
+  scroll-margin-block: 1rem 7rem;
+}
+.style-learning summary:focus-visible,
+.style-learning button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.sm-personal {
+  justify-content: space-between;
+  font-size: 0.77rem;
+  color: var(--sm-ink);
+}
+.sm-personal span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  font-weight: 650;
+}

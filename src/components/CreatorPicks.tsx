@@ -10,6 +10,9 @@ import { software, type Pack } from "@/lib/store";
 import { money } from "@/lib/studio";
 import { updateProfile, useCreatorProfile } from "@/lib/use-creator-profile";
 import { WishContext } from "@/lib/wishlist";
+import { StyleLearning } from "./StyleLearning";
+import { preferredStyle } from "@/lib/style-learning";
+import { useStyleLearning } from "@/lib/use-style-learning";
 import "../creator-picks.css";
 
 export function SmartRecommendations({
@@ -27,6 +30,7 @@ export function SmartRecommendations({
   const hi = language === "hi";
   const t = (en: string, hindi: string) => (hi ? hindi : en);
   const profile = useCreatorProfile();
+  const learning = useStyleLearning();
   const wishlist = useContext(WishContext)?.items;
   const [open, setOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
@@ -44,9 +48,10 @@ export function SmartRecommendations({
         filters,
         prompt,
         look,
+        preference: preferredStyle(learning, filters.niche),
         wishlist: wishlist ?? [],
       }),
-    [items, marketplace, filters, prompt, look, wishlist],
+    [items, marketplace, filters, prompt, look, wishlist, learning],
   );
   const empty =
     marketplace && !items.some((p) => p.published && p.page?.sellerOwner && p.page.active === 1);
@@ -71,6 +76,7 @@ export function SmartRecommendations({
 
   function explain(row: (typeof matches)[number]) {
     if (row.similar) return t("Similar to your saved look", "आपके सेव लुक जैसा");
+    if (row.learned) return t("Colours you often use", "आपके पसंदीदा रंग");
     if (row.maker) return t("Creator from your wishlist", "आपकी विशलिस्ट का क्रिएटर");
     if (row.topic) return niches[row.topic][hi ? 1 : 0];
     if (prompt.trim() && !hi && row.why !== "Fits your filters") return row.why;
@@ -176,6 +182,7 @@ export function SmartRecommendations({
             </button>
           )}
         </div>
+        <StyleLearning t={t} niche={niche} />
         {error && (
           <p role="alert">
             {t(

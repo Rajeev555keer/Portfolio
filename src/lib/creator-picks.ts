@@ -1,6 +1,7 @@
 import { freePacks } from "./free-packs.ts";
 import { findPresets, readIntent } from "./preset-finder.ts";
 import { paletteStyle, type Filters, type Niche, type SavedLook } from "./creator-profile.ts";
+import type { Preference } from "./style-learning.ts";
 import type { Pack } from "./store.ts";
 
 const topics: Record<Niche, RegExp> = {
@@ -18,6 +19,7 @@ type Options = {
   prompt: string;
   filters: Filters;
   look?: SavedLook;
+  preference?: Preference;
   marketplace?: boolean;
   wishlist: readonly string[];
 };
@@ -30,7 +32,7 @@ export function lookStyle(look: SavedLook) {
 // built-ins cannot enter the creator shelf. A wishlist adds no new stored data.
 export function creatorPicks(
   items: Pack[],
-  { prompt, filters, look, marketplace, wishlist }: Options,
+  { prompt, filters, look, preference, marketplace, wishlist }: Options,
 ) {
   const unique = new Map<string, Pack>();
   if (!marketplace) for (const pack of freePacks) unique.set(pack.id, pack);
@@ -74,15 +76,30 @@ export function creatorPicks(
       const text = [p.name, p.description, p.kind, p.page?.contents].join(" ");
       // A broad association such as travel -> warm is useful for discovery,
       // but isn't evidence that a seller actually offers a requested colour.
-      const labels = p.grade ? [p.id] : style || requested.length ? readIntent(text).wanted : [];
+      const labels = p.grade
+        ? [p.id]
+        : style || preference || requested.length
+          ? readIntent(text).wanted
+          : [];
       if (requested.length && !requested.some((label) => labels.some((id) => id === label)))
         return [];
       const maker = !!p.page?.sellerId && creators.has(p.page.sellerId) && !saved.has(p.id);
       const topic = filters.niche && topics[filters.niche].test(text) ? filters.niche : undefined;
       const similar = !!style && labels.some((label) => label === style);
+      // Only reorder compatible colour products. An explicit saved look
+      // takes priority over an inferred preference, and search ranks first.
+      const learned =
+        !!preference &&
+        !similar &&
+        p.kind === "LUTs" &&
+        labels.some((label) => label === preference.id);
       const affinity =
-        (maker ? 4 : 0) + (topic ? 3 : 0) + (similar ? 5 : 0) + (p.page?.sellerOwner ? 1 : 0);
-      return [{ ...result, maker, topic, similar, affinity, editor }];
+        (learned ? 3 : 0) +
+        (maker ? 4 : 0) +
+        (topic ? 3 : 0) +
+        (similar ? 5 : 0) +
+        (p.page?.sellerOwner ? 1 : 0);
+      return [{ ...result, maker, topic, similar, learned, affinity, editor }];
     })
     .sort((a, b) => b.score - a.score || b.affinity - a.affinity || a.pack.price - b.pack.price)
     .slice(0, 3);

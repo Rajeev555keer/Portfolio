@@ -1,123 +1,110 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { usePreferences } from "@/lib/app-preferences";
 import {
+  ArrowRight,
   BookOpen,
-  Camera,
   ChevronRight,
-  ScanLine,
   MessageCircle,
-  Play,
   ShieldCheck,
   Sparkles,
-  WandSparkles,
 } from "lucide-react";
+import { usePreferences } from "@/lib/app-preferences";
+import { tr } from "@/lib/prestore-i18n";
+
+declare module "@tanstack/history" {
+  interface HistoryState {
+    fromAIStudio?: boolean;
+  }
+}
+
 export const Route = createFileRoute("/ai-studio")({
   head: () => ({
     meta: [
       { title: "AI Studio | PreStore" },
-      { name: "description", content: "Your AI video editing workspace in PreStore." },
+      {
+        name: "description",
+        content: "Compare looks, get editing help and install presets in PreStore.",
+      },
     ],
   }),
   component: AIStudio,
 });
-const sections = [
-  {
-    title: "Find the right preset",
-    caption: "Describe your look in Hindi, English or Hinglish.",
-    icon: WandSparkles,
-    to: "/finder" as const,
-    search: {},
-  },
-  {
-    title: "Photo & video analysis",
-    caption: "Upload footage and inspect colours on your device.",
-    icon: Camera,
-    to: "/finder" as const,
-    search: {},
-  },
-  {
-    title: "Before / After",
-    caption: "Compare available sample LUTs on your own clip.",
-    icon: Play,
-    to: "/finder" as const,
-    search: {},
-  },
-  {
-    title: "Editing AI Chat",
-    caption: "Ask about editing, colour and common errors.",
-    icon: MessageCircle,
-    to: "/finder" as const,
-    search: { tab: "chat" as const },
-  },
-];
+
 function AIStudio() {
-  const hindi = usePreferences().language === "hi";
+  const { language } = usePreferences();
+  const hi = language === "hi";
+  const tools = [
+    {
+      tab: "chat",
+      icon: MessageCircle,
+      title: hi ? "AI असिस्टेंट" : "AI Assistant",
+      detail: hi
+        ? "एडिटिंग और कलर ग्रेडिंग के बारे में पूछें।"
+        : "Ask about editing, colour or presets.",
+    },
+    {
+      tab: "install",
+      icon: BookOpen,
+      title: hi ? "इंस्टॉलेशन गाइड" : "Installation Guide",
+      detail: hi
+        ? "अपना एडिटर और फ़ाइल चुनकर स्टेप्स देखें।"
+        : "Choose your editor and file type for setup steps.",
+    },
+  ] as const;
   return (
-    <section className="app-page store-home ps-studio">
+    <section
+      className="app-page store-home ps-studio"
+      lang={language}
+      aria-labelledby="studio-title"
+    >
       <header className="ps-studio-head">
-        <span className="ps-kicker">
-          <Sparkles aria-hidden="true" /> YOUR WORKSPACE
-        </span>
-        <h1>AI Studio</h1>
-        <p>One place to find looks, analyse footage and learn editing.</p>
+        <h1 id="studio-title">
+          {tr(language, "navAI")} <Sparkles aria-hidden="true" />
+        </h1>
       </header>
-      <Link className="ps-studio-hero" to="/finder" search={{ tab: "fit" }}>
-        <div>
-          <strong>
-            <ScanLine aria-hidden="true" /> SmartMatch · Fit Check
-          </strong>
+      <nav className="ps-studio-tools" aria-labelledby="studio-title">
+        <Link
+          className="ps-studio-hero"
+          to="/finder"
+          search={{ tab: "fit" }}
+          state={{ fromAIStudio: true }}
+        >
+          <strong>SmartMatch</strong>
           <p>
-            {hindi
-              ? "अपने शॉट पर LUT मिलाएँ, Auto Fix लगाएँ और .cube सेव करें।"
-              : "Compare LUTs on your shot, apply Auto Fix and export a custom .cube."}
+            {hi
+              ? "प्रीसेट खोजें और अपनी फ़ोटो या वीडियो फ़्रेम पर लुक मिलाकर देखें।"
+              : "Find presets and compare looks on a photo or video frame."}
           </p>
-          <small>
-            <ShieldCheck aria-hidden="true" />{" "}
-            {hindi ? "फ़ाइलें इसी डिवाइस पर रहती हैं।" : "Media stays on your device"}
-          </small>
-        </div>
-        <ChevronRight aria-hidden="true" />
-      </Link>
-      <div className="ps-studio-grid">
-        {sections.map(({ title, caption, icon: Icon, to, search }) => (
-          <Link key={title} className="ps-studio-card" to={to} search={search}>
-            <Icon aria-hidden="true" />
-            <strong>{title}</strong>
-            <p>{caption}</p>
+          <span>
+            {hi ? "लुक आज़माएँ" : "Try a look"} <ArrowRight aria-hidden="true" />
+          </span>
+        </Link>
+        {tools.map(({ tab, icon: Icon, title, detail }) => (
+          <Link
+            key={tab}
+            className="ps-studio-card"
+            to="/finder"
+            search={{ tab }}
+            state={{ fromAIStudio: true }}
+          >
+            <span className="ps-studio-icon">
+              <Icon aria-hidden="true" />
+            </span>
+            <div>
+              <strong>{title}</strong>
+              <p>{detail}</p>
+            </div>
             <ChevronRight aria-hidden="true" className="ps-studio-arrow" />
           </Link>
         ))}
+      </nav>
+      <div className="ps-studio-note">
+        <ShieldCheck aria-hidden="true" />
+        <p>
+          {hi
+            ? "फ़ोटो, वीडियो और LUT इसी डिवाइस पर रहते हैं। पेड लुक का प्रीव्यू क्रिएटर की दी गई फ़ाइल से ही मिलता है।"
+            : "Photos, videos and LUTs stay on this device. Paid looks need a preview file from the creator."}
+        </p>
       </div>
-      <section className="ps-tutorials">
-        <h2>
-          <BookOpen aria-hidden="true" /> Easy installation guides
-        </h2>
-        <p>Step-by-step help for your favourite editor.</p>
-        <div className="ps-guide-list">
-          <Link to="/finder" search={{ tab: "install", editor: "cc", format: "pack" }}>
-            CapCut{" "}
-            <span>
-              Pack & template setup <ChevronRight />
-            </span>
-          </Link>
-          <Link to="/finder" search={{ tab: "install", editor: "pr", format: "cube" }}>
-            Premiere Pro{" "}
-            <span>
-              LUTs and presets <ChevronRight />
-            </span>
-          </Link>
-          <Link to="/finder" search={{ tab: "install", editor: "dr", format: "cube" }}>
-            DaVinci Resolve{" "}
-            <span>
-              LUTs and effects <ChevronRight />
-            </span>
-          </Link>
-        </div>
-      </section>
-      <p className="ps-quiet">
-        Paid products need an actual supplier-provided preview file for an exact look. Sample LUT
-        previews are clearly identified.
-      </p>
     </section>
   );
 }

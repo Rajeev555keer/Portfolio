@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useHydrated } from "@tanstack/react-router";
+import { createFileRoute, Link, useHydrated, useLocation } from "@tanstack/react-router";
 import { useState, useEffect, useRef } from "react";
 import {
   ArrowLeft,
@@ -64,6 +64,8 @@ function Finder() {
 function Workspace({ search }: { search: Search }) {
   const hydrated = useHydrated();
   const { language } = usePreferences();
+  const fromStudio = useLocation({ select: (location) => location.state.fromAIStudio });
+  const hi = language === "hi";
   const [openedFit, setOpenedFit] = useState(search.tab === "fit");
   const [tab, setTab] = useState<Tab>(search.tab ?? "find");
   const [packs, setPacks] = useState<Pack[]>(freePacks);
@@ -234,10 +236,22 @@ function Workspace({ search }: { search: Search }) {
   return (
     <section className="app-page rk-hub growth finder" ref={header} inert={!hydrated}>
       <header className="finder-head">
-        <Link aria-label="Back to store" to="/store">
+        <Link
+          aria-label={
+            fromStudio
+              ? hi
+                ? "AI स्टूडियो पर लौटें"
+                : "Back to AI Studio"
+              : hi
+                ? "स्टोर पर लौटें"
+                : "Back to store"
+          }
+          to={fromStudio ? "/ai-studio" : "/store"}
+          replace={fromStudio}
+        >
           <ArrowLeft />
         </Link>
-        <h1>AI Preset Finder</h1>
+        <h1>{hi ? "AI स्टूडियो" : "AI Studio"}</h1>
         <button type="button" aria-label="Reset finder" onClick={reset}>
           <RotateCcw />
         </button>
@@ -250,8 +264,8 @@ function Workspace({ search }: { search: Search }) {
             aria-pressed={tab === value}
             onClick={() => move(value)}
           >
-            <Icon />
-            {title}
+            <Icon aria-hidden="true" />
+            {hi ? { find: "खोजें", fit: "फ़िट चेक", chat: "चैट", install: "सेटअप" }[value] : title}
           </button>
         ))}
       </div>

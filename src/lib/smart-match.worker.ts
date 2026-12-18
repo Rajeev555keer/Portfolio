@@ -1,3 +1,4 @@
+import { referenceLook, type Palette } from "./reference-look.ts";
 import { grades } from "./color-presets.ts";
 import {
   autoFix,
@@ -20,7 +21,7 @@ import {
 
 export type Match = { id: string; name: string; best: Fit; fix: Adjustments };
 export type Request =
-  | { type: "analyse"; pixels: Uint8ClampedArray; files: File[] }
+  | { type: "analyse"; pixels: Uint8ClampedArray; files: File[]; reference?: Palette }
   | { type: "preview"; version: number; id: string; settings: Adjustments }
   | { type: "export"; version: number };
 export type Reply =
@@ -56,6 +57,7 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
         matches.push({ id, name, best, fix: autoFix(best) });
       }
       for (const g of grades) add(g.id, g.name, prepareLook(g));
+      if (data.reference) add("reference", "Reference", referenceLook(subset, data.reference));
       for (const [i, file] of data.files.slice(0, maxFiles).entries()) {
         const name = file.name.slice(0, 64);
         try {

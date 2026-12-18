@@ -147,7 +147,7 @@ export function readIntent(prompt: string) {
     blocked,
     wanted,
     budget,
-    free: /\b(?:free|muft)\b|मुफ्त/.test(brief),
+    free: /\b(?:free|muft)\b|मुफ्त|फ्री/.test(brief),
     editor: detectEditor(prompt),
   };
 }
@@ -166,6 +166,7 @@ export function findPresets(
   free: boolean,
   tone?: Tone,
   scene?: Scene,
+  limit = 3,
 ) {
   const intent = readIntent(prompt);
   const { brief, blocked, wanted, budget } = intent;
@@ -253,5 +254,5 @@ export function findPresets(
       return [{ pack, score, why }];
     })
     .sort((a, b) => b.score - a.score || a.pack.price - b.pack.price)
-    .slice(0, 3);
+    .slice(0, limit);
 }

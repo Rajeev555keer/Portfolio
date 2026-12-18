@@ -531,3 +531,58 @@
   border-color: var(--sm-ink);
   box-shadow: inset 0 0 0 1px var(--sm-ink);
 }
+
+.sm-memory > div {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.sm-tool .sm-memory small,
+.sm-memory .sm-recall {
+  display: flex;
+  align-items: center;
+  color: var(--muted-foreground);
+  font-size: 0.73rem;
+  line-height: 1.45;
+}
+.sm-tool .sm-memory > small {
+  margin-top: 0.45rem;
+}
+.sm-tool .sm-memory button,
+.sm-tool .sm-memory a {
+  font-weight: 650;
+  font-size: 0.77rem;
+  min-height: 2.55rem;
+  border-radius: 1rem;
+  padding: 0.55rem 0.72rem;
+  background: var(--sm-soft);
+  color: var(--sm-ink);
+  display: inline-flex;
+  align-items: center;
+}
+.sm-memory svg.lucide {
+  width: 1rem;
+  height: 1rem;
+}
+:root .app-main .finder .sm-memory .sm-recall :is(button, a) {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--sm-ink);
+  padding: 0.25rem;
+  font-size: 0.74rem;
+}
+.sm-memory .sm-recall > :first-child {
+  margin-right: auto;
+}
+.sm-memory .sm-recall a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sm-looks i[data-id="reference"] {
+  background: linear-gradient(115deg, #dc7344, #bf69cb, #7183e6);
+}
+.sm-looks button:last-child:nth-child(odd) {
+  grid-column: 1/-1;
+}

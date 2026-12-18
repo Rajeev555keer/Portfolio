@@ -71,8 +71,8 @@ function AIStudio() {
           <strong>SmartMatch</strong>
           <p>
             {hi
-              ? "प्रीसेट खोजें और अपनी फ़ोटो या वीडियो फ़्रेम पर लुक मिलाकर देखें।"
-              : "Find presets and compare looks on a photo or video frame."}
+              ? "प्रीसेट आज़माएँ या रेफ़रेंस फ़ोटो के रंग मिलाकर लुक सेव करें।"
+              : "Compare presets, match a reference photo and save your look."}
           </p>
           <span>
             {hi ? "लुक आज़माएँ" : "Try a look"} <ArrowRight aria-hidden="true" />

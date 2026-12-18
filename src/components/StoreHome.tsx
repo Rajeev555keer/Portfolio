@@ -6,7 +6,7 @@ import { WishButton } from "./Wishlist";
 import { WishContext, useWishlist } from "@/lib/wishlist";
 import { freePacks, listingPack } from "@/lib/free-packs";
 import { ProductPage, ShopLinks } from "./ProductPage";
-import { SmartRecommendations } from "./ProductExperience";
+import { SmartRecommendations } from "./CreatorPicks";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -629,11 +629,19 @@ export default function StoreHome({
             <Link to="/marketplace" aria-current={marketplace ? "page" : undefined}><Store /> {tr(language, "sellerMarketplace")}</Link>
           </nav>
         )}
+        {catalogue && !productId && !saved && (
+          <SmartRecommendations
+            items={published ?? []}
+            marketplace={marketplace}
+            loading={published === null && !failed}
+            failed={failed}
+          />
+        )}
         {catalogue && !productId && !saved && <div className="ps-market-entry">
           <div><strong>{tr(language, "sellerEntryTitle")}</strong><p>{tr(language, "sellerEntryDescription")}</p></div>
           <Link to="/seller">{tr(language, "sellerDashboard")} <ArrowRight /></Link>
         </div>}
-        {catalogue && !productId && !saved && <section className="ps-premium-store-intro">
+        {catalogue && !marketplace && !productId && !saved && <section className="ps-premium-store-intro">
           <div className="ps-premium-glow" aria-hidden="true"/><div className="ps-premium-headline"><span><WandSparkles/> {tr(language, "heroEyebrow")}</span>
           <h2>{tr(language, "heroHeadline")} <em>{tr(language, "heroAccent")}</em></h2><p>{tr(language, "heroDescription")}</p>
           <Link to="/ai-studio">{tr(language, "heroCTA")} <ArrowRight/></Link></div>
@@ -737,21 +745,9 @@ export default function StoreHome({
               ))}
           </>
         ) : catalogue ? (
-          <>
-            {(!marketplace || all.items.length > 0) && (
-              <SmartRecommendations items={(published ?? []).filter(p => marketplace ? !!p.page?.sellerOwner : !p.page?.sellerOwner)} />
-            )}
-            {marketplace && !all.items.length ? (
-              !failed && <section className="rk-hub text-center" role="status">
-                <p>{tr(language, published === null ? "marketLoading" : "marketEmpty")}</p>
-                {published !== null && <Link className="hub-secondary" to="/store">
-                  {tr(language,"browseProducts")} <ArrowRight />
-                </Link>}
-              </section>
-            ) : (
-              <ProductCatalogue items={all.items} marketplace={marketplace} cart={cart} open={openPack} add={add} />
-            )}
-          </>
+          (!marketplace || all.items.length > 0) && (
+            <ProductCatalogue items={all.items} marketplace={marketplace} cart={cart} open={openPack} add={add} />
+          )
         ) : (
           <>
             <FeaturedPacks open={openPack} busy={busy} featured={products.slice(0, 4)} />

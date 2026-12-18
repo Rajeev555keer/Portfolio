@@ -116,7 +116,9 @@ export function warmMask(r: number, g: number, b: number) {
   );
 }
 
-function grid(transform: (r: number, g: number, b: number, i: number, rgb: RGB) => void): Cube {
+export function grid(
+  transform: (r: number, g: number, b: number, i: number, rgb: RGB) => void,
+): Cube {
   const size = cubeSize,
     n = size - 1;
   const data = new Float32Array(3 * size ** 3);

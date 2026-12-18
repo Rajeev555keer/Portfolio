@@ -1,0 +1,100 @@
+.creator-picks {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.72rem;
+}
+.creator-picks .ps-premium-section-heading {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.creator-picks .ps-premium-eyebrow {
+  margin-bottom: 0.24rem;
+}
+.creator-picks :is(.pick-links, .pick-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.65rem;
+}
+.creator-picks .pick-links {
+  justify-content: space-between;
+}
+.creator-picks .pick-links a,
+.creator-picks button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.76rem;
+  font-weight: 650;
+  min-height: 2.5rem;
+  color: var(--primary);
+  scroll-margin-block: 1rem 6rem;
+}
+.creator-picks .pick-links a svg,
+.creator-picks button svg {
+  height: 0.95rem;
+  width: 0.95rem;
+}
+.creator-picks button {
+  padding: 0.48rem 0.8rem;
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  border-radius: 2rem;
+}
+.creator-picks .pick-actions button + button {
+  background: transparent;
+  padding-inline: 0;
+}
+.creator-picks button:disabled {
+  opacity: 0.7;
+}
+.creator-picks #pick-settings:not([hidden]) {
+  display: grid;
+  gap: 0.8rem;
+  padding: 0.72rem 0;
+  border-block: 1px solid var(--border);
+}
+.creator-picks .ps-ai-choices {
+  gap: 0.75rem 1rem;
+}
+.creator-picks .ps-ai-choices label:not(.ps-ai-free) {
+  display: grid;
+  flex: 1 1 9rem;
+}
+.creator-picks .ps-ai-choices select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.5rem;
+}
+.creator-picks .ps-ai-free {
+  min-height: 2.65rem;
+  align-self: end;
+}
+.creator-picks .ps-ai-free input {
+  width: 1rem;
+  height: 1rem;
+}
+.creator-picks :is(.ps-ai-result, .ps-ai-result span:nth-child(2)) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.creator-picks .ps-ai-result-symbol img {
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.creator-picks :is(button, select, input, a):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.creator-picks .ps-ai-result {
+  scroll-margin-bottom: 6rem;
+}
+
+:root[data-standalone] .app-main .creator-picks .ps-ai-prompt input[type="search"] {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  border-radius: 0.5rem;
+}

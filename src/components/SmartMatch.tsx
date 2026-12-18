@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeftRight,
   Camera,
+  Bookmark,
+  Palette as PaletteIcon,
   Check,
   ChevronDown,
   CirclePlus,
@@ -15,6 +17,10 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { paletteFromImage, type Palette } from "@/lib/reference-look";
+import type { SavedLook } from "@/lib/creator-profile";
+import { updateProfile, useCreatorProfile } from "@/lib/use-creator-profile";
 import { grades, lookAsset } from "@/lib/color-presets";
 import { maxFiles, neutral, type Adjustments } from "@/lib/smart-lut";
 import type { Match, Reply, Request } from "@/lib/smart-match.worker";
@@ -29,13 +35,13 @@ const errors = {
   decode: "Cannot read this shot. Try a different file or a screenshot.",
   worker: "Could not run the local colour tool. Reopen this page in a recent browser.",
 };
-function capture(el: HTMLImageElement | HTMLVideoElement) {
+function capture(el: HTMLImageElement | HTMLVideoElement, maxEdge = 1080) {
   const [w, h] =
     el instanceof HTMLVideoElement
       ? [el.videoWidth, el.videoHeight]
       : [el.naturalWidth, el.naturalHeight];
   if (!w || !h || w * h > 64000000) throw Error(errors.decode);
-  const scale = Math.min(1, 1080 / Math.max(w, h));
+  const scale = Math.min(1, maxEdge / Math.max(w, h));
   const temp = document.createElement("canvas");
   temp.width = Math.max(1, Math.round(w * scale));
   temp.height = Math.max(1, Math.round(h * scale));
@@ -231,8 +237,8 @@ export function SmartMatch({
             <h2>{t("Find your best LUT", "अपने शॉट के लिए LUT चुनें")}</h2>
             <p>
               {t(
-                "Check colour, light and detail on your shot. Fine-tune the look and take it to your editor.",
-                "अपने शॉट के रंग और रोशनी जाँचें। लुक बदलें और अपने एडिटर के लिए LUT बनाएँ।",
+                "Compare presets or match a reference photo. Save your look and take it to your editor.",
+                "प्रीसेट आज़माएँ या किसी फ़ोटो जैसे रंग पाएँ। अपना लुक सेव करें और LUT बनाएँ।",
               )}
             </p>
             <button type="button" onClick={() => input.current?.click()}>
@@ -326,6 +332,7 @@ function Editor({
   const [rejected, setRejected] = useState<string[]>([]);
   const [failure, setFailure] = useState("");
   const [session, setSession] = useState(0);
+  const [reference, setReference] = useState<{ palette: Palette; settings?: Adjustments }>();
 
   useEffect(() => {
     setStats(undefined);
@@ -351,8 +358,11 @@ function Editor({
       if (data.type === "ranked") {
         setList(data.matches);
         setRejected(data.rejected);
-        const match = data.matches[0];
-        setChoice({ match, settings: neutral(match.best.strength) });
+        const match = data.matches.find((m) => m.id === "reference") ?? data.matches[0];
+        setChoice({
+          match,
+          settings: reference?.settings ?? neutral(reference ? 75 : match.best.strength),
+        });
       } else if (data.type === "preview" && data.version === version.current) {
         const ctx = after.current?.getContext("2d");
         if (!ctx) {
@@ -367,14 +377,17 @@ function Editor({
       } else if (data.type === "error") setFailure(data.message);
     };
     const pixels = frame.data.slice();
-    engine.postMessage({ type: "analyse", pixels, files } satisfies Request, [pixels.buffer]);
+    engine.postMessage(
+      { type: "analyse", pixels, files, reference: reference?.palette } satisfies Request,
+      [pixels.buffer],
+    );
     return () => {
       worker.current = null;
       engine.onmessage = null;
       engine.onerror = null;
       engine.terminate();
     };
-  }, [frame, files, session]);
+  }, [frame, files, session, reference]);
 
   useEffect(() => {
     if (!choice) return;
@@ -452,6 +465,21 @@ function Editor({
           {warning}
         </p>
       ))}
+      <LookActions
+        choice={choice}
+        t={t}
+        disabled={!stats || busy}
+        reference={reference?.palette}
+        changeReference={setReference}
+        recall={(look) => {
+          if (look.palette) {
+            setReference({ palette: look.palette, settings: look.settings });
+          } else {
+            const saved = list.find((m) => m.id === look.id);
+            if (saved) update({ match: saved, settings: look.settings });
+          }
+        }}
+      />
       <div className="sm-work">
         <div className="sm-screen">
           <div
@@ -486,7 +514,7 @@ function Editor({
         <div className="sm-controls">
           <div className="sm-line">
             <div>
-              <h3>{match.name}</h3>
+              <h3>{match.id === "reference" ? t("Reference", "रेफ़रेंस") : match.name}</h3>
               <small role="status">
                 {stats
                   ? t(
@@ -568,7 +596,8 @@ function Editor({
               onClick={() => update({ match: item, settings: neutral(item.best.strength) })}
             >
               <span>
-                {item === match ? <Check /> : <i data-id={item.id} />} {item.name}
+                {item === match ? <Check /> : <i data-id={item.id} />}{" "}
+                {item.id === "reference" ? t("Reference", "रेफ़रेंस") : item.name}
               </span>
               <strong>{item.best.score}%</strong>
             </button>
@@ -576,8 +605,8 @@ function Editor({
         </div>
         <small>
           {t(
-            "Estimated from sampled pixels. Scores reflect light, colour and detail at the suggested mix.",
-            "यह अनुमान चुने हुए पिक्सल की रोशनी, रंग और डिटेल पर आधारित है।",
+            "Fit estimates light, colour and detail at the suggested mix. Reference colours are approximate.",
+            "स्कोर रोशनी, रंग और डिटेल का अनुमान है। रेफ़रेंस के रंग करीब लाने की कोशिश होती है।",
           )}
         </small>
       </div>
@@ -626,5 +655,143 @@ function Editor({
         </small>
       </div>
     </>
+  );
+}
+
+function LookActions({
+  choice,
+  t,
+  disabled,
+  reference,
+  changeReference,
+  recall,
+}: {
+  choice: Choice;
+  t: Text;
+  disabled: boolean;
+  reference?: Palette;
+  changeReference: (target?: { palette: Palette }) => void;
+  recall: (look: SavedLook) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const { look } = useCreatorProfile();
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const id = choice.match.id;
+  const allowed = !id.startsWith("custom-");
+  const current: SavedLook = {
+    id,
+    settings: choice.settings,
+    ...(id === "reference" ? { palette: reference } : {}),
+  };
+  const same = !!look && JSON.stringify(look) === JSON.stringify(current);
+  const busy = loading || disabled;
+  const name = look?.palette
+    ? t("Reference", "रेफ़रेंस")
+    : grades.find((g) => g.id === look?.id)?.name;
+  function remember(value?: SavedLook) {
+    setError(
+      updateProfile({ look: value })
+        ? ""
+        : t(
+            "Device storage unavailable. Check browser settings.",
+            "सेव नहीं हुआ। ब्राउज़र की स्टोरेज सेटिंग देखें।",
+          ),
+    );
+  }
+  async function pick(file: File) {
+    setError("");
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type) || !file.size || file.size > 16 * 1024 * 1024) {
+      setError(t("Use a JPG, PNG or WebP up to 16 MB.", "16 MB तक की JPG, PNG या WebP चुनें।"));
+      return;
+    }
+    setLoading(true);
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      changeReference({ palette: paletteFromImage(capture(img, 256).data) });
+    } catch {
+      setError(
+        t(
+          "Cannot read the colours. Choose another reference photo.",
+          "रंग पढ़ नहीं पाए। दूसरी फ़ोटो चुनें।",
+        ),
+      );
+    } finally {
+      URL.revokeObjectURL(url);
+      setLoading(false);
+    }
+  }
+  return (
+    <div className="sm-memory">
+      <input
+        hidden
+        type="file"
+        ref={input}
+        accept="image/jpeg,image/png,image/webp"
+        aria-label="Reference photo"
+        disabled={busy}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) void pick(f);
+        }}
+      />
+      <div>
+        <button type="button" disabled={busy} onClick={() => input.current?.click()}>
+          {loading ? <LoaderCircle className="animate-spin" /> : <PaletteIcon />}
+          {reference ? t("Change reference", "रेफ़रेंस बदलें") : t("Match reference", "रंग मिलाएँ")}
+        </button>
+        {reference && (
+          <button
+            type="button"
+            aria-label={t("Remove reference", "रेफ़रेंस हटाएँ")}
+            disabled={busy}
+            onClick={() => changeReference()}
+          >
+            <X />
+          </button>
+        )}
+        {allowed && (
+          <button type="button" disabled={busy || same} onClick={() => remember(current)}>
+            {same ? <Check /> : <Bookmark />}
+            {same
+              ? t("Saved", "सेव है")
+              : look
+                ? t("Replace saved look", "सेव लुक बदलें")
+                : t("Save look", "लुक सेव करें")}
+          </button>
+        )}
+      </div>
+      {look ? (
+        <div className="sm-recall">
+          {!same ? (
+            <button type="button" disabled={busy} onClick={() => recall(look)}>
+              {t("Use saved", "सेव लुक लगाएँ")} · {name}
+            </button>
+          ) : (
+            <small>
+              {t("Saved on this device", "इस डिवाइस पर सेव है")} · {name}
+            </small>
+          )}
+          <Link to="/store">{t("See picks", "सुझाव देखें")}</Link>
+          <button type="button" onClick={() => remember()}>
+            {t("Forget", "हटाएँ")}
+          </button>
+        </div>
+      ) : (
+        <small>
+          {allowed
+            ? t(
+                "Save settings on this device for future shots and Store picks.",
+                "अगले शॉट और स्टोर के सुझावों के लिए सेटिंग इसी डिवाइस पर सेव करें।",
+              )
+            : t("Imported LUTs stay in this session.", "अपनी LUT सिर्फ़ इस सेशन में रहेगी।")}
+        </small>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </div>
   );
 }

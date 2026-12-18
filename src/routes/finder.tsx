@@ -29,6 +29,7 @@ import type { ChatMemory } from "@/lib/editing-chat";
 import "../finder.css";
 import { SmartMatch } from "@/components/SmartMatch";
 import { usePreferences } from "@/lib/app-preferences";
+import { useCreatorProfile } from "@/lib/use-creator-profile";
 
 type Tab = "find" | "fit" | "chat" | "install";
 type Search = { tab?: Tab; look?: string; editor?: Tool; format?: string };
@@ -72,18 +73,24 @@ function Workspace({ search }: { search: Search }) {
   const [prompt, setPrompt] = useState("");
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
-  const [tool, setTool] = useState<Tool | "">(search.editor ?? "");
-  const [free, setFree] = useState(false);
+  const { filters } = useCreatorProfile();
+  const intent = readIntent(prompt);
+  const [selectedTool, setTool] = useState<Tool | "" | undefined>(search.editor);
+  const [selectedFree, setFree] = useState<boolean>();
+  const tool = selectedTool ?? intent.editor ?? filters?.editor ?? "";
+  const free = selectedFree ?? filters?.free ?? false;
   const [media, setMedia] = useState<Footage>();
   const [error, setError] = useState("");
   const [vision, setVision] = useState<"ready" | "scanning" | "done" | "error">("ready");
   const [reading, setReading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [look, setLook] = useState<string | undefined>(search.look);
-  const [guide, setGuide] = useState({
-    editor: search.editor ?? "pr",
-    format: formatFor(search.editor ?? "pr", search.format),
-  });
+  const [chosenGuide, setGuide] = useState<{ editor: Tool; format: string }>();
+  const defaultEditor = search.editor || filters?.editor || "pr";
+  const guide = chosenGuide ?? {
+    editor: defaultEditor,
+    format: formatFor(defaultEditor, search.format),
+  };
   const [chatSeed, setChatSeed] = useState<ChatMemory>();
   const [chatKey, setChatKey] = useState(0);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -125,7 +132,6 @@ function Workspace({ search }: { search: Search }) {
     results.find((r) => r.pack.grade)?.pack.grade ??
     grades.find((g) => g.id === media?.analysis.tone.label) ??
     grades[0];
-  const intent = readIntent(prompt);
   const editor = tool || intent.editor;
   const selected = grades.find((g) => g.id === look);
   function move(next: Tab) {

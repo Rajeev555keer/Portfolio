@@ -1,3 +1,4 @@
+import { sellerProfile } from "./seller-profile.ts";
 import { googleAuth, googleOptions, googleStatus } from "./google-auth.ts";
 import { publicProduct, sellerJoins } from "./public-listings.ts";
 import { offeredPass, memberships, passAction, passDownload } from "./memberships.ts";
@@ -85,6 +86,7 @@ function offers(db: DB) {
 }
 
 function state(db: DB, user: User) {
+  const profile = user.role === "client" ? sellerProfile(db, user.id) : null;
   const admin = user.role === "admin";
   const scope = admin ? "" : " WHERE j.client=?";
   const params = admin ? [] : [user.id];
@@ -99,6 +101,7 @@ function state(db: DB, user: User) {
   const connection = gateway(db);
   return {
     user,
+    ...(profile ? { sellerProfile: profile } : {}),
     programmes: { ...offers(db), memberships: memberships(db, user), ...partnerData(db, user) },
     paymentsOnline: connection.enabled,
     ...(admin ? { gateway: connection } : {}),

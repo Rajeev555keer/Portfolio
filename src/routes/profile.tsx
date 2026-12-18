@@ -1,3 +1,5 @@
+import { SellerAvatar } from "@/components/SellerAvatar";
+import { SellerProfileEditor } from "@/components/SellerProfileEditor";
 import { GoogleSignIn } from "@/components/studio/GoogleSignIn";
 import { useState } from "react";
 import { usePreferences } from "@/lib/app-preferences";
@@ -81,11 +83,15 @@ function Profile() {
             ) : (
               <div className="hub-card">
                 <div className="account-heading">
-                  <span className="account-icon">
-                    <UserRound />
-                  </span>
+                  {data.sellerProfile ? (
+                    <SellerAvatar seller={data.sellerProfile} />
+                  ) : (
+                    <span className="account-icon">
+                      <UserRound />
+                    </span>
+                  )}
                   <div>
-                    <h2>{data.user.name}</h2>
+                    <h2>{data.sellerProfile?.brand ?? data.user.name}</h2>
                     <p>{data.user.email}</p>
                   </div>
                 </div>
@@ -97,6 +103,14 @@ function Profile() {
                   <Link className="hub-primary" to="/seller" search={{ app: 1 }}>
                     <Store /> {tr(language, "sellerDashboard")} <ArrowRight />
                   </Link>
+                )}
+                {data.sellerProfile && (
+                  <SellerProfileEditor
+                    key={data.sellerProfile.sellerId}
+                    seller={data.sellerProfile}
+                    disabled={busy}
+                    onSaved={(next) => signedIn({ ...data, sellerProfile: next })}
+                  />
                 )}
                 {data.googleLinked === false && (
                   <GoogleSignIn

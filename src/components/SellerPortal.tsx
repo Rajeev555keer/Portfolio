@@ -1,3 +1,6 @@
+import { SellerAvatar } from "@/components/SellerAvatar";
+import { SellerProfileEditor } from "@/components/SellerProfileEditor";
+import type { SellerProfile } from "@/lib/seller-profile";
 import { GoogleSignIn } from "./studio/GoogleSignIn";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
@@ -11,7 +14,7 @@ import SellerOtp from "./SellerOtp";
 import { SellerInsights, SellerTrustAdmin } from "./SellerTrust";
 import type { SellerDraft } from "@/lib/seller-draft";
 
-type Seller = { sellerId:string; brand:string; bio:string; status:"pending"|"approved"|"rejected"|"suspended"; note:string };
+type Seller = SellerProfile & { status:"pending"|"approved"|"rejected"|"suspended"; note:string };
 type SellerProduct = { id:string; active:number; name:string; description:string; kind:string; tool:string; price:number; status:string; note:string; views30?:number; salesCount?:number };
 type SellerSale = {receipt:string; name:string; gross:number; rate:number; commission:number; sellerAmount:number; status:string; payoutReference:string; settled:number};
 type SellerApplication = { person:string; sellerId:string;brand:string;bio:string;status:string;note:string;email:string;name:string };
@@ -280,8 +283,11 @@ export default function SellerPortal(){
       </form>
     </section>}
     {seller&&<><section className="ps-market-panel">
-      <div className="ps-seller-identity"><div><small>{tr(language,"sellerYourId")}</small><h2>{seller.sellerId}</h2><p>{seller.brand}</p></div>
+      <div className="ps-seller-identity"><div className="ps-shop-heading"><SellerAvatar seller={seller}/><div><h2>{seller.brand}</h2><small>{tr(language,"sellerYourId")} · {seller.sellerId}</small></div></div>
         <span className={"ps-market-status "+(data.user?.canPublish?"approved":seller.status)}>{data.user?.canPublish?tr(language,"sellerVerified"):language==="hi"?({pending:"समीक्षा जारी",approved:"मंज़ूर",rejected:"अस्वीकृत",suspended:"निलंबित"})[seller.status]:fields[seller.status]||seller.status}</span></div>
+      {seller.bio&&<p className="ps-shop-bio">{seller.bio}</p>}
+      <SellerProfileEditor key={seller.sellerId} seller={seller} disabled={busy||aiBusy}
+        onSaved={next=>setData(current=>current?.seller?.sellerId===next.sellerId?{...current,seller:{...current.seller,...next}}:current)}/>
       {seller.note&&<p className="ps-market-note">Admin feedback: {seller.note}</p>}
       {(data.user?.canPublish||seller.status==="pending")&&<p>{tr(language,data.user?.canPublish?"sellerPendingUpload":"sellerPending")}</p>}
       {seller.status==="rejected"&&<p>{tr(language,"sellerRejected")}</p>}

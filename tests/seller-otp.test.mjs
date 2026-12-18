@@ -602,3 +602,119 @@ test("password signup works without payments, retains one account and cannot cla
   assert.equal(restored.user.canPublish, false);
   assert.equal(provider.sent, 0);
 });
+
+// A 160x160 solid-colour baseline JPEG, as produced by the photo cropper.
+const avatar = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh7/wAARCACgAKADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAAAAMH/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AiQG4IgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/9k=";
+function profileEdit({ sellerId, updated }, changes = {}) {
+  return { action: "sellerProfile", sellerId, updated, brand: "New Studio", bio: "LUTs for creators", avatar, ...changes };
+}
+
+test("A seller can save, replace and clear a public profile across app, shop and catalog", async (t) => {
+  fixture(t);
+  const cookie = await login(mobile, "Original Shop");
+  const before = await call(null, cookie);
+  const { sellerId } = before.seller;
+  const shop = "seller=" + sellerId;
+  assert.equal(before.seller.canEdit, true);
+  assert.equal(before.seller.isPublic, false);
+  const edit = profileEdit(before.seller, { brand: "  रंग Studio  ", bio: "  फ़िल्म लुक\nCinematic LUTs " });
+  const saved = await call(edit, cookie);
+  assert.equal(saved.seller.brand, "रंग Studio");
+  assert.equal(saved.seller.bio, "फ़िल्म लुक\nCinematic LUTs");
+  assert.equal(saved.seller.avatar, avatar);
+  assert.equal(saved.seller.status, "pending");
+  assert.equal(saved.seller.sellerId, sellerId);
+  assert.ok(saved.seller.updated > before.seller.updated);
+  assert.deepEqual(saved.user, before.user);
+  await publicPage(shop, 404);
+
+  const app = await (await studio(req(null, cookie, {}, "studio"))).json();
+  assert.equal(app.workspace.sellerProfile.brand, saved.seller.brand);
+  assert.equal(app.workspace.sellerProfile.avatar, avatar);
+  assert.equal(app.workspace.user.name, before.user.name);
+  const published = await call(await prepareListing(cookie), cookie);
+  assert.equal(published.seller.isPublic, true);
+  const next = await call(profileEdit(published.seller), cookie);
+  assert.equal(next.products[0].id, published.product);
+  assert.equal((await catalog()).products[0].sellerName, "New Studio");
+  const page = await publicPage(shop);
+  assert.equal(page.seller.avatar, avatar);
+  assert.equal(page.seller.brand, "New Studio");
+  assert.equal(page.seller.bio, "LUTs for creators");
+  assert.equal(page.seller.reviewStatus, "OTP verified");
+  assert.equal(Object.hasOwn(page.seller, "note"), false);
+  assert.equal(JSON.stringify(page).includes(mobile), false);
+  await call(edit, cookie, 409);
+  assert.equal((await call(null, cookie)).seller.bio, "LUTs for creators");
+  await call(profileEdit(next.seller, { bio: "", avatar: "" }), cookie);
+  const cleared = await publicPage(shop);
+  assert.equal(cleared.seller.bio, "");
+  assert.equal(cleared.seller.avatar, "");
+  await call({ action: "sellerWithdraw", product: published.product }, cookie);
+  assert.equal((await call(null, cookie)).seller.isPublic, false);
+  await publicPage(shop, 404);
+});
+
+test("Seller edits are tied to the signed-in seller and cannot change status or publish privileges", async (t) => {
+  fixture(t);
+  const first = await login(mobile, "First Shop");
+  const second = await login(address, "Second Shop");
+  const { seller, user } = await call(null, first);
+  const other = (await call(null, second)).seller;
+  const edit = profileEdit(seller);
+  await call(edit, "", 401);
+  await call(edit, first, 403, { Origin: "https://other.example.test" });
+  await call(edit, first, 403, { "X-PreStore-Marketplace": "" });
+  await call({ ...edit, updated: other.updated }, second, 409);
+  for (const invalid of [
+    { person: user.id }, { status: "approved" }, { role: "admin" }, { canPublish: true },
+    { brand: "  x " }, { brand: "a".repeat(66) }, { brand: "shop\nname" },
+    { bio: "a".repeat(501) }, { avatar: "https://example.test/image" },
+    { avatar: Buffer.from("<svg/>").toString("base64") }, { avatar: avatar.slice(0, -16) },
+    { avatar: "a".repeat(16004) }
+  ]) await call({ ...edit, ...invalid }, first, 400);
+  const wrongSize = Buffer.from(avatar, "base64");
+  wrongSize.writeUInt16BE(4000, wrongSize.indexOf(Buffer.from([0xff, 0xc0])) + 5);
+  await call({ ...edit, avatar: wrongSize.toString("base64") }, first, 400);
+  assert.deepEqual((await call(null, first)).seller, seller);
+  assert.deepEqual((await call(null, second)).seller, other);
+  for (const status of ["suspended", "rejected"]) {
+    await database(async db => db.prepare("UPDATE sellers SET status=? WHERE person=?").run(status, user.id));
+    assert.equal((await call(null, first)).seller.canEdit, false);
+    await call(edit, first, 403);
+  }
+});
+
+test("Public bio stays separate from the private seller application and editing does not approve it", async (t) => {
+  fixture(t);
+  const cookie = await seed();
+  await database(async db => db.prepare("UPDATE sellers SET sellerId='PS-000000000001'").run());
+  const { seller } = await call(null, cookie);
+  assert.equal(seller.bio, "");
+  const edit = profileEdit(seller, { bio: "My public store", avatar: "" });
+  const saved = await call(edit, cookie);
+  assert.equal(saved.seller.isPublic, false);
+  assert.equal(saved.user.canPublish, false);
+  assert.equal(saved.user.canUpload, false);
+  await publicPage("seller=" + seller.sellerId, 404);
+  await database(async db => {
+    assert.equal(db.prepare("SELECT bio FROM sellers").get().bio, "My bio");
+    db.prepare("UPDATE sellers SET status='approved'").run();
+  });
+  const page = await publicPage("seller=" + seller.sellerId);
+  assert.equal(page.seller.bio, "My public store");
+  await call(profileEdit(saved.seller, { bio: "", avatar: "" }), cookie);
+  assert.equal((await publicPage("seller=" + seller.sellerId)).seller.bio, "");
+});
+
+test("Approved sellers retain their legacy bio until edited, and a suspended account cannot reuse a draft", async (t) => {
+  fixture(t);
+  const cookie = await seed("client", 1, "approved");
+  const { seller } = await call(null, cookie);
+  assert.equal(seller.bio, "My bio");
+  const saved = await call(profileEdit(seller), cookie);
+  assert.equal(saved.user.canPublish, false);
+  assert.equal(saved.user.canUpload, true);
+  await database(async db => db.prepare("UPDATE sellers SET status='suspended'").run());
+  await call(profileEdit(saved.seller), cookie, 403);
+});

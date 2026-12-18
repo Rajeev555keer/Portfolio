@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { head, issueSignedToken, presignUrl, getDownloadUrl } from "@vercel/blob";
 import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
+import { editSellerProfile, sellerProfile } from "./seller-profile.ts";
 import { googleOptions } from "./google-auth.ts";
 import { otpChannels, sellerOtp, sellerSession } from "./seller-otp.ts";
 import { database, StudioError, type DB } from "./studio-db.ts";
@@ -44,7 +45,7 @@ export function reverseSellerSale(db: DB, receipt: string) {
   db.prepare("UPDATE seller_sales SET status='refunded' WHERE receipt=?").run(receipt);
 }
 function sellerData(db: DB, user: User) {
-  const seller = db.prepare("SELECT sellerId,brand,bio,status,created,updated,note FROM sellers WHERE person=?").get(user.id);
+  const seller = sellerProfile(db, user.id);
   const verification = seller ? db.prepare("SELECT businessType,status,note,submitted,verifiedAt FROM seller_verification WHERE seller=?").get(user.id) ?? null : null;
   const analytics = seller ? db.prepare(
     "SELECT COUNT(DISTINCT sp.product) AS products," +
@@ -186,11 +187,17 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
         .run(user.id,sellerId,brand || "Creator " + sellerId.slice(-6),now,now);
       return {};
     }
+    case "sellerProfile": {
+      check(user.role==="client","Seller account required.",403);
+      editSellerProfile(db,user.id,b);
+      return {};
+    }
     case "sellerApply": {
       check(user.role==="client","Please create a customer account to become a seller.",403);
       const v=z.object({brand:z.string().trim().min(3).max(65),bio:z.string().trim().min(20).max(500),rights:z.literal(true)}).parse(b);
       const existing=db.prepare("SELECT status FROM sellers WHERE person=?").get(user.id);
       check(!existing || existing.status==="rejected","Seller application is already submitted.",409);
+      if(existing) db.prepare("DELETE FROM seller_profiles WHERE person=?").run(user.id);
       // Re-applications after an owner rejection still require explicit approval.
       if(existing) db.prepare("INSERT INTO seller_otp_access(person,restricted) VALUES(?,1) ON CONFLICT(person) DO UPDATE SET restricted=1").run(user.id);
       if(existing) db.prepare("UPDATE sellers SET brand=?,bio=?,status='pending',note='',updated=? WHERE person=?")

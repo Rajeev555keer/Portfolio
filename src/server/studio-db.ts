@@ -115,6 +115,10 @@ CREATE TABLE IF NOT EXISTS sellers(
   brand TEXT NOT NULL, bio TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected','suspended')),
   created INTEGER NOT NULL, updated INTEGER NOT NULL, note TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS seller_profiles(
+ person TEXT PRIMARY KEY REFERENCES sellers(person) ON DELETE CASCADE,
+ bio TEXT NOT NULL, avatar TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS seller_uploads(
   path TEXT PRIMARY KEY, seller TEXT NOT NULL REFERENCES users(id), created INTEGER NOT NULL
 );

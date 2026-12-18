@@ -101,6 +101,7 @@ export type Checkout = {
 export type PaymentState = "pending" | "authorized" | "paid" | "refunded" | "review";
 export type Workspace = {
   googleLinked?: boolean;
+  sellerProfile?: import("./seller-profile").SellerProfile;
   programmes: import("./programmes").Programmes;
   paymentsOnline: boolean;
   gateway?: { enabled: boolean; hint: string; webhook: boolean; lastCapture: number | null };

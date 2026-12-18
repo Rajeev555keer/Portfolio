@@ -1,3 +1,4 @@
+import { profileFields, profileJoin } from "./seller-profile.ts";
 import { publicProduct, publicSeller as visibleSeller, sellerJoins } from "./public-listings.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -46,7 +47,7 @@ function isPublished(db: DB, product: string) {
 }
 function publicSeller(db: DB, code: string) {
   const seller = db.prepare(
-    "SELECT s.person,s.sellerId,s.brand,s.bio,s.created,s.status FROM sellers s " +
+    `SELECT s.person,${profileFields},s.created,s.status FROM sellers s ${profileJoin} ` +
     `WHERE s.sellerId=? AND ${visibleSeller}`
   ).get(code);
   check(seller, "Creator shop is unavailable.", 404);
@@ -63,7 +64,7 @@ function publicSeller(db: DB, code: string) {
   // A private application alone should never expose a new creator profile.
   const reviewed = seller.status === "approved";
   check(reviewed || products.length, "Creator shop is unavailable.", 404);
-  return { seller: { sellerId:seller.sellerId, brand:seller.brand, bio:reviewed?seller.bio:"", joined:seller.created, reviewStatus:reviewed?"PreStore seller":"OTP verified" }, products };
+  return { seller: { sellerId:seller.sellerId, brand:seller.brand, bio:seller.bio, avatar:seller.avatar, joined:seller.created, reviewStatus:reviewed?"PreStore seller":"OTP verified" }, products };
 }
 function moderationQueue(db: DB) {
   return db.prepare(

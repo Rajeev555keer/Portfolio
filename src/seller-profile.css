@@ -1,0 +1,76 @@
+.ps-shop-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3.4rem;
+  aspect-ratio: 1;
+  border-radius: 1rem;
+  overflow: hidden;
+  color: #fff;
+  background: linear-gradient(135deg, #8558e7, #4932ad);
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+.ps-shop-avatar img { width: 100%; height: 100%; object-fit: cover }
+.ps-creator-avatar .ps-shop-avatar { width: 100%; height: 100%; border-radius: inherit; font-size: 1.5rem }
+.ps-shop-heading, .ps-profile-preview { display: flex; align-items: center; gap: .8rem; min-width: 0 }
+.ps-shop-heading > div, .account-heading > div, .ps-profile-preview > div { min-width: 0; overflow-wrap: anywhere }
+.ps-shop-heading h2, .ps-creator-profile h1, .ps-creator-products h2 { overflow-wrap: anywhere; min-width: 0 }
+.ps-shop-bio { white-space: pre-wrap; overflow-wrap: anywhere }
+.ps-profile-actions, .ps-photo-controls { display: flex; flex-wrap: wrap; gap: .5rem }
+.ps-profile-actions > button, .ps-profile-actions > a, .ps-photo-controls button, .ps-profile-dialog footer button, .ps-profile-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  min-height: 2.8rem;
+  padding: .55rem .86rem;
+  border: 1px solid var(--border);
+  border-radius: .85rem;
+  font-size: .85rem;
+  line-height: 1.3;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ps-profile-actions svg { width: 1.05rem; height: 1.05rem; flex: none }
+.ps-profile-actions > button, .ps-photo-controls button:first-of-type {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 9%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 28%, transparent);
+}
+.ps-profile-actions > span { display: flex; align-items: center; gap: .35rem; flex-basis: 100%; font-size: .85rem; color: var(--primary) }
+.ps-profile-actions button:disabled { cursor: default; opacity: .55 }
+.ps-profile-actions :is(a, button, textarea, input):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px }
+body:has(.ps-profile-dialog[open]) { overflow: hidden }
+.ps-profile-dialog {
+  margin: auto;
+  padding: 0;
+  width: min(29rem, calc(100% - 1.5rem));
+  max-height: 90vh;
+  max-height: 90dvh;
+  overscroll-behavior: contain;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1.45rem;
+  box-shadow: 0 1.6rem 5rem #07021b44;
+}
+.ps-profile-dialog::backdrop { background: #09051b9c; backdrop-filter: blur(6px) }
+.ps-profile-dialog .ps-market-form { padding: 1rem 1.2rem 1.2rem; gap: .85rem; grid-template-columns: minmax(0,1fr) }
+.ps-profile-dialog header, .ps-profile-dialog label > span { display: flex; justify-content: space-between; align-items: center; gap: .5rem }
+.ps-profile-dialog header h2 { font-size: 1.13rem; font-weight: 780 }
+.ps-profile-close { padding: 0; width: 2.8rem; flex: none; border-radius: 50% }
+.ps-profile-preview { padding: .85rem; border-radius: 1rem; background: linear-gradient(115deg, #9467fc27, #697ffc10) }
+.ps-profile-preview .ps-shop-avatar { width: 4.2rem; border-radius: 1.2rem; font-size: 1.35rem }
+.ps-profile-dialog .ps-market-form :is(input, textarea) { font-size: 1rem; font-weight: 450; border-color: var(--input); border-radius: .85rem }
+.ps-profile-dialog .ps-market-form label { font-size: .86rem; gap: .4rem }
+.ps-profile-dialog small, .ps-profile-dialog p { display: block; color: var(--muted-foreground); font-size: .8rem; line-height: 1.5; font-weight: 450 }
+.ps-profile-dialog p[role="alert"] { color: var(--destructive) }
+.ps-profile-dialog footer { display: grid; grid-template-columns: 1fr 1.6fr; gap: .6rem }
+.ps-profile-dialog footer button { min-height: 3rem; padding-inline: .4rem }
+@media (max-width: 480px) {
+  .ps-profile-dialog { margin: auto auto 0; width: 100%; max-width: 100%; border-radius: 1.35rem 1.35rem 0 0 }
+  .ps-profile-dialog .ps-market-form { padding: .75rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px)); gap: .75rem }
+  .ps-profile-actions > :is(a,button) { flex: 1 1 auto }
+  .ps-photo-controls button { padding-inline: .65rem }
+}

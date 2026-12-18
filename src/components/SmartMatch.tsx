@@ -1,0 +1,630 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowLeftRight,
+  Camera,
+  Check,
+  ChevronDown,
+  CirclePlus,
+  Download,
+  FilePlus2,
+  ImagePlus,
+  LoaderCircle,
+  MoveHorizontal,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { grades, lookAsset } from "@/lib/color-presets";
+import { maxFiles, neutral, type Adjustments } from "@/lib/smart-lut";
+import type { Match, Reply, Request } from "@/lib/smart-match.worker";
+import "../smart-match.css";
+
+type Source = { url: string; video: boolean; local?: boolean };
+type Frame = ImageData;
+type Text = (english: string, hindi: string) => string;
+const samples = ["Sunset", "Snow", "Night"];
+const errors = {
+  media: "Choose a JPG, PNG or WebP up to 16 MB, or an MP4, WebM or MOV up to 512 MB.",
+  decode: "Cannot read this shot. Try a different file or a screenshot.",
+  worker: "Could not run the local colour tool. Reopen this page in a recent browser.",
+};
+function capture(el: HTMLImageElement | HTMLVideoElement) {
+  const [w, h] =
+    el instanceof HTMLVideoElement
+      ? [el.videoWidth, el.videoHeight]
+      : [el.naturalWidth, el.naturalHeight];
+  if (!w || !h || w * h > 64000000) throw Error(errors.decode);
+  const scale = Math.min(1, 1080 / Math.max(w, h));
+  const temp = document.createElement("canvas");
+  temp.width = Math.max(1, Math.round(w * scale));
+  temp.height = Math.max(1, Math.round(h * scale));
+  const ctx = temp.getContext("2d");
+  if (!ctx) throw Error(errors.decode);
+  ctx.drawImage(el, 0, 0, temp.width, temp.height);
+  return ctx.getImageData(0, 0, temp.width, temp.height);
+}
+
+function save(file: Blob, name: string) {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+export function SmartMatch({
+  initial,
+  hindi = false,
+  visible = true,
+  sampleUrls = grades.map((g) => lookAsset(g)),
+}: {
+  initial?: { url: string; video: boolean };
+  hindi?: boolean;
+  visible?: boolean;
+  sampleUrls?: string[];
+}) {
+  const t: Text = (en, hi) => (hindi ? hi : en);
+  const [source, setSource] = useState<Source | undefined>(() =>
+    initial ? { ...initial } : undefined,
+  );
+  const [frame, setFrame] = useState<Frame>();
+  const [files, setFiles] = useState<File[]>([]);
+  const [error, setError] = useState("");
+  const [canGrab, setCanGrab] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const movie = useRef<HTMLVideoElement>(null);
+  const cubeInput = useRef<HTMLInputElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(
+    () => () => {
+      if (source?.local) URL.revokeObjectURL(source.url);
+    },
+    [source],
+  );
+  useEffect(() => {
+    if (!visible) movie.current?.pause();
+  }, [visible]);
+  function change(next?: Source) {
+    setError("");
+    setFrame(undefined);
+    setCanGrab(false);
+    setSource(next);
+    top.current?.scrollIntoView({ block: "nearest" });
+  }
+  function select(file: File) {
+    const video = /^video\/(mp4|webm|quicktime|x-m4v)$/.test(file.type);
+    if (
+      (!video && !/^image\/(jpeg|png|webp)$/.test(file.type)) ||
+      !file.size ||
+      file.size > (video ? 512 : 16) * 1024 * 1024
+    ) {
+      setError(errors.media);
+      return;
+    }
+    change({
+      url: URL.createObjectURL(file),
+      video,
+      local: true,
+    });
+  }
+  function take(el: HTMLImageElement | HTMLVideoElement) {
+    try {
+      setFrame(capture(el));
+      setError("");
+    } catch {
+      setError(errors.decode);
+    }
+  }
+  return (
+    <div className="sm-tool" ref={top}>
+      <input
+        ref={input}
+        type="file"
+        hidden
+        aria-label="SmartMatch media"
+        accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime,video/x-m4v"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) select(f);
+        }}
+      />
+      <input
+        ref={cubeInput}
+        type="file"
+        hidden
+        multiple
+        accept=".cube"
+        aria-label="Import 3D LUTs"
+        onChange={(e) => {
+          const list = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          if (!list.length) return;
+          if (list.length + files.length > maxFiles) {
+            setError(t("Import up to four local LUTs at a time.", "एक बार में चार तक LUT चुनें।"));
+            return;
+          }
+          setError("");
+          setFiles([...files, ...list]);
+        }}
+      />
+      {source ? (
+        <>
+          <div className="sm-bar">
+            <h2>SmartMatch</h2>
+            <button type="button" onClick={() => input.current?.click()}>
+              <ArrowLeftRight />
+              {t("Replace", "बदलें")}
+            </button>
+            <button type="button" aria-label="Remove shot" onClick={() => change()}>
+              <X />
+            </button>
+          </div>
+          {!frame &&
+            (source.video ? (
+              <div className="sm-movie">
+                <video
+                  key={source.url}
+                  controls
+                  playsInline
+                  muted
+                  src={source.url}
+                  ref={movie}
+                  preload="auto"
+                  onLoadedData={() => setCanGrab(true)}
+                  onSeeking={() => setCanGrab(false)}
+                  onSeeked={() => setCanGrab(true)}
+                  onError={() => setError(errors.decode)}
+                />
+                <p>
+                  {t(
+                    "Pause on a frame to check its colours.",
+                    "रंग जाँचने के लिए वीडियो को किसी फ़्रेम पर रोकें।",
+                  )}
+                </p>
+                <button
+                  className="sm-main"
+                  type="button"
+                  disabled={!canGrab}
+                  onClick={() => {
+                    if (movie.current) {
+                      movie.current.pause();
+                      take(movie.current);
+                    }
+                  }}
+                >
+                  <Camera />
+                  {t("Use this frame", "यह फ़्रेम चुनें")}
+                </button>
+              </div>
+            ) : (
+              <img
+                key={source.url}
+                hidden
+                src={source.url}
+                alt=""
+                onLoad={(e) => take(e.currentTarget)}
+                onError={() => setError(errors.decode)}
+              />
+            ))}
+          {frame && (
+            <Editor
+              frame={frame}
+              files={files}
+              t={t}
+              video={source.video}
+              reselect={() => setFrame(undefined)}
+            />
+          )}
+        </>
+      ) : (
+        <>
+          <div className="sm-hero">
+            <img src={sampleUrls[0]} alt="" />
+            <div className="sm-label">
+              <Sparkles /> SmartMatch
+            </div>
+            <h2>{t("Find your best LUT", "अपने शॉट के लिए LUT चुनें")}</h2>
+            <p>
+              {t(
+                "Check colour, light and detail on your shot. Fine-tune the look and take it to your editor.",
+                "अपने शॉट के रंग और रोशनी जाँचें। लुक बदलें और अपने एडिटर के लिए LUT बनाएँ।",
+              )}
+            </p>
+            <button type="button" onClick={() => input.current?.click()}>
+              <ImagePlus />
+              {t("Choose photo or video", "फ़ोटो या वीडियो चुनें")}
+            </button>
+          </div>
+          <div className="sm-samples">
+            <h3>{t("Try a sample shot", "सैंपल पर आज़माएँ")}</h3>
+            <div>
+              {samples.map((name, i) => (
+                <button
+                  type="button"
+                  key={name}
+                  onClick={() => change({ url: sampleUrls[i], video: false })}
+                >
+                  <img alt="" src={sampleUrls[i]} style={{ objectPosition: grades[i].focus }} />
+                  <span>{name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <div className="sm-import">
+        <button
+          type="button"
+          disabled={files.length === maxFiles}
+          onClick={() => cubeInput.current?.click()}
+        >
+          <FilePlus2 />
+          {t("Import .cube", "अपना .cube जोड़ें")}
+        </button>
+        <small>
+          {t(
+            "4 free looks included. Add up to 4 local 3D LUTs, 16 MB each.",
+            "4 फ़्री लुक के साथ 4 निजी 3D LUT जोड़ें। हर फ़ाइल 16 MB तक।",
+          )}
+        </small>
+        {files.length > 0 && (
+          <div>
+            {files.map((f, i) => (
+              <button
+                type="button"
+                key={i}
+                onClick={() => {
+                  setError("");
+                  setFiles(files.filter((_, index) => index !== i));
+                }}
+              >
+                {f.name.slice(0, 48)}
+                <X />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <p className="sm-privacy">
+        <ShieldCheck />
+        {t("Your media and LUTs stay on this device.", "आपकी फ़ाइलें इसी डिवाइस पर रहती हैं।")}
+      </p>
+    </div>
+  );
+}
+
+type Preview = Extract<Reply, { type: "preview" }>;
+type Choice = { match: Match; settings: Adjustments; undo?: Adjustments };
+function Editor({
+  frame,
+  files,
+  t,
+  video,
+  reselect,
+}: {
+  frame: Frame;
+  files: File[];
+  t: Text;
+  video: boolean;
+  reselect: () => void;
+}) {
+  const before = useRef<HTMLCanvasElement>(null);
+  const after = useRef<HTMLCanvasElement>(null);
+  const worker = useRef<Worker | null>(null);
+  const version = useRef(0);
+  const [list, setList] = useState<Match[]>([]);
+  const [choice, setChoice] = useState<Choice>();
+  const [stats, setStats] = useState<Preview["stats"]>();
+  const [cut, setCut] = useState(50);
+  const [busy, setBusy] = useState(false);
+  const [rejected, setRejected] = useState<string[]>([]);
+  const [failure, setFailure] = useState("");
+  const [session, setSession] = useState(0);
+
+  useEffect(() => {
+    setStats(undefined);
+    setChoice(undefined);
+    setList([]);
+    setBusy(false);
+    setFailure("");
+    setRejected([]);
+
+    let engine: Worker;
+    try {
+      engine = new Worker(new URL("../lib/smart-match.worker.ts", import.meta.url), {
+        type: "module",
+      });
+    } catch {
+      setFailure(errors.worker);
+      return;
+    }
+    worker.current = engine;
+    engine.onerror = () => setFailure(errors.worker);
+    engine.onmessage = ({ data }: MessageEvent<Reply>) => {
+      if (worker.current !== engine) return;
+      if (data.type === "ranked") {
+        setList(data.matches);
+        setRejected(data.rejected);
+        const match = data.matches[0];
+        setChoice({ match, settings: neutral(match.best.strength) });
+      } else if (data.type === "preview" && data.version === version.current) {
+        const ctx = after.current?.getContext("2d");
+        if (!ctx) {
+          setFailure(errors.decode);
+          return;
+        }
+        ctx.putImageData(new ImageData(data.pixels, frame.width, frame.height), 0, 0);
+        setStats(data.stats);
+      } else if (data.type === "export") {
+        setBusy(false);
+        save(data.file, "PreStore-SmartMatch.cube");
+      } else if (data.type === "error") setFailure(data.message);
+    };
+    const pixels = frame.data.slice();
+    engine.postMessage({ type: "analyse", pixels, files } satisfies Request, [pixels.buffer]);
+    return () => {
+      worker.current = null;
+      engine.onmessage = null;
+      engine.onerror = null;
+      engine.terminate();
+    };
+  }, [frame, files, session]);
+
+  useEffect(() => {
+    if (!choice) return;
+    before.current?.getContext("2d")?.putImageData(frame, 0, 0);
+    const job: Request = {
+      type: "preview",
+      version: version.current,
+      id: choice.match.id,
+      settings: choice.settings,
+    };
+    const timer = setTimeout(() => worker.current?.postMessage(job), 45);
+    return () => clearTimeout(timer);
+  }, [choice, frame]);
+
+  if (failure)
+    return (
+      <div role="alert">
+        {failure}
+        <button type="button" onClick={() => setSession((n) => n + 1)}>
+          <RotateCcw />
+          Retry
+        </button>
+      </div>
+    );
+  if (!choice)
+    return (
+      <div className="sm-busy" role="status">
+        <LoaderCircle className="animate-spin" />
+        {t("Comparing 19 strengths per LUT…", "हर LUT को 19 स्तरों पर जाँच रहे हैं…")}
+      </div>
+    );
+  const { match, settings, undo } = choice;
+  function update(next: Choice) {
+    ++version.current; // Reject the old preview even before the next effect runs.
+    setStats(undefined);
+    setChoice(next);
+  }
+  const ranges = [
+    ["strength", t("Strength", "तीव्रता"), 0, 100],
+    ["light", t("Midtones", "रोशनी"), -22, 22],
+    ["saturation", t("Saturation", "रंग"), -50, 50],
+    ["protect", t("Skin protection", "त्वचा के रंग की सुरक्षा"), 0, 100],
+  ] as const;
+  function slider([key, label, min, max]: (typeof ranges)[number]) {
+    return (
+      <label key={key} className="sm-range">
+        {label}
+        <input
+          type="range"
+          min={min}
+          max={max}
+          disabled={busy}
+          value={settings[key]}
+          aria-label={label}
+          onChange={(e) => update({ match, settings: { ...settings, [key]: +e.target.value } })}
+        />
+        <b>{settings[key]}%</b>
+      </label>
+    );
+  }
+  const fixed = match.fix;
+  const fixes = [
+    fixed.light > 0
+      ? t("lift midtones", "रोशनी बढ़ाएँ")
+      : fixed.light < 0
+        ? t("lower midtones", "रोशनी घटाएँ")
+        : "",
+    fixed.saturation < 0 ? t("soften colour", "रंग हल्के करें") : "",
+    fixed.protect > 0 ? t("protect skin tones", "त्वचा के रंग बचाएँ") : "",
+  ].filter(Boolean);
+  return (
+    <>
+      {rejected.map((warning, i) => (
+        <p role="alert" key={i}>
+          {warning}
+        </p>
+      ))}
+      <div className="sm-work">
+        <div className="sm-screen">
+          <div
+            className="sm-frame"
+            style={{
+              aspectRatio: frame.width + "/" + frame.height,
+              width: "min(100%, " + (frame.width / frame.height) * 43 + "svh)",
+            }}
+          >
+            <canvas ref={before} width={frame.width} height={frame.height} />
+            <canvas
+              ref={after}
+              width={frame.width}
+              height={frame.height}
+              style={{ clipPath: "inset(0 0 0 " + cut + "%)" }}
+            />
+            {cut > 25 && <span>{t("Before", "पहले")}</span>}
+            {cut < 75 && <span className="sm-right">{t("After", "बाद में")}</span>}
+            <i style={{ left: cut + "%" }}>
+              <MoveHorizontal />
+            </i>
+            <input
+              type="range"
+              aria-label="Compare before and after"
+              value={cut}
+              min={0}
+              max={100}
+              onChange={(e) => setCut(+e.target.value)}
+            />
+          </div>
+        </div>
+        <div className="sm-controls">
+          <div className="sm-line">
+            <div>
+              <h3>{match.name}</h3>
+              <small role="status">
+                {stats
+                  ? t(
+                      stats.score +
+                        "% fit · " +
+                        (100 * stats.clipping).toFixed(1) +
+                        "% new clipping",
+                      stats.score +
+                        "% मेल · " +
+                        (100 * stats.clipping).toFixed(1) +
+                        "% नई क्लिपिंग",
+                    )
+                  : t("Updating…", "बदल रहे हैं…")}
+              </small>
+            </div>
+            <button
+              type="button"
+              aria-pressed={!!undo}
+              disabled={busy}
+              onClick={() => {
+                update(
+                  undo ? { match, settings: undo } : { match, settings: fixed, undo: settings },
+                );
+              }}
+            >
+              {undo ? (
+                <>
+                  <RotateCcw />
+                  {t("Undo", "वापस")}
+                </>
+              ) : (
+                <>
+                  <Sparkles />
+                  Auto Fix
+                </>
+              )}
+            </button>
+          </div>
+          {slider(ranges[0])}
+          <details className="sm-fine">
+            <summary>
+              {t("Fine-tune", "और बदलाव")}
+              <ChevronDown />
+            </summary>
+            {ranges.slice(1).map(slider)}
+            <p>
+              {t(
+                "Skin protection reduces tint on warm colours, including similar backgrounds. It does not detect faces.",
+                "त्वचा जैसे गर्म रंगों पर असर कम होता है। इसमें बैकग्राउंड भी आ सकता है। चेहरे की पहचान नहीं होती।",
+              )}
+            </p>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => update({ match, settings: neutral(match.best.strength) })}
+            >
+              <RotateCcw />
+              {t("Reset adjustments", "बदलाव हटाएँ")}
+            </button>
+          </details>
+          <p className="sm-advice">
+            {undo ? t("Auto Fix applied", "Auto Fix लगा है") : "Auto Fix"} · {match.best.strength}%
+            {fixes.length ? " · " + fixes.join(", ") : t(" recommended mix", " सुझाया गया स्तर")}
+          </p>
+        </div>
+      </div>
+      <div className="sm-ranking">
+        <div>
+          <h3>Fit Check</h3>
+          <small>{t("Best of 19 strengths", "19 स्तरों में सबसे अच्छा")}</small>
+        </div>
+        <div className="sm-looks">
+          {list.map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              aria-pressed={item === match}
+              disabled={busy}
+              onClick={() => update({ match: item, settings: neutral(item.best.strength) })}
+            >
+              <span>
+                {item === match ? <Check /> : <i data-id={item.id} />} {item.name}
+              </span>
+              <strong>{item.best.score}%</strong>
+            </button>
+          ))}
+        </div>
+        <small>
+          {t(
+            "Estimated from sampled pixels. Scores reflect light, colour and detail at the suggested mix.",
+            "यह अनुमान चुने हुए पिक्सल की रोशनी, रंग और डिटेल पर आधारित है।",
+          )}
+        </small>
+      </div>
+      <div className="sm-output">
+        <button
+          type="button"
+          className="sm-main"
+          disabled={!stats || busy}
+          onClick={() => {
+            setBusy(true);
+            worker.current?.postMessage({
+              type: "export",
+              version: version.current,
+            } satisfies Request);
+          }}
+        >
+          <Download />
+          {busy ? t("Preparing…", "तैयार हो रहा है…") : t("Download .cube", ".cube डाउनलोड करें")}
+        </button>
+        <div>
+          <button
+            type="button"
+            disabled={!stats || busy}
+            onClick={() =>
+              after.current?.toBlob((blob) => {
+                if (blob) save(blob, "PreStore-preview.png");
+                else setFailure(errors.decode);
+              })
+            }
+          >
+            <Camera />
+            {t("Save preview", "प्रीव्यू सेव करें")}
+          </button>
+          {video && (
+            <button type="button" disabled={busy} onClick={reselect}>
+              <CirclePlus />
+              {t("New frame", "दूसरा फ़्रेम")}
+            </button>
+          )}
+        </div>
+        <small>
+          {t(
+            "33-point SDR LUT · Apply at 100% in your editor. The mix is already included.",
+            "33-पॉइंट SDR LUT को एडिटर में 100% पर लगाएँ। चुनी गई तीव्रता फ़ाइल में शामिल है।",
+          )}
+        </small>
+      </div>
+    </>
+  );
+}

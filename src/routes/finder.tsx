@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   Sparkles,
   SlidersHorizontal,
+  ScanLine,
   MessageCircle,
   BookOpen,
   ImagePlus,
@@ -26,12 +27,14 @@ import { inspectFile, type Footage } from "@/lib/footage";
 import { formatFor } from "@/lib/install-guide";
 import type { ChatMemory } from "@/lib/editing-chat";
 import "../finder.css";
+import { SmartMatch } from "@/components/SmartMatch";
+import { usePreferences } from "@/lib/app-preferences";
 
-type Tab = "find" | "chat" | "install";
+type Tab = "find" | "fit" | "chat" | "install";
 type Search = { tab?: Tab; look?: string; editor?: Tool; format?: string };
 export const Route = createFileRoute("/finder")({
   validateSearch: (s: Record<string, unknown>): Search => ({
-    tab: s.tab === "chat" || s.tab === "install" ? s.tab : undefined,
+    tab: s.tab === "fit" || s.tab === "chat" || s.tab === "install" ? s.tab : undefined,
     look: grades.find((g) => g.id === s.look)?.id,
     editor:
       typeof s.editor === "string" && Object.hasOwn(software, s.editor)
@@ -44,6 +47,7 @@ export const Route = createFileRoute("/finder")({
 });
 const tabs = [
   ["find", "Finder", SlidersHorizontal],
+  ["fit", "Fit Check", ScanLine],
   ["chat", "Chat", MessageCircle],
   ["install", "Install", BookOpen],
 ] as const;
@@ -59,6 +63,8 @@ function Finder() {
 }
 function Workspace({ search }: { search: Search }) {
   const hydrated = useHydrated();
+  const { language } = usePreferences();
+  const [openedFit, setOpenedFit] = useState(search.tab === "fit");
   const [tab, setTab] = useState<Tab>(search.tab ?? "find");
   const [packs, setPacks] = useState<Pack[]>(freePacks);
   const [prompt, setPrompt] = useState("");
@@ -121,10 +127,12 @@ function Workspace({ search }: { search: Search }) {
   const editor = tool || intent.editor;
   const selected = grades.find((g) => g.id === look);
   function move(next: Tab) {
+    if (next === "fit") setOpenedFit(true);
     setTab(next);
     requestAnimationFrame(() => header.current?.scrollIntoView({ block: "start" }));
   }
   function reset() {
+    setOpenedFit(false);
     clearMedia();
     setMedia(undefined);
     setReading(false);
@@ -247,6 +255,16 @@ function Workspace({ search }: { search: Search }) {
           </button>
         ))}
       </div>
+      {openedFit && (
+        <div hidden={tab !== "fit"}>
+          <SmartMatch
+            key={media?.url ?? "sample"}
+            initial={media}
+            hindi={language === "hi"}
+            visible={tab === "fit"}
+          />
+        </div>
+      )}
       <div className="finder-panel" hidden={tab !== "find"}>
         <input
           ref={input}
@@ -318,6 +336,11 @@ function Workspace({ search }: { search: Search }) {
           <ShieldCheck />
           Photos and videos stay on this device.
         </div>
+        {media && (
+          <button type="button" className="hub-primary" onClick={() => move("fit")}>
+            <ScanLine /> {media.video ? "Run Fit Check on a frame" : "Run Fit Check on this shot"}
+          </button>
+        )}
         {error && <p role="alert">{error}</p>}
         {media && (
           <div className="shot-actions">

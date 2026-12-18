@@ -16,6 +16,7 @@
 @import "./ios26-glass.css";
 @import "./mobile-premium.css";
 @import "./seller-profile.css";
+@import "./creator-storefront.css";
 
 @theme {
   --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;

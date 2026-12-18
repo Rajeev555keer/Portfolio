@@ -1,3 +1,4 @@
+import { FollowingShops } from "@/components/ShopActions";
 import { SellerAvatar } from "@/components/SellerAvatar";
 import { SellerProfileEditor } from "@/components/SellerProfileEditor";
 import { GoogleSignIn } from "@/components/studio/GoogleSignIn";
@@ -112,6 +113,7 @@ function Profile() {
                     onSaved={(next) => signedIn({ ...data, sellerProfile: next })}
                   />
                 )}
+                <FollowingShops key={data.user.id} />
                 {data.googleLinked === false && (
                   <GoogleSignIn
                     key={data.user.id}

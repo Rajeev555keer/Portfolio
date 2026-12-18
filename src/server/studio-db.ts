@@ -119,6 +119,17 @@ CREATE TABLE IF NOT EXISTS seller_profiles(
  person TEXT PRIMARY KEY REFERENCES sellers(person) ON DELETE CASCADE,
  bio TEXT NOT NULL, avatar TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS seller_pages(
+ person TEXT PRIMARY KEY REFERENCES seller_profiles(person) ON DELETE CASCADE,
+ username TEXT UNIQUE COLLATE NOCASE, banner TEXT NOT NULL,
+ instagram TEXT NOT NULL, youtube TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS seller_follows(
+ seller TEXT NOT NULL REFERENCES sellers(person) ON DELETE CASCADE,
+ follower TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ created INTEGER NOT NULL, PRIMARY KEY(seller,follower), CHECK(seller!=follower)
+);
+CREATE INDEX IF NOT EXISTS followed_shops ON seller_follows(follower,created);
 CREATE TABLE IF NOT EXISTS seller_uploads(
   path TEXT PRIMARY KEY, seller TEXT NOT NULL REFERENCES users(id), created INTEGER NOT NULL
 );

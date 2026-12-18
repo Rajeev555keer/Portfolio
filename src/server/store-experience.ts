@@ -1,4 +1,4 @@
-import { profileFields, profileJoin } from "./seller-profile.ts";
+import { profileFields, profileJoin, usernameField, followerCount } from "./seller-profile.ts";
 import { publicProduct, publicSeller as visibleSeller, sellerJoins } from "./public-listings.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -7,6 +7,12 @@ import { database, StudioError, type DB } from "./studio-db.ts";
 
 const id = z.string().uuid();
 const sellerId = z.string().regex(/^PS-[A-F0-9]{12}$/);
+const shopKey = sellerId.or(z.string().regex(/^@[a-z0-9_]{3,24}$/i));
+const liveShop = `${visibleSeller} AND EXISTS (SELECT 1 FROM users owner WHERE owner.id=s.person AND owner.enabled=1)
+  AND (s.status='approved' OR EXISTS (
+    SELECT 1 FROM seller_products sp JOIN products p ON p.id=sp.product
+    WHERE sp.seller=s.person AND sp.status='approved' AND p.active=1
+  ))`;
 const response = (body: unknown, status = 200) =>
   Response.json(body, {
     status, headers: {
@@ -45,13 +51,19 @@ function isPublished(db: DB, product: string) {
     `SELECT 1 FROM products p ${sellerJoins} WHERE p.id=? AND ${publicProduct}`
   ).get(product);
 }
-function publicSeller(db: DB, code: string) {
+function publicSeller(db: DB, code: string, user: User|null) {
+  const byName = code.startsWith("@");
   const seller = db.prepare(
-    `SELECT s.person,${profileFields},s.created,s.status FROM sellers s ${profileJoin} ` +
-    `WHERE s.sellerId=? AND ${visibleSeller}`
-  ).get(code);
+    `SELECT s.person,${profileFields},s.created,s.status,(${liveShop}) AS isPublic,
+     EXISTS(SELECT 1 FROM seller_follows WHERE seller=s.person AND follower=?) AS following
+     FROM sellers s ${profileJoin}
+     WHERE ${byName ? usernameField : "s.sellerId"}=? AND
+     ((${liveShop}) OR (s.person=? AND s.status='pending' AND NOT EXISTS
+       (SELECT 1 FROM seller_otp_access a WHERE a.person=s.person AND a.restricted=1)))`
+  ).get(user?.id??null, byName?code.slice(1).toLowerCase():code, user?.id??null);
   check(seller, "Creator shop is unavailable.", 404);
-  const products = db.prepare(
+  const owner = seller.person === user?.id;
+  const products = !seller.isPublic ? [] : db.prepare(
     "SELECT p.id,p.name,p.price,p.kind,p.tool,p.description,d.demo!='' AS demo," +
     "COALESCE((SELECT COUNT(*) FROM product_reviews r WHERE r.product=p.id " +
     "AND r.status='published' AND " + verifiedFilter + "),0) ratingCount," +
@@ -61,10 +73,34 @@ function publicSeller(db: DB, code: string) {
     "LEFT JOIN product_details d ON d.product=p.id " +
     "WHERE sp.seller=? AND sp.status='approved' AND p.active=1 ORDER BY p.created DESC"
   ).all(seller.person);
-  // A private application alone should never expose a new creator profile.
-  const reviewed = seller.status === "approved";
-  check(reviewed || products.length, "Creator shop is unavailable.", 404);
-  return { seller: { sellerId:seller.sellerId, brand:seller.brand, bio:seller.bio, avatar:seller.avatar, joined:seller.created, reviewStatus:reviewed?"PreStore seller":"OTP verified" }, products };
+  const {sellerId, brand, username, bio, avatar, banner, instagram, youtube, followers} = seller;
+  return {
+    seller: {sellerId, brand, username, bio, avatar, banner, instagram, youtube, followers,
+      productCount:products.length, joined:seller.created, isPublic:!!seller.isPublic,
+      reviewStatus:seller.status==="approved"?"PreStore seller":seller.isPublic?"OTP verified":""},
+    products, owner, signedIn:!!user, following:!!seller.following
+  };
+}
+
+function followShop(db: DB, user: User, input: unknown) {
+  const change = z.object({action:z.literal("follow"),sellerId,following:z.boolean()}).strict().parse(input);
+  const shop = db.prepare(`SELECT s.person FROM sellers s WHERE s.sellerId=? AND ${liveShop}`).get(change.sellerId);
+  check(shop,"Creator shop is unavailable.",404);
+  check(user.id!==shop.person,"You cannot follow your own shop.",403);
+  if(change.following) {
+    db.prepare("INSERT INTO seller_follows(seller,follower,created) VALUES(?,?,?) ON CONFLICT(seller,follower) DO NOTHING")
+      .run(shop.person,user.id,Date.now());
+  } else {
+    db.prepare("DELETE FROM seller_follows WHERE seller=? AND follower=?").run(shop.person,user.id);
+  }
+  const row = db.prepare(`SELECT ${followerCount} AS followers FROM sellers s WHERE s.person=?`).get(shop.person);
+  return {following:change.following, followers:row?.followers};
+}
+
+function followingShops(db: DB, user: User) {
+  return db.prepare(`SELECT s.brand,s.sellerId,${usernameField} AS username
+    FROM seller_follows sf JOIN sellers s ON s.person=sf.seller ${profileJoin}
+    WHERE sf.follower=? AND ${liveShop} ORDER BY sf.created DESC`).all(user.id);
 }
 function moderationQueue(db: DB) {
   return db.prepare(
@@ -135,12 +171,20 @@ export async function experience(req: Request) {
       try {user=authorize(db,req)}
       catch(e){if(!(e instanceof StudioError && e.status===401))throw e;}
       if(!post) {
-        if(url.searchParams.has("seller"))return response(publicSeller(db,sellerId.parse(url.searchParams.get("seller"))));
+        if(url.searchParams.has("seller"))return response(publicSeller(db,shopKey.parse(url.searchParams.get("seller")),user));
+        if(url.searchParams.has("following")){
+          check(user,"Please sign in.",401);
+          return response({shops:followingShops(db,user)});
+        }
         if(url.searchParams.has("moderation")) {
           check(user?.role==="admin","Admin required.",403);
           return response({pending:moderationQueue(db)});
         }
         return response(getReview(db,user,id.parse(url.searchParams.get("product"))));
+      }
+      if(body.action==="follow"){
+        check(user,"Sign in to follow a seller.",401);
+        return response(followShop(db,user,body));
       }
       if(body.action==="view"){
         track(db,id.parse(body.product),body.visitor);
@@ -161,7 +205,7 @@ export async function experience(req: Request) {
         return response({pending:moderationQueue(db)});
       }
       throw new StudioError("Unknown review action.",404);
-    });
+    }, body.action==="follow" ? 3 : 0);
   }catch(e){
     if(e instanceof StudioError)return response({error:e.message},e.status);
     if(e instanceof z.ZodError||e instanceof SyntaxError)return response({error:"Please check the form fields."},400);

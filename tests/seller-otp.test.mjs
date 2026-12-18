@@ -718,3 +718,139 @@ test("Approved sellers retain their legacy bio until edited, and a suspended acc
   await database(async db => db.prepare("UPDATE sellers SET status='suspended'").run());
   await call(profileEdit(saved.seller), cookie, 403);
 });
+
+// The same baseline JPEG format as the editor, cropped to a 3:1 cover.
+const coverJPEG = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwQDAwQEAwQFBAQFBgoHBgYGBg0JCggKDw0QEA8NDw4RExgUERIXEg4PFRwVFxkZGxsbEBQdHx0aHxgaGxr/2wBDAQQFBQYFBgwHBwwaEQ8RGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhr/wAARCAEAAwADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAAAAYH/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AgwGrKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB/9k=";
+
+async function shopRequest(path, cookie, body = null, status = 200, headers = {}) {
+  const reply = await experience(req(body, cookie, {
+    "X-PreStore-Experience": "1", ...headers,
+  }, "experience" + path));
+  const data = await reply.json();
+  assert.equal(reply.status, status, data.error);
+  assert.match(reply.headers.get("cache-control"), /no-store/);
+  return data;
+}
+
+test("Covers, normalized social links and unique handles survive a rename and legacy profile saves", async (t) => {
+  fixture(t);
+  const owner = await login(mobile, "Creator One");
+  const other = await login(address, "Creator Two");
+  const {seller} = await call(null, owner);
+  const second = (await call(null, other)).seller;
+  assert.equal(seller.username, "creator_" + seller.sellerId.slice(3).toLowerCase());
+  assert.notEqual(seller.username, second.username);
+  const saved = (await call(profileEdit(seller, {
+    username: "@Light_Studio", banner: coverJPEG,
+    instagram: "https://www.instagram.com/RK.Edits/?igsh=private",
+    youtube: "https://m.youtube.com/@KeerEdits?si=private",
+  }), owner)).seller;
+  assert.equal(saved.username, "light_studio");
+  assert.equal(saved.banner, coverJPEG);
+  assert.equal(saved.instagram, "https://www.instagram.com/rk.edits/");
+  assert.equal(saved.youtube, "https://www.youtube.com/@KeerEdits");
+  const handle = "?seller=%40Light_STUDIO";
+  const own = await shopRequest(handle, owner);
+  assert.ok(own.owner);
+  assert.equal(own.seller.isPublic, false);
+  assert.equal(own.seller.reviewStatus,"");
+  assert.equal(own.seller.productCount, 0);
+  await shopRequest(handle, "", null, 404);
+  await shopRequest(handle, other, null, 404);
+  const duplicate = await call(profileEdit(second, {username:"LIGHT_studio"}), other, 409);
+  assert.match(duplicate.error,/taken/);
+  assert.deepEqual((await call(null,other)).seller,second);
+
+  const again = (await call(profileEdit(saved,{brand:"Renamed brand"}), owner)).seller;
+  assert.equal(again.username, saved.username);
+  assert.equal(again.banner, saved.banner);
+  assert.equal(again.youtube, saved.youtube);
+  await call(await prepareListing(owner), owner);
+  const live = await shopRequest(handle,"");
+  assert.equal(live.seller.isPublic,true);
+  assert.equal(live.seller.productCount,1);
+  assert.equal(live.seller.instagram,saved.instagram);
+  assert.equal(live.seller.banner, coverJPEG);
+  assert.equal(live.seller.avatar, avatar);
+  assert.equal(live.seller.sellerId, seller.sellerId);
+  assert.equal(live.signedIn,false);
+  assert.equal(live.owner,false);
+  for (const secret of ["private.cube", "igsh=", "si=private", mobile, "person", "note", "b2:assets/"])
+    assert.equal(JSON.stringify(live).includes(secret),false);
+  await call(profileEdit(again,{username:"newbrand",banner:"",instagram:"",youtube:""}),owner);
+  await shopRequest(handle,"",null,404);
+  const stable = await publicPage("seller="+seller.sellerId);
+  assert.equal(stable.seller.username,"newbrand");
+  assert.equal(stable.seller.banner,"");
+  assert.equal(stable.seller.instagram,"");
+  assert.equal(stable.seller.youtube,"");
+});
+
+test("Invalid links, reserved handles, mis-sized covers and unexpected fields never alter the shop", async t => {
+  fixture(t);
+  const owner=await login(mobile,"Wave Studio");
+  const {seller}=await call(null,owner);
+  for (const invalid of [
+    {username:"x"}, {username:"admin"}, {username:"@PreStore"}, {username:"creator_aabbcc001122"},
+    {username:"name/../name"}, {username:"a".repeat(25)}, {followers:9999}, {productCount:41},
+    {instagram:"javascript:alert(1)"},{instagram:"https://instagram.com.evil.test/real"},
+    {instagram:"https://example.test@instagram.com/real"}, {instagram:"https://instagram.com/reel/1"},
+    {youtube:"https://www.youtube.com/redirect?q=malicious"}, {youtube:"https://evil.test/@creator"},
+    {youtube:"https://youtube.com/@creator%2Fevil"}, {youtube:"data:text/html,evil"},
+    {banner:avatar},{avatar:coverJPEG},{banner:coverJPEG.slice(0,-32)},{banner:"a".repeat(64001)}
+  ]) await call(profileEdit(seller,invalid),owner,400);
+  await call(profileEdit(seller,{banner:"a".repeat(88000)}),owner,413);
+  await call({action:"openSeller",brand:"a".repeat(24000)},owner,413);
+  assert.deepEqual((await call(null,owner)).seller,seller);
+  const ok=await call(profileEdit(seller,{instagram:"@shot.by.rk",youtube:"@RK_Studio"}),owner);
+  assert.equal(ok.seller.instagram,"https://www.instagram.com/shot.by.rk/");
+  assert.equal(ok.seller.youtube,"https://www.youtube.com/@RK_Studio");
+});
+
+test("Following is authenticated, private, idempotent and uses live product visibility", async t=>{
+  fixture(t);
+  const owner=await login(mobile,"Lens Lab");
+  const buyer=await login(address,"Creator Two");
+  const {seller,user}=await call(null,owner);
+  const {sellerId}=seller;
+  const path="?seller="+sellerId;
+  const follow={action:"follow",sellerId,following:true};
+  await shopRequest("",buyer,follow,404);
+  await shopRequest("?following=1","",null,401);
+  await call({...await prepareListing(owner),publishNow:false},owner);
+  const listed=await call(await prepareListing(owner),owner);
+  const buyerView=await shopRequest(path,buyer);
+  assert.equal(buyerView.following,false);
+  assert.equal(buyerView.owner,false);
+  assert.equal(buyerView.seller.productCount,1);
+  assert.equal(listed.seller.productCount,1);
+  assert.equal(buyerView.products[0].id,listed.product);
+  await shopRequest("","",follow,401);
+  await shopRequest("",owner,follow,403);
+  await shopRequest("",buyer,follow,403,{Origin:"https://other.example.test"});
+  await shopRequest("",buyer,follow,403,{"X-PreStore-Experience":""});
+  await shopRequest("",buyer,{...follow,follower:user.id},400);
+  await shopRequest("",buyer,{...follow,following:"true"},400);
+  for(let i=0;i<2;i++)
+    assert.deepEqual(await shopRequest("",buyer,follow),{followers:1,following:true});
+  assert.equal((await shopRequest(path,buyer)).following,true);
+  assert.equal((await shopRequest(path,owner)).following,false);
+  assert.equal((await publicPage("seller="+sellerId)).following,false);
+  assert.equal((await call(null,owner)).seller.followers,1);
+  assert.equal((await shopRequest("?following=1",owner)).shops.length,0);
+  const renamed=(await call(profileEdit(listed.seller,{username:"lens_lab"}),owner)).seller;
+  assert.equal(renamed.followers,1);
+  assert.deepEqual((await shopRequest("?following=1",buyer)).shops,[{sellerId,brand:renamed.brand,username:"lens_lab"}]);
+  assert.equal((await shopRequest("?seller=@lens_lab",buyer)).following,true);
+  for(let i=0;i<2;i++)
+    assert.deepEqual(await shopRequest("",buyer,{...follow,following:false}),{followers:0,following:false});
+  assert.equal((await shopRequest("?following=1",buyer)).shops.length,0);
+  await shopRequest("",buyer,follow);
+  await call({action:"sellerWithdraw",product:listed.product},owner);
+  await shopRequest(path,buyer,null,404);
+  await shopRequest("",buyer,follow,404);
+  assert.equal((await shopRequest("?following=1",buyer)).shops.length,0);
+  assert.equal((await shopRequest(path,owner)).products.length,0);
+  await database(async db=>db.prepare("UPDATE sellers SET status='suspended' WHERE person=?").run(user.id));
+  await shopRequest(path,owner,null,404);
+});

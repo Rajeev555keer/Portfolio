@@ -343,9 +343,14 @@ export async function marketplace(req: Request) {
         "Invalid request origin.",403);
       if(req.headers.get("content-type")==="application/octet-stream")return await uploadSmallFile(req);
       check(req.headers.get("content-type")?.startsWith("application/json"),"Invalid request origin.",403);
-      check(Number(req.headers.get("content-length")??0)<24000,"Request too large.",413);
+      check(Number(req.headers.get("content-length")??0)<88000,"Request too large.",413);
     }
-    const body:Record<string,unknown>=post?z.record(z.unknown()).parse(await req.json()):{};
+    const raw = post ? await req.text() : "";
+    const bytes = Buffer.byteLength(raw);
+    check(bytes<88000,"Request too large.",413);
+    const body:Record<string,unknown>=post?z.record(z.unknown()).parse(JSON.parse(raw)):{};
+    if(body.action!=="sellerProfile")
+      check(Math.max(bytes, Number(req.headers.get("content-length")??0))<24000,"Request too large.",413);
     if(body.action==="sellerOtpStart" || body.action==="sellerOtpVerify"){
       check(req.headers.get("origin")===url.origin,"Invalid request origin.",403);
       return await sellerOtp(req,body);

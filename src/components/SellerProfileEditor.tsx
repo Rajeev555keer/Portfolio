@@ -1,12 +1,24 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { Camera, Check, Pencil, Store, X } from "lucide-react";
+import { Camera, Check, ImagePlus, Instagram, Youtube, Pencil, Store, X } from "lucide-react";
 import { usePreferences } from "@/lib/app-preferences";
-import { avatarLimit, avatarSide, type SellerProfile } from "@/lib/seller-profile";
+import {
+  avatarLimit,
+  avatarSide,
+  bannerWidth,
+  bannerHeight,
+  bannerLimit,
+  normalizeUsername,
+  validUsername,
+  socialLink,
+  type SellerProfile,
+} from "@/lib/seller-profile";
+import { SellerCover } from "./SellerCover";
+import { ShopShare } from "./ShopActions";
 import { SellerAvatar } from "./SellerAvatar";
 
-// Crop on the device. Only a small, newly encoded square leaves the browser.
-async function thumbnail(file: File) {
+// Crop on the device. Only a small, newly encoded JPEG leaves the browser.
+async function thumbnail(file: File, cover: boolean) {
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024)
     throw Error("Unsupported file");
   const image = new Image();
@@ -15,20 +27,29 @@ async function thumbnail(file: File) {
     image.src = url;
     await image.decode();
     const { naturalWidth: w, naturalHeight: h } = image;
-    const side = Math.min(w, h);
-    if (!side) throw Error("Invalid image");
+    if (!w || !h) throw Error("Invalid image");
+    const width = cover ? bannerWidth : avatarSide;
+    const height = cover ? bannerHeight : avatarSide;
+    const scale = Math.min(w / width, h / height);
+    const sw = scale * width,
+      sh = scale * height;
     const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = avatarSide;
+    canvas.width = width;
+    canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw Error("No canvas");
     ctx.fillStyle = "#eee9ff";
-    ctx.fillRect(0, 0, avatarSide, avatarSide);
+    ctx.fillRect(0, 0, width, height);
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(image, (w - side) / 2, (h - side) / 2, side, side, 0, 0, avatarSide, avatarSide);
-    for (const quality of [0.88, 0.76, 0.62, 0.46, 0.3]) {
+    ctx.drawImage(image, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, width, height);
+    for (const quality of [0.88, 0.76, 0.62, 0.46, 0.3, 0.2]) {
       const jpeg = canvas.toDataURL("image/jpeg", quality);
       const value = jpeg.split(",")[1];
-      if (jpeg.startsWith("data:image/jpeg;base64,") && value && value.length <= avatarLimit)
+      if (
+        jpeg.startsWith("data:image/jpeg;base64,") &&
+        value &&
+        value.length <= (cover ? bannerLimit : avatarLimit)
+      )
         return value;
     }
     throw Error("Image too large");
@@ -50,13 +71,18 @@ export function SellerProfileEditor({ seller, disabled, onSaved }: Props) {
   const headingId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const coverPicker = useRef<HTMLInputElement>(null);
   const photoJob = useRef(0);
   const [draft, setDraft] = useState(seller);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [reading, setReading] = useState(false);
-  const valid = draft.brand.trim().length >= 3;
+  const username = normalizeUsername(draft.username);
+  const nameOk = validUsername(username, draft.sellerId);
+  const instagramOk = socialLink("instagram", draft.instagram) !== null;
+  const youtubeOk = socialLink("youtube", draft.youtube) !== null;
+  const valid = draft.brand.trim().length >= 3 && nameOk && instagramOk && youtubeOk;
   const busy = saving || reading;
 
   function open() {
@@ -66,13 +92,13 @@ export function SellerProfileEditor({ seller, disabled, onSaved }: Props) {
     setReading(false);
     dialog.current?.showModal();
   }
-  async function choosePhoto(file: File) {
+  async function choosePhoto(file: File, field: "banner" | "avatar") {
     const job = ++photoJob.current;
     setError("");
     setReading(true);
     try {
-      const avatar = await thumbnail(file);
-      if (job === photoJob.current) setDraft((previous) => ({ ...previous, avatar }));
+      const photo = await thumbnail(file, field === "banner");
+      if (job === photoJob.current) setDraft((previous) => ({ ...previous, [field]: photo }));
     } catch {
       if (job === photoJob.current)
         setError(
@@ -89,16 +115,35 @@ export function SellerProfileEditor({ seller, disabled, onSaved }: Props) {
     if (!valid || busy) return;
     setSaving(true);
     setError("");
-    const { sellerId, updated, brand, bio, avatar } = draft;
+    const { sellerId, updated, brand, bio, avatar, banner, instagram, youtube } = draft;
     try {
       const response = await fetch("/api/marketplace", {
         method: "POST",
         credentials: "same-origin",
         cache: "no-store",
         headers: { "Content-Type": "application/json", "X-PreStore-Marketplace": "1" },
-        body: JSON.stringify({ action: "sellerProfile", sellerId, updated, brand, bio, avatar }),
+        body: JSON.stringify({
+          action: "sellerProfile",
+          sellerId,
+          updated,
+          brand,
+          bio,
+          avatar,
+          banner,
+          username,
+          instagram,
+          youtube,
+        }),
       });
       if (response.status === 409) {
+        if ((await response.json()).error === "Username already taken.") {
+          setError(
+            hi
+              ? "यह यूज़रनेम किसी और का है। दूसरा चुनें।"
+              : "That username is taken. Choose another.",
+          );
+          return;
+        }
         setError(
           hi
             ? "प्रोफ़ाइल बदल गई है। पेज रीफ़्रेश करके फिर कोशिश करें।"
@@ -129,16 +174,31 @@ export function SellerProfileEditor({ seller, disabled, onSaved }: Props) {
   if (!seller.canEdit) return null;
   return (
     <div className="ps-profile-actions">
+      <div className="ps-owner-stats">
+        <strong>@{seller.username}</strong>
+        <span>
+          {seller.followers} {hi ? "फॉलोअर्स" : seller.followers === 1 ? "follower" : "followers"}
+        </span>
+        <span>
+          {seller.productCount}{" "}
+          {hi ? "प्रोडक्ट" : seller.productCount === 1 ? "product" : "products"}
+        </span>
+      </div>
       <button type="button" disabled={disabled} onClick={open} aria-haspopup="dialog">
         <Pencil />
         {title}
       </button>
-      {seller.isPublic && (
-        <Link to="/creator/$sellerId" params={{ sellerId: seller.sellerId }}>
-          <Store />
-          {hi ? "दुकान देखें" : "View shop"}
-        </Link>
-      )}
+      <Link to="/creator/$sellerId" params={{ sellerId: "@" + seller.username }}>
+        <Store />
+        {seller.isPublic
+          ? hi
+            ? "दुकान देखें"
+            : "View shop"
+          : hi
+            ? "प्रीव्यू देखें"
+            : "Preview shop"}
+      </Link>
+      {seller.isPublic && <ShopShare seller={seller} />}
       {saved && (
         <span role="status">
           <Check />
@@ -170,54 +230,120 @@ export function SellerProfileEditor({ seller, disabled, onSaved }: Props) {
               <X />
             </button>
           </header>
-          <div className="ps-profile-preview">
-            <SellerAvatar seller={draft} />
-            <div>
-              <strong>{draft.brand.trim() || (hi ? "दुकान का नाम" : "Shop name")}</strong>
-              <small>{draft.sellerId}</small>
+          <div className="ps-editor-art">
+            <SellerCover banner={draft.banner} />
+            <div className="ps-profile-preview">
+              <SellerAvatar seller={draft} />
+              <div>
+                <strong>{draft.brand.trim() || (hi ? "दुकान का नाम" : "Shop name")}</strong>
+                <small>@{username}</small>
+              </div>
             </div>
           </div>
           <div className="ps-photo-controls">
-            <input
-              hidden
-              style={{ display: "none" }}
-              ref={picker}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              aria-label={hi ? "प्रोफ़ाइल फ़ोटो" : "Profile photo"}
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0];
-                event.currentTarget.value = "";
-                if (file) void choosePhoto(file);
-              }}
-            />
-            <button type="button" disabled={busy} onClick={() => picker.current?.click()}>
-              <Camera />
-              {reading
-                ? hi
-                  ? "लोड हो रहा है…"
-                  : "Loading…"
-                : draft.avatar
-                  ? hi
-                    ? "फ़ोटो बदलें"
-                    : "Change photo"
-                  : hi
-                    ? "फ़ोटो जोड़ें"
-                    : "Add photo"}
-            </button>
-            {draft.avatar && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setDraft({ ...draft, avatar: "" });
+            {(["avatar", "banner"] as const).map((field) => {
+              const cover = field === "banner";
+              const ref = cover ? coverPicker : picker;
+              return (
+                <div key={field}>
+                  <input
+                    hidden
+                    style={{ display: "none" }}
+                    ref={ref}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    aria-label={
+                      cover
+                        ? hi
+                          ? "कवर बैनर"
+                          : "Cover banner"
+                        : hi
+                          ? "प्रोफ़ाइल फ़ोटो"
+                          : "Profile photo"
+                    }
+                    onChange={(e) => {
+                      const file = e.currentTarget.files?.[0];
+                      e.currentTarget.value = "";
+                      if (file) void choosePhoto(file, field);
+                    }}
+                  />
+                  <button type="button" disabled={busy} onClick={() => ref.current?.click()}>
+                    {cover ? <ImagePlus /> : <Camera />}
+                    {cover
+                      ? draft.banner
+                        ? hi
+                          ? "बैनर बदलें"
+                          : "Change banner"
+                        : hi
+                          ? "बैनर जोड़ें"
+                          : "Add banner"
+                      : draft.avatar
+                        ? hi
+                          ? "फ़ोटो बदलें"
+                          : "Change photo"
+                        : hi
+                          ? "फ़ोटो जोड़ें"
+                          : "Add photo"}
+                  </button>
+                  {draft[field] && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setDraft((prev) => ({ ...prev, [field]: "" }));
+                        setError("");
+                      }}
+                    >
+                      {cover
+                        ? hi
+                          ? "बैनर हटाएँ"
+                          : "Remove banner"
+                        : hi
+                          ? "फ़ोटो हटाएँ"
+                          : "Remove photo"}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <small role="status">
+            {reading
+              ? hi
+                ? "लोड हो रहा है…"
+                : "Loading…"
+              : hi
+                ? "कवर 3:1 · JPG, PNG या WebP · 8 MB तक"
+                : "Cover 3:1 · JPG, PNG or WebP · Up to 8 MB"}
+          </small>
+          <label>
+            {hi ? "यूज़रनेम" : "Username"}
+            <span className="ps-handle-input">
+              <b aria-hidden="true">@</b>
+              <input
+                type="text"
+                autoCapitalize="none"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={24}
+                value={draft.username}
+                disabled={saving}
+                required
+                aria-invalid={!nameOk}
+                onChange={(event) => {
+                  setDraft({ ...draft, username: normalizeUsername(event.target.value) });
                   setError("");
                 }}
-              >
-                {hi ? "फ़ोटो हटाएँ" : "Remove photo"}
-              </button>
+              />
+            </span>
+            {!nameOk && (
+              <small role="alert">
+                {hi
+                  ? "3 से 24 अक्षर रखें। अंग्रेज़ी अक्षर या अंक से शुरू करें। अंडरस्कोर भी चलेगा।"
+                  : "Choose 3–24 letters, digits or underscores. Start with a letter or digit. Some names are reserved."}
+              </small>
             )}
-          </div>
+          </label>
           <label>
             <span>
               {hi ? "दुकान का नाम" : "Shop name"}
@@ -233,7 +359,7 @@ export function SellerProfileEditor({ seller, disabled, onSaved }: Props) {
               value={draft.brand}
               onChange={(e) => setDraft({ ...draft, brand: e.target.value })}
             />
-            {!valid && (
+            {draft.brand.trim().length < 3 && (
               <small>{hi ? "कम से कम 3 अक्षर लिखें।" : "Enter at least 3 characters."}</small>
             )}
           </label>
@@ -251,17 +377,65 @@ export function SellerProfileEditor({ seller, disabled, onSaved }: Props) {
               onChange={(e) => setDraft({ ...draft, bio: e.target.value })}
             />
           </label>
+          <label>
+            <span>
+              <Instagram /> Instagram
+            </span>
+            <input
+              type="text"
+              autoCapitalize="none"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={300}
+              placeholder="@username"
+              value={draft.instagram}
+              disabled={saving}
+              aria-invalid={!instagramOk}
+              onChange={(e) => setDraft({ ...draft, instagram: e.target.value })}
+            />
+            {!instagramOk && (
+              <small role="alert">
+                {hi
+                  ? "सही Instagram प्रोफ़ाइल लिंक या @नाम लिखें।"
+                  : "Enter an Instagram profile URL or @handle."}
+              </small>
+            )}
+          </label>
+          <label>
+            <span>
+              <Youtube /> YouTube
+            </span>
+            <input
+              type="text"
+              autoCapitalize="none"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={300}
+              placeholder="youtube.com/@channel"
+              value={draft.youtube}
+              disabled={saving}
+              aria-invalid={!youtubeOk}
+              onChange={(e) => setDraft({ ...draft, youtube: e.target.value })}
+            />
+            {!youtubeOk && (
+              <small role="alert">
+                {hi
+                  ? "सही YouTube चैनल लिंक या @नाम लिखें।"
+                  : "Enter a YouTube channel URL or @handle."}
+              </small>
+            )}
+          </label>
           <p>
             {seller.isPublic
               ? hi
-                ? "सेव करते ही नाम, बायो और फ़ोटो आपकी दुकान पर दिखेंगे।"
-                : "Your name, bio and photo will appear on your shop when you save."
+                ? "सेव करते ही ये बदलाव दुकान पर दिखेंगे।"
+                : "Saved changes will be public on your shop."
               : hi
-                ? "दुकान लाइव होने पर नाम, बायो और फ़ोटो सबको दिखेंगे।"
-                : "Your name, bio and photo will be public when your shop goes live."}
+                ? "दुकान लाइव होने पर ये जानकारी सबको दिखेगी।"
+                : "These details will be public when your shop goes live."}
           </p>
-          {error && <p role="alert">{error}</p>}
           <footer>
+            {error && <p role="alert">{error}</p>}
             <button type="button" disabled={saving} onClick={() => dialog.current?.close()}>
               {hi ? "रद्द करें" : "Cancel"}
             </button>

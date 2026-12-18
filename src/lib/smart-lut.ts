@@ -2,7 +2,13 @@ import { cubeSize, type Grade } from "./color-presets.ts";
 
 export type RGB = [number, number, number];
 export type Cube = { size: number; min: RGB; max: RGB; data: Float32Array };
-export type Adjustments = { strength: number; light: number; saturation: number; protect: number };
+export type Adjustments = {
+  strength: number;
+  light: number;
+  saturation: number;
+  protect: number;
+  warmth?: number;
+};
 export const maxCubeBytes = 16 * 1024 * 1024;
 export const maxFiles = 4;
 export const neutral = (strength: number): Adjustments => ({
@@ -150,16 +156,20 @@ export function bake(look: Cube, settings: Adjustments) {
     light = settings.light / 100,
     sat = 1 + settings.saturation / 100;
   return grid((r, g, b, i, out) => {
-    const amount = mix * (1 - (warmMask(r, g, b) * settings.protect) / 100);
+    const skin = warmMask(r, g, b);
+    const amount = mix * (1 - (skin * settings.protect) / 100);
     const red = lerp(r, look.data[i], amount);
     const green = lerp(g, look.data[i + 1], amount);
     const blue = lerp(b, look.data[i + 2], amount);
     const y = luma(red, green, blue);
     // Shift midtones smoothly, preserving the ends of the SDR range.
     const shift = (1 - sat) * y + light * 4 * y * (1 - y);
-    out[0] = red * sat + shift;
-    out[1] = green * sat + shift;
-    out[2] = blue * sat + shift;
+    // A client can request a subtle warm/cool bias on skin-like hues.
+    // Compensate green to keep luminance stable until gamut clipping.
+    const bias = (skin * Math.max(-25, Math.min(25, settings.warmth ?? 0))) / 400;
+    out[0] = red * sat + shift + bias;
+    out[1] = green * sat + shift - (bias * (0.2126 - 0.0722)) / 0.7152;
+    out[2] = blue * sat + shift - bias;
   });
 }
 

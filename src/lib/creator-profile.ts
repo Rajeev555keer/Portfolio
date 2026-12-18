@@ -32,19 +32,25 @@ function readPalette(value: unknown): Palette | undefined {
     return { mid, range, red, blue, chroma };
 }
 
-function readLook(value: unknown): SavedLook | undefined {
+export function readSettings(value: unknown): Adjustments | undefined {
   if (!value || typeof value !== "object") return;
-  const { id, settings, palette } = value as SavedLook;
-  if (!settings) return;
-  const { strength, light, saturation, protect } = settings;
+  const { strength, light, saturation, protect, warmth } = value as Adjustments;
   if (
     !inRange(strength, 0, 100) ||
     !inRange(light, -22, 22) ||
     !inRange(saturation, -50, 50) ||
-    !inRange(protect, 0, 100)
+    !inRange(protect, 0, 100) ||
+    (warmth !== undefined && !inRange(warmth, -25, 25))
   )
     return;
-  const clean = { strength, light, saturation, protect };
+  return { strength, light, saturation, protect, ...(warmth ? { warmth } : {}) };
+}
+
+export function readLook(value: unknown): SavedLook | undefined {
+  if (!value || typeof value !== "object") return;
+  const { id, settings, palette } = value as SavedLook;
+  const clean = readSettings(settings);
+  if (!clean) return;
   if (grades.some((g) => g.id === id)) return { id, settings: clean };
   const target = readPalette(palette);
   if (id === "reference" && target) return { id, settings: clean, palette: target };

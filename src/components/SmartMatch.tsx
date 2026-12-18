@@ -24,6 +24,9 @@ import { updateProfile, useCreatorProfile } from "@/lib/use-creator-profile";
 import { grades, lookAsset } from "@/lib/color-presets";
 import { maxFiles, neutral, type Adjustments } from "@/lib/smart-lut";
 import type { Match, Reply, Request } from "@/lib/smart-match.worker";
+import { ClientMemory, CaptionSample } from "./ClientMemory";
+import { brandChoice, type Brand, type Brands } from "@/lib/client-memory";
+import { useClients } from "@/lib/use-clients";
 import { StyleLearning } from "./StyleLearning";
 import { preferredStyle, suggestedMix } from "@/lib/style-learning";
 import { useStyleLearning, recordEdit } from "@/lib/use-style-learning";
@@ -77,6 +80,8 @@ export function SmartMatch({
   sampleUrls?: string[];
 }) {
   const t: Text = (en, hi) => (hindi ? hi : en);
+  const book = useClients();
+  const client = book?.clients.find((item) => item.id === book.selected);
   const niche = useCreatorProfile().filters?.niche ?? "";
   const [source, setSource] = useState<Source | undefined>(() =>
     initial ? { ...initial } : undefined,
@@ -162,6 +167,7 @@ export function SmartMatch({
           setFiles([...files, ...list]);
         }}
       />
+      {!frame && <ClientMemory key={client?.id ?? "personal"} t={t} book={book} client={client} />}
       {source ? (
         <>
           <div className="sm-bar">
@@ -223,6 +229,9 @@ export function SmartMatch({
             ))}
           {frame && (
             <Editor
+              key={JSON.stringify([client?.id, client?.look])}
+              client={client}
+              book={book}
               frame={frame}
               niche={niche}
               files={files}
@@ -269,7 +278,17 @@ export function SmartMatch({
         </>
       )}
       {error && <p role="alert">{error}</p>}
-      <StyleLearning t={t} niche={niche} />
+      {client ? (
+        <p className="sm-privacy">
+          <ShieldCheck />
+          {t(
+            "Client mode · Personal learning is paused for this shot.",
+            "क्लाइंट मोड · यह शॉट आपकी निजी पसंद में नहीं जुड़ेगा।",
+          )}
+        </p>
+      ) : (
+        <StyleLearning t={t} niche={niche} />
+      )}
       <div className="sm-import">
         <button
           type="button"
@@ -315,6 +334,8 @@ type Preview = Extract<Reply, { type: "preview" }>;
 type Selection = { match: Match; settings: Adjustments; undo?: Adjustments };
 type Choice = Selection & { previous?: Selection };
 function Editor({
+  book,
+  client,
   frame,
   niche,
   files,
@@ -322,6 +343,8 @@ function Editor({
   video,
   reselect,
 }: {
+  book: Brands | null;
+  client?: Brand;
   frame: Frame;
   niche: Niche | "";
   files: File[];
@@ -337,6 +360,7 @@ function Editor({
   const [choice, setChoice] = useState<Choice>();
   const [stats, setStats] = useState<Preview["stats"]>();
   const [cut, setCut] = useState(50);
+  const [showCaption, setShowCaption] = useState(true);
   const [busy, setBusy] = useState(false);
   const [rejected, setRejected] = useState<string[]>([]);
   const [failure, setFailure] = useState("");
@@ -371,6 +395,10 @@ function Editor({
       if (data.type === "ranked") {
         setList(data.matches);
         setRejected(data.rejected);
+        if (client) {
+          setChoice(brandChoice(data.matches, client, !!reference));
+          return;
+        }
         const match = data.matches.find((m) => m.id === "reference") ?? data.matches[0];
         setChoice({
           match,
@@ -393,7 +421,12 @@ function Editor({
     };
     const pixels = frame.data.slice();
     engine.postMessage(
-      { type: "analyse", pixels, files, reference: reference?.palette } satisfies Request,
+      {
+        type: "analyse",
+        pixels,
+        files,
+        reference: reference?.palette ?? client?.look.palette,
+      } satisfies Request,
       [pixels.buffer],
     );
     return () => {
@@ -403,7 +436,7 @@ function Editor({
       engine.onerror = null;
       engine.terminate();
     };
-  }, [frame, files, session, reference]);
+  }, [frame, files, session, reference, client]);
 
   useEffect(() => {
     if (!choice) return;
@@ -436,7 +469,7 @@ function Editor({
       </div>
     );
   const { match, settings, undo, previous } = choice;
-  const preference = preferredStyle(learning, niche);
+  const preference = client ? undefined : preferredStyle(learning, niche);
   const personal = preference && list.find((item) => item.id === preference.id);
   const mix = personal && preference ? suggestedMix(preference, personal.best.strength) : 0;
   const applied =
@@ -448,7 +481,7 @@ function Editor({
   const record = () => {
     // A save and a download of the same frame count only once. The frame
     // identity lives in React and is never hashed, transmitted or persisted.
-    if (!learning?.active || recorded.current === frame) return;
+    if (client || !learning?.active || recorded.current === frame) return;
     const result = recordEdit(niche, {
       id: match.id,
       settings,
@@ -467,6 +500,7 @@ function Editor({
     ["light", t("Midtones", "रोशनी"), -22, 22],
     ["saturation", t("Saturation", "रंग"), -50, 50],
     ["protect", t("Skin protection", "त्वचा के रंग की सुरक्षा"), 0, 100],
+    ["warmth", t("Skin warmth", "त्वचा की गर्माहट"), -25, 25],
   ] as const;
   function slider([key, label, min, max]: (typeof ranges)[number]) {
     return (
@@ -477,15 +511,31 @@ function Editor({
           min={min}
           max={max}
           disabled={busy}
-          value={settings[key]}
+          value={settings[key] ?? 0}
           aria-label={label}
           onChange={(e) => update({ match, settings: { ...settings, [key]: +e.target.value } })}
         />
-        <b>{settings[key]}%</b>
+        <b>
+          {settings[key] ?? 0}
+          {key !== "warmth" ? "%" : ""}
+        </b>
       </label>
     );
   }
-  const fixed = match.fix;
+  const withSkin = (next: Adjustments) =>
+    client
+      ? { ...next, protect: client.look.settings.protect, warmth: client.look.settings.warmth ?? 0 }
+      : next;
+  const fixed = withSkin(match.fix);
+  const current: SavedLook | undefined = match.id.startsWith("custom-")
+    ? undefined
+    : {
+        id: match.id,
+        settings,
+        ...(match.id === "reference"
+          ? { palette: reference?.palette ?? client?.look.palette }
+          : {}),
+      };
   const fixes = [
     fixed.light > 0
       ? t("lift midtones", "रोशनी बढ़ाएँ")
@@ -502,7 +552,22 @@ function Editor({
           {warning}
         </p>
       ))}
+      <ClientMemory
+        t={t}
+        book={book}
+        client={client}
+        current={current}
+        shot
+        showCaption={showCaption}
+        toggleCaption={() => setShowCaption((value) => !value)}
+        restore={() => {
+          if (!client) return;
+          if (reference) setReference(undefined);
+          else update(brandChoice(list, client));
+        }}
+      />
       <LookActions
+        clientMode={!!client}
         choice={choice}
         t={t}
         disabled={!stats || busy}
@@ -534,6 +599,7 @@ function Editor({
               height={frame.height}
               style={{ clipPath: "inset(0 0 0 " + cut + "%)" }}
             />
+            {client && showCaption && <CaptionSample client={client} t={t} />}
             {cut > 25 && <span>{t("Before", "पहले")}</span>}
             {cut < 75 && <span className="sm-right">{t("After", "बाद में")}</span>}
             <i style={{ left: cut + "%" }}>
@@ -597,7 +663,7 @@ function Editor({
               {t("Fine-tune", "और बदलाव")}
               <ChevronDown />
             </summary>
-            {ranges.slice(1).map(slider)}
+            {ranges.slice(1, client ? 5 : 4).map(slider)}
             <p>
               {t(
                 "Skin protection reduces tint on warm colours, including similar backgrounds. It does not detect faces.",
@@ -607,12 +673,20 @@ function Editor({
             <button
               type="button"
               disabled={busy}
-              onClick={() => update({ match, settings: neutral(match.best.strength) })}
+              onClick={() => update({ match, settings: withSkin(neutral(match.best.strength)) })}
             >
               <RotateCcw />
               {t("Reset adjustments", "बदलाव हटाएँ")}
             </button>
           </details>
+          {client && stats && stats.clipping >= 0.02 && (
+            <p className="cm-tip" role="status">
+              {t(
+                "Some highlights or shadows are losing detail. Try a lower strength for this shot.",
+                "रोशनी या छाया में कुछ डिटेल खो रही है। इस शॉट के लिए तीव्रता घटाकर देखें।",
+              )}
+            </p>
+          )}
           <p className="sm-advice">
             {undo ? t("Auto Fix applied", "Auto Fix लगा है") : "Auto Fix"} · {match.best.strength}%
             {fixes.length ? " · " + fixes.join(", ") : t(" recommended mix", " सुझाया गया स्तर")}
@@ -677,7 +751,9 @@ function Editor({
               key={item.id}
               aria-pressed={item === match}
               disabled={busy}
-              onClick={() => update({ match: item, settings: neutral(item.best.strength) })}
+              onClick={() =>
+                update({ match: item, settings: withSkin(neutral(item.best.strength)) })
+              }
             >
               <span>
                 {item === match ? <Check /> : <i data-id={item.id} />}{" "}
@@ -701,7 +777,7 @@ function Editor({
           disabled={!stats || busy}
           onClick={() => {
             setBusy(true);
-            afterExport.current = learning?.active ? record : null;
+            afterExport.current = !client && learning?.active ? record : null;
             worker.current?.postMessage({
               type: "export",
               version: version.current,
@@ -744,6 +820,7 @@ function Editor({
 }
 
 function LookActions({
+  clientMode,
   choice,
   t,
   disabled,
@@ -752,6 +829,7 @@ function LookActions({
   onSaved,
   recall,
 }: {
+  clientMode: boolean;
   choice: Choice;
   t: Text;
   disabled: boolean;
@@ -843,7 +921,7 @@ function LookActions({
             <X />
           </button>
         )}
-        {allowed && (
+        {!clientMode && allowed && (
           <button type="button" disabled={busy || same} onClick={() => remember(current)}>
             {same ? <Check /> : <Bookmark />}
             {same
@@ -854,7 +932,7 @@ function LookActions({
           </button>
         )}
       </div>
-      {look ? (
+      {clientMode ? null : look ? (
         <div className="sm-recall">
           {!same ? (
             <button type="button" disabled={busy} onClick={() => recall(look)}>

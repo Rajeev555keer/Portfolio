@@ -4,11 +4,13 @@ import {
   BookOpen,
   ChevronRight,
   MessageCircle,
+  ListVideo,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import { usePreferences } from "@/lib/app-preferences";
 import { tr } from "@/lib/prestore-i18n";
+import { QualityCheck } from "@/components/QualityCheck";
 
 declare module "@tanstack/history" {
   interface HistoryState {
@@ -17,6 +19,8 @@ declare module "@tanstack/history" {
 }
 
 export const Route = createFileRoute("/ai-studio")({
+  validateSearch: (search: Record<string, unknown>): { tool?: "quality" } =>
+    search.tool === "quality" ? { tool: "quality" } : {},
   head: () => ({
     meta: [
       { title: "AI Studio | PreStore" },
@@ -32,6 +36,7 @@ export const Route = createFileRoute("/ai-studio")({
 function AIStudio() {
   const { language } = usePreferences();
   const hi = language === "hi";
+  if (Route.useSearch().tool === "quality") return <QualityCheck hindi={hi} />;
   const tools = [
     {
       tab: "chat",
@@ -77,6 +82,20 @@ function AIStudio() {
           <span>
             {hi ? "लुक आज़माएँ" : "Try a look"} <ArrowRight aria-hidden="true" />
           </span>
+        </Link>
+        <Link className="ps-studio-card" to="/ai-studio" search={{ tool: "quality" }}>
+          <span className="ps-studio-icon">
+            <ListVideo aria-hidden="true" />
+          </span>
+          <div>
+            <strong>{hi ? "AI क्वालिटी चेक" : "AI Quality Check"}</strong>
+            <p>
+              {hi
+                ? "रील में आवाज़, रंग और कैप्शन की जाँच करें।"
+                : "Review sound, colour and captions before delivery."}
+            </p>
+          </div>
+          <ChevronRight aria-hidden="true" className="ps-studio-arrow" />
         </Link>
         {tools.map(({ tab, icon: Icon, title, detail }) => (
           <Link

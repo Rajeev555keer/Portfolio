@@ -1,4 +1,5 @@
 node_modules
+/public/quality/v1/eng.traineddata.gz
 
 # Never commit Android signing keys or signing passwords
 *.jks

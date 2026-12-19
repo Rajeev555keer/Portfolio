@@ -1,3 +1,4 @@
+import { clientIp } from "./request-safety.ts";
 import { otpVerified } from "./public-listings.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -200,13 +201,7 @@ export async function sellerOtp(req: Request, body: Record<string, unknown>) {
   if (body.action === "sellerOtpStart") {
     const challenge = randomBytes(32).toString("base64url");
     const handle = handleFor(challenge);
-    const ip = (
-      req.headers.get("x-vercel-forwarded-for") ||
-      req.headers.get("x-real-ip") ||
-      "local"
-    )
-      .split(",")[0]
-      .trim();
+    const ip = clientIp(req);
     await database(async (db) => {
       checkCurrentUser(db, req, to);
       const now = Date.now();

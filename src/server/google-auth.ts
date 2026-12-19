@@ -1,3 +1,4 @@
+import { clientIp } from "./request-safety.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createLocalJWKSet, jwtVerify } from "jose";
 import { z } from "zod";
@@ -147,11 +148,7 @@ function bind(db: DB, req: Request, identity: Awaited<ReturnType<typeof verify>>
     // An email match alone must not take over an existing account.
     if (existing || db.prepare("SELECT 1 FROM google_accounts WHERE address=?").get(address))
       throw conflict();
-    const ip = (
-      req.headers.get("x-vercel-forwarded-for") ||
-      req.headers.get("x-real-ip") ||
-      "local"
-    ).split(",")[0];
+    const ip = clientIp(req);
     const key = digest("buyer-" + ip);
     db.prepare("DELETE FROM attempts WHERE until<=?").run(now);
     if (db.prepare("SELECT 1 FROM attempts WHERE bucket=? AND hits>=6").get(key))

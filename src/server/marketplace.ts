@@ -1,3 +1,5 @@
+import { inspectContent, inspectStored, smallUploadLimit } from "./upload-check.ts";
+import { allowFields, parseFields, readBytes, sameOrigin } from "./request-safety.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { head, issueSignedToken, presignUrl, getDownloadUrl } from "@vercel/blob";
@@ -15,9 +17,6 @@ const validFile = /^(?:b2:)?assets\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,72}\.(zip|rar
 const validExt = /\.(zip|rar|7z|cube|prfpset|mogrt|ffx|drfx|pdf|mp4|webm|mov)$/i;
 const validDemo = /^demos\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,72}\.(mp4|webm)$/;
 const days30 = () => new Date(Date.now()-30*86400000).toISOString().slice(0,10);
-// Leave headroom under the default Vercel request size limit. Large archives
-// still go straight to the storage provider.
-const smallUploadLimit = 4 * 1024 * 1024;
 const kinds = z.enum(["Plugin", "Presets", "LUTs", "Templates", "Transitions", "Overlays", "Motion Graphics", "Sound Effects", "Fonts", "Stock Footage"]);
 const tools = z.enum(["pr", "ae", "dr", "cc"]);
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
@@ -109,14 +108,14 @@ function state(db: DB, user: User | null) {
   };
 }
 export function sellerCanAcceptPayments(db: DB, seller: string) {
-  return !!db.prepare("SELECT 1 FROM sellers s JOIN seller_verification v ON v.seller=s.person " +
+  return !!db.prepare("SELECT 1 FROM sellers s JOIN seller_verification v ON v.seller=s.person JOIN users owner ON owner.id=s.person AND owner.enabled=1 " +
     "WHERE s.person=? AND s.status='approved' AND v.status='verified' AND v.providerReference!=''").get(seller);
 }
 function mustBeSeller(user: User) {
   check(user.role === "client", "Please use a customer account.", 403);
   check(user.canUpload, "Verify by OTP or wait for seller approval.", 403);
 }
-async function createUpload(db: DB, user: User, raw: unknown, sizeRaw?: unknown) {
+async function createUpload(db: DB, user: User, raw: unknown, sizeRaw?: unknown, proxy = false) {
   mustBeSeller(user);
   const name = z.string().min(4).max(200).parse(raw);
   check(validExt.test(name), "Unsupported file. Upload a digital editing file.", 400);
@@ -131,6 +130,7 @@ async function createUpload(db: DB, user: User, raw: unknown, sizeRaw?: unknown)
   check(count < 15, "Daily upload limit reached.", 429);
   if (isB2Asset(path)) {
     const size = z.number().int().min(1).max(MAX_B2_ASSET_BYTES).parse(sizeRaw);
+    check(proxy || size > smallUploadLimit, "Use the private small-file upload for this file.");
     const reserved = Number(db.prepare("SELECT COALESCE(SUM(bytes),0) AS total FROM seller_b2_budget").get()?.total ?? 0);
     const safeAllowance = 8 * 1024 * 1024 * 1024;
     check(reserved + size <= safeAllowance,
@@ -150,6 +150,8 @@ async function createUpload(db: DB, user: User, raw: unknown, sizeRaw?: unknown)
 }
 async function createDemoUpload(db: DB,user:User,raw:unknown){
   mustBeSeller(user);
+  check(Number(db.prepare("SELECT COUNT(*) n FROM seller_uploads WHERE seller=? AND created>?")
+    .get(user.id, Date.now() - 86400000)?.n ?? 0) < 15, "Daily upload limit reached.", 429);
   const name=z.string().min(5).max(180).regex(/\.(mp4|webm)$/i).parse(raw);
   const path="demos/"+randomUUID()+"/"+name.replace(/[^a-zA-Z0-9_-]+/g,"-").replace(/-mp4$/i,".mp4").replace(/-webm$/i,".webm").slice(0,76);
   check(validDemo.test(path),"Choose an MP4 or WebM demo.");
@@ -174,6 +176,7 @@ async function validateDemo(db:DB,user:User,raw:unknown){
   const uploaded=await head(name);
   check(uploaded.pathname===name&&uploaded.size>0&&uploaded.size<=30*1024*1024&&
     uploaded.contentType===(name.endsWith(".mp4")?"video/mp4":"video/webm"),"Demo was not uploaded as a supported video.");
+  await inspectStored(name, uploaded.size);
   return name;
 }
 async function mutate(db: DB, user: User, b: Record<string,unknown>) {
@@ -230,8 +233,9 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
       }).parse(b);
       // Older clients promise a private review. Publish only when the UI
       // explicitly requested it and this session is still eligible.
-      const published=b.publishNow===true;
-      check(!published || user.canPublish,"Verify by OTP to publish directly.",403);
+      const requested=b.publishNow===true;
+      check(!requested || user.canPublish,"Verify by OTP to publish directly.",403);
+      allowFields(b, ["name", "description", "kind", "tool", "price", "file", "rights", "tags", "demo", "publishNow"]);
       const count=Number(db.prepare("SELECT COUNT(*) AS n FROM seller_products WHERE seller=?").get(user.id)?.n??0);
       check(count<60,"Seller listing limit reached.",429);
       check(!!db.prepare("SELECT 1 FROM seller_uploads WHERE path=? AND seller=?").get(v.file,user.id),"Upload the file from your own seller account.",403);
@@ -239,6 +243,13 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
       const uploaded=await uploadedAsset(v.file);
       check(uploaded && uploaded.pathname===v.file && uploaded.size>0 && uploaded.size<=MAX_B2_ASSET_BYTES,
         "Complete the private file upload before submitting.");
+      check(uploaded.contentType === "application/octet-stream", "Invalid private file type.");
+      if (isB2Asset(v.file)) {
+        const reservation = db.prepare("SELECT bytes FROM seller_b2_budget WHERE path=?").get(v.file);
+        check(reservation?.bytes === uploaded.size, "File size does not match the upload.",409);
+      }
+      const verifiedLut = await inspectStored(v.file, uploaded.size);
+      const published = requested && verifiedLut;
       const demo=await validateDemo(db,user,b.demo);
       const id=randomUUID();
       db.prepare("INSERT INTO products(id,name,description,kind,tool,price,file,active,created) VALUES(?,?,?,?,?,?,?,?,?)")
@@ -280,7 +291,16 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
       if(status==="approved"){
         check(row.sellerStatus==="approved","Approve the seller first.",409);
         const file=await uploadedAsset(String(row.file));
-        check(file && file.pathname===row.file&&file.size>0,"Seller file is unavailable.",409);
+        check(file && file.pathname===row.file && file.size>0 && file.size<=MAX_B2_ASSET_BYTES,"Seller file is unavailable.",409);
+        check(file.contentType === "application/octet-stream", "Invalid private file type.");
+        if (isB2Asset(row.file)) {
+          const budget = db.prepare("SELECT bytes,created FROM seller_b2_budget WHERE path=?").get(row.file);
+          check(budget && budget.bytes === file.size, "Check the original upload.", 409);
+          // A direct B2 PUT can be reused until its ten-minute signature expires.
+          check(file.size <= smallUploadLimit || now > Number(budget.created) + 600000,
+            "Wait ten minutes from the upload before approving the file.",409);
+        }
+        await inspectStored(String(row.file), file.size);
       }
       db.prepare("UPDATE products SET active=? WHERE id=?").run(status==="approved"?1:0,product);
       db.prepare("UPDATE seller_products SET status=?,note=?,updated=? WHERE product=?").run(status,note,now,product);
@@ -336,19 +356,17 @@ export async function marketplace(req: Request) {
     if(!post && url.searchParams.has("login")) {
       return reply({...googleOptions(req),otpChannels:otpChannels(),smsTrial:process.env.PRESTORE_SMS_TRIAL==="1"});
     }
-    if(post){
-      const origin=req.headers.get("origin");
-      check(origin&&new URL(origin).host===url.host&&(!process.env.VERCEL||new URL(origin).protocol==="https:")&&
-        req.headers.get("x-prestore-marketplace")==="1",
-        "Invalid request origin.",403);
-      if(req.headers.get("content-type")==="application/octet-stream")return await uploadSmallFile(req);
-      check(req.headers.get("content-type")?.startsWith("application/json"),"Invalid request origin.",403);
-      check(Number(req.headers.get("content-length")??0)<88000,"Request too large.",413);
+    if (post) {
+      const binary = req.headers.get("content-type") === "application/octet-stream";
+      sameOrigin(req, "x-prestore-marketplace", binary);
+      if (binary) return await uploadSmallFile(req);
     }
-    const raw = post ? await req.text() : "";
-    const bytes = Buffer.byteLength(raw);
-    check(bytes<88000,"Request too large.",413);
-    const body:Record<string,unknown>=post?z.record(z.unknown()).parse(JSON.parse(raw)):{};
+    const raw = post ? await readBytes(req, 87999) : null;
+    const bytes = raw?.byteLength ?? 0;
+    const body = raw ? parseFields(raw) : {};
+    if (post && typeof body.action !== "string") throw new StudioError("Invalid action.");
+    if (body.action === "sellerOtpStart" || body.action === "sellerOtpVerify")
+      allowFields(body, ["contact", "challenge", "code", "purpose", "brand"]);
     if(body.action!=="sellerProfile")
       check(Math.max(bytes, Number(req.headers.get("content-length")??0))<24000,"Request too large.",413);
     if(body.action==="sellerOtpStart" || body.action==="sellerOtpVerify"){
@@ -384,14 +402,20 @@ async function uploadSmallFile(req: Request) {
   } catch {
     throw new StudioError("Invalid file name.");
   }
-  const bytes = await req.arrayBuffer();
+  const bytes = await readBytes(req, length);
   check(bytes.byteLength === length, "Incomplete upload.");
-  const reservation = await database(async db => createUpload(db, sellerSession(db, req), name, length));
+  const reservation = await database(async db => {
+    const user = sellerSession(db, req);
+    mustBeSeller(user);
+    if (!validExt.test(name) || name.length > 200) throw new StudioError("Unsupported editing file.");
+    inspectContent(name, bytes, length);
+    return createUpload(db, user, name, length, true);
+  });
   check(reservation.uploadUrl && reservation.storage === "b2", "Private upload is unavailable.", 503);
   // The database lock has been released before the network request.
   try {
     const stored = await fetch(reservation.uploadUrl, {
-      method: "PUT", body: bytes, redirect: "error",
+      method: "PUT", body: new Uint8Array(bytes), redirect: "error",
       headers: { "Content-Type": "application/octet-stream" },
       signal: AbortSignal.timeout(25000),
     });

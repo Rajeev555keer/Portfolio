@@ -1,3 +1,6 @@
+import { clientIp, parseFields, readBytes, sameOrigin } from "./request-safety.ts";
+import { database } from "./studio-db.ts";
+import { digest } from "./studio-auth.ts";
 import { getVercelOidcTokenSync } from "@vercel/oidc";
 import { z } from "zod";
 import { containsPrivateDetail } from "../lib/chat-privacy.ts";
@@ -36,42 +39,18 @@ function response(status: number, data: Record<string, string> = {}) {
     },
   });
 }
-// Keep only bounded, short-lived counters. No dialogue or media is stored here.
-const limits = new Map<string, { until: number; count: number }>();
-function permit(req: Request) {
-  const now = Date.now();
-  const key = (
-    req.headers.get("x-vercel-forwarded-for") ||
-    req.headers.get("x-forwarded-for") ||
-    "local"
-  )
-    .split(",")[0]
-    .trim()
-    .slice(0, 64);
-  for (const [ip, entry] of limits) if (entry.until <= now) limits.delete(ip);
-  if (limits.size >= 2048 && !limits.has(key)) return false;
-  const bucket = limits.get(key) ?? { until: now + 60000, count: 0 };
-  bucket.count++;
-  limits.set(key, bucket);
-  return bucket.count <= 10;
-}
-async function input(request: Request) {
-  const reader = request.body?.getReader();
-  if (!reader) return;
-  const decoder = new TextDecoder();
-  let text = "",
-    bytes = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    bytes += value.byteLength;
-    if (bytes > 20000) {
-      await reader.cancel();
-      return;
-    }
-    text += decoder.decode(value, { stream: true });
-  }
-  return payload.parse(JSON.parse(text + decoder.decode()));
+// Charge the shared counter before contacting the provider. Only an opaque
+// bucket ID and its expiry are persisted, never the prompt or chat history.
+async function permit(req: Request) {
+  return database(async db => {
+    const now = Date.now();
+    const key = digest("assistant:" + clientIp(req));
+    db.prepare("DELETE FROM attempts WHERE until<=?").run(now);
+    return !!db.prepare(
+      "INSERT INTO attempts(bucket,hits,until) VALUES(?,1,?) " +
+      "ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 WHERE hits<10",
+    ).run(key, now + 60_000).changes;
+  }, 3);
 }
 const instructions = [
   "You are Rajeev Keer's video editing assistant. Only discuss editing, grading, presets, installation and store navigation.",
@@ -146,31 +125,32 @@ export async function generate(
   const text = choice?.message?.content;
   if (
     choice?.finish_reason === "length" ||
+    choice?.message?.tool_calls || choice?.message?.function_call ||
     typeof text !== "string" ||
-    !text.trim() ||
+    !text.trim() || text.length > 4096 || containsPrivateDetail(text) ||
+    /<\/?[a-z][^>]*>/i.test(text) ||
     /<\/?think|https?:\/\/|www\./i.test(text)
   )
     throw Error("completion");
   return text.trim().slice(0, 1450);
 }
 export async function answer(request: Request) {
-  if (
-    request.method !== "POST" ||
-    request.headers.get("origin") !== new URL(request.url).origin ||
-    request.headers.get("x-rk-assistant") !== "1" ||
-    !/^application\/json(?:;|$)/i.test(request.headers.get("content-type") || "")
-  )
+  try {
+    sameOrigin(request, "x-rk-assistant");
+  } catch {
     return response(403);
-  if (!permit(request)) return response(429);
-  const data = await input(request).catch(() => undefined);
+  }
+  const data = await readBytes(request, 20000).then(parseFields).then(v => payload.parse(v)).catch(() => undefined);
   if (
     !data ||
     containsPrivateDetail(data.question) ||
+    data.products.some(p => containsPrivateDetail(p.name) || containsPrivateDetail(p.description)) ||
     data.history.some((h) => containsPrivateDetail(h.question) || containsPrivateDetail(h.answer))
   )
     return response(400);
   try {
     const token = process.env.AI_GATEWAY_API_KEY || getVercelOidcTokenSync();
+    if (!token || !(await permit(request))) return response(token ? 429 : 503);
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(18000)]);
     return response(200, { text: await generate(data, token, fetch, signal) });
   } catch (err) {

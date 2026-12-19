@@ -268,7 +268,7 @@ async function verifyInvoice(
     "Payment did not match the invoice.",
     409,
   );
-  if (p.status !== "refunded" && (p.status !== "captured" || !p.captured)) return false;
+  if (p.status !== "refunded" && (p.status !== "captured" || p.captured !== true)) return false;
   const refund = p.status === "refunded" ? p.amount : p.amount_refunded;
   const row = db
     .prepare("SELECT membership,invoice FROM member_payments WHERE payment=?")

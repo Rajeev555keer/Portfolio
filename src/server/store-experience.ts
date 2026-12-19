@@ -1,3 +1,5 @@
+import { entitled } from "./library.ts";
+import { parseFields, readBytes, sameOrigin } from "./request-safety.ts";
 import { profileFields, profileJoin, usernameField, followerCount } from "./seller-profile.ts";
 import { publicProduct, publicSeller as visibleSeller, sellerJoins } from "./public-listings.ts";
 import { createHash } from "node:crypto";
@@ -8,7 +10,7 @@ import { database, StudioError, type DB } from "./studio-db.ts";
 const id = z.string().uuid();
 const sellerId = z.string().regex(/^PS-[A-F0-9]{12}$/);
 const shopKey = sellerId.or(z.string().regex(/^@[a-z0-9_]{3,24}$/i));
-const liveShop = `${visibleSeller} AND EXISTS (SELECT 1 FROM users owner WHERE owner.id=s.person AND owner.enabled=1)
+const liveShop = `${visibleSeller}
   AND (s.status='approved' OR EXISTS (
     SELECT 1 FROM seller_products sp JOIN products p ON p.id=sp.product
     WHERE sp.seller=s.person AND sp.status='approved' AND p.active=1
@@ -25,13 +27,11 @@ function check(value: unknown, error: string, status = 400): asserts value {
 }
 function verifiedPurchase(db: DB, person: string, product: string) {
   return !!db.prepare(
-    "SELECT 1 FROM jobs j JOIN payments p ON p.job=j.id " +
-    "WHERE j.client=? AND j.product=? AND j.stage=4 AND p.voided=0 LIMIT 1"
+    `SELECT 1 FROM jobs j WHERE j.client=? AND j.product=? AND ${entitled} LIMIT 1`
   ).get(person, product);
 }
 const verifiedFilter =
-  "EXISTS(SELECT 1 FROM jobs j JOIN payments pay ON pay.job=j.id " +
-  "WHERE j.client=r.person AND j.product=r.product AND j.stage=4 AND pay.voided=0)";
+  `EXISTS(SELECT 1 FROM jobs j WHERE j.client=r.person AND j.product=r.product AND ${entitled})`;
 function productReviews(db: DB, product: string) {
   return db.prepare(
     "SELECT r.rating,r.title,r.body,r.updated FROM product_reviews r " +
@@ -156,16 +156,8 @@ export async function experience(req: Request) {
   try {
     const url=new URL(req.url),post=req.method==="POST";
     if(!post && req.method!=="GET")return response({error:"Method not supported."},405);
-    if(post) {
-      const origin=req.headers.get("origin");
-      check(origin && new URL(origin).host===url.host &&
-        (!process.env.VERCEL || new URL(origin).protocol==="https:") &&
-        req.headers.get("x-prestore-experience")==="1" &&
-        req.headers.get("content-type")?.startsWith("application/json"),
-        "Invalid request origin.",403);
-      check(Number(req.headers.get("content-length")??0)<12000,"Request is too large.",413);
-    }
-    const body:Record<string,unknown>=post?z.record(z.unknown()).parse(await req.json()):{};
+    if (post) sameOrigin(req, "x-prestore-experience");
+    const body = post ? parseFields(await readBytes(req, 11999)) : {};
     return await database(async db=>{
       let user:User|null=null;
       try {user=authorize(db,req)}

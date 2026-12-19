@@ -13,6 +13,12 @@ export function resetStore(){bytes=undefined;version=0;}
 export const snapshot=()=>bytes;
 export class BlobPreconditionFailedError extends Error{}
 export async function get(path,options){
+ if (path.startsWith("assets/") || path.startsWith("demos/")) {
+   const file = Buffer.alloc(150);
+   if (path.endsWith(".mp4")) file.write("ftyp",4);
+   else file.set([80,75,3,4]);
+   return {statusCode:200,stream:new Response(file).body,blob:{pathname:path}};
+ }
   if(!path.endsWith(".sqlite") || options.access!=="private" || options.useCache!==false)throw Error("unsafe database read");
   if(!bytes)return null;
   return {statusCode:200,stream:new Response(bytes).body,blob:{etag:"etag-"+version}};
@@ -297,6 +303,10 @@ test("Razorpay checkout, retries, signed capture, private delivery, refunds and 
   await request("", purchase, "", 401);
   await request(admin, purchase, "", 403);
   await request(buyer, { ...purchase, amount: 1 }, "", 409);
+  for (const extra of [{quantity:-1}, {price:0}, {client:randomUUID()}, {state:"paid"}]) {
+    await request(buyer, { ...purchase, ...extra }, "", 400);
+  }
+  assert.equal(orders.length, 0);
   await request(
     buyer,
     { ...purchase, products: [purchase.products[0], purchase.products[0]] },
@@ -445,6 +455,11 @@ test("Razorpay checkout, retries, signed capture, private delivery, refunds and 
   admin = (await request(admin, { action: "gateway", enabled: false, password })).cookie;
   assert.equal((await request("", null, "?catalog=1")).paymentsOnline, false);
   await request(other.cookie, balance, "", 503);
+  payment.amount_refunded = 100;
+  assert.equal(await hook(payment, "refund.processed"), 204);
+  assert.equal((await request(buyer)).workspace.library.length, 0);
+  assert.equal(await checkKey(productId, licence), false);
+  await request(buyer, null, fileQuery, 404);
   payment.status = "refunded";
   payment.amount_refunded = payment.amount;
   assert.equal(await hook(payment, "refund.processed"), 204);

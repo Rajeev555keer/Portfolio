@@ -1,3 +1,4 @@
+import { allowFields, readBytes } from "./request-safety.ts";
 import { attribute } from "./affiliates.ts";
 import { membershipEvent, passRefund } from "./memberships.ts";
 import { randomUUID } from "node:crypto";
@@ -67,9 +68,24 @@ export const couponCode = z
   .toUpperCase()
   .regex(/^[A-Z0-9_-]{3,24}$/);
 
+// One discounted order per client and code. The full cart is one redemption.
+// Job rows and all its receipt lines commit in the same snapshot. Keep the
+// redemption after a refund. No new table or import of customer data is needed.
+function usedCoupon(db: DB, client: string, coupon: string) {
+  return !!db.prepare("SELECT 1 FROM jobs WHERE client=? AND coupon=? LIMIT 1").get(client, coupon);
+}
+
+export function availableCoupon(db: DB, client: string, coupon: string) {
+  coupon = couponCode.parse(coupon);
+  const rate = couponPercent(db, coupon);
+  check(Number.isInteger(rate) && rate > 0 && rate < 100, "Invalid coupon.");
+  check(!usedCoupon(db, client, coupon), "You already used this coupon.", 409);
+  return rate;
+}
+
 function quote(db: DB, user: User, input: Record<string, unknown>) {
   if (input.job) {
-    check(!input.products, "Select one payment type.");
+    check(!input.products && !input.coupon && !input.referral, "Select one payment type.");
     const job = currentJob(db, id.parse(input.job), user.id);
     check(job, "Project or order unavailable.", 404);
     check(Number(job.due) > 0, "This bill is already paid.", 409);
@@ -88,7 +104,7 @@ function quote(db: DB, user: User, input: Record<string, unknown>) {
   const list = z.array(id).nonempty().max(30).parse(input.products);
   check(new Set(list).size === list.length, "Remove duplicate products.");
   const coupon = input.coupon ? couponCode.parse(input.coupon) : "";
-  const rate = coupon ? couponPercent(db, coupon) : 0;
+  const rate = coupon ? availableCoupon(db, user.id, coupon) : 0;
   return [...list].sort().map((product) => {
     const item = db.prepare("SELECT * FROM products WHERE id=? AND active=1").get(product);
     const seller = db.prepare("SELECT sp.seller FROM seller_products sp JOIN sellers s ON s.person=sp.seller WHERE sp.product=? AND sp.status='approved' AND s.status='approved'").get(product); 
@@ -99,6 +115,7 @@ function quote(db: DB, user: User, input: Record<string, unknown>) {
       "Seller checkout is not available yet. Please try again after seller payments launch.", 409);
     check(!seller || seller.seller !== user.id, "You cannot purchase your own seller product.", 403);
     check(item, "A selected product is unavailable. Refresh your cart.", 409);
+    check(Number.isSafeInteger(item.price) && Number(item.price) > 0, "Invalid product price.", 409);
     const existing = db
       .prepare("SELECT stage FROM jobs WHERE client=? AND product=? ORDER BY stage DESC LIMIT 1")
       .get(user.id, product);
@@ -124,11 +141,12 @@ function quote(db: DB, user: User, input: Record<string, unknown>) {
 
 export async function startPayment(db: DB, user: User, input: Record<string, unknown>) {
   check(user.role === "client", "Use a customer account to pay.", 403);
+  allowFields(input, ["job", "products", "amount", "coupon", "referral"]);
   const keys = credentials(db);
   const lines = quote(db, user, input);
   const amount = lines.reduce((n, l) => n + l.fee, 0);
   check(
-    input.amount === amount && amount >= 1,
+    input.amount === amount && Number.isSafeInteger(amount * 100) && amount >= 1,
     "Price or balance changed. Refresh before paying.",
     409,
   );
@@ -153,10 +171,16 @@ export async function startPayment(db: DB, user: User, input: Record<string, unk
     };
   }
   for (const order of open) {
-    const intersects = (JSON.parse(order.lines) as Line[]).some((l) =>
+    const previous = JSON.parse(order.lines) as Line[];
+    const intersects = previous.some((l) =>
       lines.some((v) => (l.job && l.job === v.job) || (l.product && l.product === v.product)),
     );
-    if (!intersects) continue;
+    const sharesCoupon = lines[0].coupon && previous.some(l => l.coupon === lines[0].coupon);
+    if (!intersects) {
+      check(!sharesCoupon || (order.state === "pending" && order.created < now - 15 * 60000),
+        "This coupon is in another checkout. Check its payment status first.", 409);
+      continue;
+    }
     if (order.state === "review")
       return { status: "review", id: order.id, previous: order.lines !== json };
     // Never issue a second charge while a previous attempt is captured or awaiting capture.
@@ -252,6 +276,10 @@ function credit(db: DB, o: Order, payment: string, when: number) {
     "Invalid order details.",
     409,
   );
+  // Two captures may arrive out of order. Never grant the second discounted
+  // purchase automatically. Retain its payment ID for manual reconciliation.
+  if (lines.some(l => l.coupon && usedCoupon(db, o.client, l.coupon)))
+    return mark(db, o, "review", payment);
   // A simultaneous manual payment or a changed bill must not double-credit a client.
   for (const line of lines) {
     if (line.job) {
@@ -268,8 +296,12 @@ function credit(db: DB, o: Order, payment: string, when: number) {
       "SELECT sp.seller FROM seller_products sp JOIN sellers s ON s.person=sp.seller " +
       "WHERE sp.product=? AND sp.status='approved' AND s.status='approved'"
     ).get(l.product);
-    if (!approved || approved.seller !== l.seller) return mark(db, o, "review", payment);
+    if (!approved || approved.seller !== l.seller || !sellerCanAcceptPayments(db, l.seller))
+      return mark(db, o, "review", payment);
   }
+  // The mark and receipt rows are still private to this transaction. Licence
+  // checks can now require the verified provider reference before issuing.
+  mark(db, o, "paid", payment);
   for (const l of lines) {
     const receipt = randomUUID(),
       job = l.job || randomUUID();
@@ -288,7 +320,7 @@ function credit(db: DB, o: Order, payment: string, when: number) {
     if (l.product && l.seller && l.sellerRate) recordSellerSale(db, receipt, l.product, l.seller, l.fee, l.sellerRate);
     if (l.product) issueAutomaticKey(db, job);
   }
-  return mark(db, o, "paid", payment);
+  return "paid";
 }
 
 async function reconcile(db: DB, keys: Credentials, o: Order, paymentId?: string) {
@@ -337,6 +369,8 @@ async function reconcile(db: DB, keys: Credentials, o: Order, paymentId?: string
 }
 
 export async function checkPayment(db: DB, user: User, input: Record<string, unknown>) {
+  allowFields(input, input.action === "confirm"
+    ? ["id", "razorpay_order_id", "razorpay_payment_id", "razorpay_signature"] : ["id"]);
   const o = db.prepare("SELECT * FROM pay_orders WHERE id=?").get(id.parse(input.id)) as unknown as
     Order | undefined;
   check(o && (user.role === "admin" || user.id === o.client), "Order not found.", 404);
@@ -360,9 +394,7 @@ export async function receiveWebhook(req: Request) {
   try {
     const header = req.headers.get("x-razorpay-signature");
     if (!header || !/^[a-f0-9]{64}$/i.test(header)) return ack(403);
-    if (Number(req.headers.get("content-length")) > 262144) return ack(413);
-    const raw = Buffer.from(await req.arrayBuffer());
-    if (raw.length > 262144) return ack(413);
+    const raw = await readBytes(req, 262144);
     return await database(async (db) => {
       const keys = credentials(db, true);
       if (!signature(keys.webhook, raw, header)) return ack(403);
@@ -403,6 +435,7 @@ export async function receiveWebhook(req: Request) {
       return ack(204);
     });
   } catch (e) {
+    if (e instanceof StudioError && [400, 413, 415].includes(e.status)) return ack(e.status);
     return ack(e instanceof z.ZodError || e instanceof SyntaxError ? 400 : 503);
   }
 }

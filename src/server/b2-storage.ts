@@ -90,7 +90,7 @@ function configuration() {
   const endpoint = new URL(process.env.B2_ENDPOINT || defaultEndpoint);
   const host = endpoint.hostname;
   const match = /^s3\.([a-z0-9-]+)\.backblazeb2\.com$/.exec(host);
-  if (!match || endpoint.protocol !== "https:" || endpoint.pathname !== "/" ||
+  if (!match || endpoint.port || endpoint.username || endpoint.password || endpoint.protocol !== "https:" || endpoint.pathname !== "/" ||
       endpoint.search || endpoint.hash || !/^[a-z0-9-]{6,63}$/.test(bucket))
     throw new Error("Invalid Backblaze B2 storage configuration.");
   return { keyId, key, bucket, endpoint: endpoint.origin, region: match[1] };
@@ -114,7 +114,7 @@ export function b2DownloadUrl(path: string, ttl = 300) {
 export async function inspectB2Asset(path: string) {
   const { cfg, url } = urlFor(path);
   const signed = signS3Url(url, "HEAD", cfg.region, cfg.keyId, cfg.key, 60);
-  const response = await fetch(signed, { method: "HEAD", cache: "no-store" });
+  const response = await fetch(signed, { method: "HEAD", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(7000) });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("Backblaze B2 file verification failed (" + response.status + ").");
   const size = Number(response.headers.get("content-length"));

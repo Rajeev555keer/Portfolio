@@ -69,6 +69,10 @@ test("seller accounts, sessions, listing approvals and B2 references commit atom
   assert.equal(sql.committed.seller_products[0].status,"pending");
   assert.ok(sql.queries.some(q=>q.includes("pg_advisory_xact_lock")));
   assert.ok(sql.queries.some(q=>q.includes("FOR UPDATE")));
+  for (const table of ["state","users","sessions","sellers","products","seller_products"]) {
+    assert.ok(sql.queries.some(q=>q.includes("ALTER TABLE prestore_"+table+" ENABLE ROW LEVEL SECURITY;")));
+  }
+  assert.ok(sql.queries.some(q=>q.includes("FROM PUBLIC;")));
   await executeNeonSnapshot(sql,schema,async db=>{
     db.prepare("UPDATE sellers SET status='approved' WHERE person=?").run(user);
     db.prepare("UPDATE seller_products SET status='approved' WHERE product=?").run(product);

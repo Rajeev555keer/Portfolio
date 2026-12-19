@@ -1,3 +1,5 @@
+import { inspectStored } from "./upload-check.ts";
+import { allowFields, parseFields, readBytes, sameOrigin } from "./request-safety.ts";
 import { sellerProfile } from "./seller-profile.ts";
 import { googleAuth, googleOptions, googleStatus } from "./google-auth.ts";
 import { publicProduct, sellerJoins } from "./public-listings.ts";
@@ -23,6 +25,7 @@ import {
 import { demoPath, saveDetails, listings, savedItems, updateWishlist } from "./merchandise.ts";
 import { configure, gateway, verifyConnection } from "./gateway.ts";
 import {
+  availableCoupon,
   startPayment,
   checkPayment,
   outstanding,
@@ -146,9 +149,10 @@ async function verifyFile(path: string, preview = false) {
   file.parse(path);
   if (preview) check(/\.(mp4|webm)$/i.test(path), "Choose an MP4 or WebM preview.");
   const uploaded = await head(path);
-  check(uploaded.pathname === path && uploaded.size > 0, "Upload has not finished.");
+  check(uploaded.pathname === path && uploaded.size > 0 && uploaded.size <= 512 * 1024 ** 2, "Upload has not finished.");
   if (preview)
     check(["video/mp4", "video/webm"].includes(uploaded.contentType), "Invalid video format.");
+  await inspectStored(path, uploaded.size);
   return uploaded.size;
 }
 async function download(db: DB, user: User, url: URL) {
@@ -169,6 +173,7 @@ async function signedFile(
   demo = false,
   expires = Number.MAX_SAFE_INTEGER,
 ) {
+  if (expires <= Date.now()) throw new StudioError("Download access expired.", 403);
   if (!demo && isB2Asset(path)) {
     return b2DownloadUrl(path, Math.max(1, Math.min(preview ? 1800 : 300, Math.floor((expires - Date.now()) / 1000))));
   }
@@ -433,7 +438,7 @@ async function manage(db: DB, body: Record<string, unknown>) {
       const coupon = body.coupon ? discount.parse(body.coupon) : "";
       const price = Math.max(
         1,
-        Math.round((Number(product.price) * (100 - (coupon ? percent(db, coupon) : 0))) / 100),
+        Math.round((Number(product.price) * (100 - (coupon ? availableCoupon(db, client, coupon) : 0))) / 100),
       );
       db.prepare(
         "INSERT INTO jobs(id,client,title,stage,fee,original,product,coupon,finalFile,created,updated) VALUES(?,?,?,0,?,?,?,?,?,?,?)",
@@ -518,20 +523,18 @@ export async function studio(req: Request) {
     const url = new URL(req.url);
     const post = req.method === "POST";
     if (!post && req.method !== "GET") return json({ error: "Method not supported." }, 405);
-    if (post) {
-      const origin = req.headers.get("origin");
-      check(
-        origin &&
-          new URL(origin).host === url.host &&
-          (!process.env.VERCEL || new URL(origin).protocol === "https:") &&
-          req.headers.get("x-rk-studio") === "1" &&
-          req.headers.get("content-type")?.startsWith("application/json"),
-        "Please use the app to submit this form.",
-        403,
-      );
-      check(Number(req.headers.get("content-length") ?? 0) < 24000, "Request is too large.", 413);
-    }
-    const body: Record<string, unknown> = post ? z.record(z.unknown()).parse(await req.json()) : {};
+    if (post) sameOrigin(req, "x-rk-studio");
+    const body = post ? parseFields(await readBytes(req, 23999)) : {};
+    if (post && typeof body.action !== "string") throw new StudioError("Invalid action.");
+    if (body.action === "register" || body.action === "login")
+      allowFields(body, ["email", "password", "name", "programme", "code"]);
+    if (body.action === "googleStart" || body.action === "googleLogin")
+      allowFields(body, ["purpose", "credential", "challenge"]);
+    if (body.action === "gateway") allowFields(body, ["enabled", "password", "key", "secret", "webhook"]);
+    if (body.action === "order") allowFields(body, ["client", "product", "coupon"]);
+    if (body.action === "startPass") allowFields(body, ["plan", "amount", "cycles"]);
+    if (body.action === "libraryDownload") allowFields(body, ["job", "release"]);
+    if (body.action === "licence") allowFields(body, ["job"]);
     if (post && (body.action === "googleStart" || body.action === "googleLogin"))
       return await googleAuth(req,body);
     if (

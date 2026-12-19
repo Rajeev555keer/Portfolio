@@ -46,7 +46,7 @@ export async function suggestWithModel(
  });
  if(!result.ok) throw Error("model response unavailable");
  const choice=(await result.json()).choices?.[0];
- if(choice?.finish_reason==="length" || typeof choice?.message?.content!=="string") throw Error("invalid completion");
+ if(choice?.message?.tool_calls || choice?.message?.function_call || choice?.finish_reason==="length" || typeof choice?.message?.content!=="string") throw Error("invalid completion");
  const raw=choice.message.content.trim();
  if(raw.length>3500 || !raw.startsWith("{") || !raw.endsWith("}")) throw Error("invalid JSON");
  return sanitizeAIDraft(JSON.parse(raw),value);

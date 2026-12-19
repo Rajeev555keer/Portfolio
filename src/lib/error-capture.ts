@@ -54,6 +54,11 @@ function isErrorLike(value: unknown): value is Error {
 // recorded for consumeLastCapturedError and expanded before serialization.
 const originalConsoleError = console.error.bind(console);
 console.error = (...args: unknown[]) => {
+  if (process.env.NODE_ENV === "production" && args.some(isErrorLike)) {
+    // Never expand third-party error causes, request bodies or signed URLs in live logs.
+    originalConsoleError("Server operation failed");
+    return;
+  }
   const expanded = args.map((arg) => {
     if (!isErrorLike(arg)) return arg;
     record(arg);

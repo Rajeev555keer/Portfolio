@@ -1,3 +1,4 @@
+import { parseFields, readBytes, sameOrigin } from "./request-safety.ts";
 import { z } from "zod";
 import { sellerSession } from "./seller-otp.ts";
 import { database, StudioError } from "./studio-db.ts";
@@ -8,16 +9,8 @@ const headers={ "Cache-Control":"private, no-store", "X-Content-Type-Options":"n
 const reply=(data:unknown,status=200)=>Response.json(data,{status,headers});
 export async function sellerAssistant(req:Request){
  try{
-  const url=new URL(req.url);
-  const origin=req.headers.get("origin");
-  if(req.method!=="POST" || origin!==url.origin ||
-   req.headers.get("x-prestore-seller-ai")!=="1" ||
-   !req.headers.get("content-type")?.startsWith("application/json"))
-   return reply({error:"Invalid request."},403);
-  if(Number(req.headers.get("content-length")??0)>4000) return reply({error:"Input too large."},413);
-  const text=await req.text();
-  if(text.length>4000) return reply({error:"Input too large."},413);
-  const input=inputSchema.parse(JSON.parse(text));
+  sameOrigin(req, "x-prestore-seller-ai");
+  const input = inputSchema.parse(parseFields(await readBytes(req, 4000)));
   const counted=await database(db=>{
    const user=sellerSession(db,req);
    if(!user.canUpload) throw new StudioError("Verify by OTP or wait for seller approval.",403);

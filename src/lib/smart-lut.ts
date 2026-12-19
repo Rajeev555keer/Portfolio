@@ -22,7 +22,7 @@ const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const lerp = (x: number, y: number, a: number) => x + a * (y - x);
 const luma = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 const chroma = (r: number, g: number, b: number) => Math.max(r, g, b) - Math.min(r, g, b);
-const number = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+const number = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 function row(tokens: string[], n: number) {
   if (tokens.length !== n || !tokens.every((t) => number.test(t) && Math.abs(Number(t)) <= 65536))
     throw Error("Invalid numeric data in LUT.");

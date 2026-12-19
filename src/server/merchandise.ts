@@ -1,3 +1,4 @@
+import { inspectStored } from "./upload-check.ts";
 import { publicProduct, sellerJoins } from "./public-listings.ts";
 import { z } from "zod";
 import { head } from "@vercel/blob";
@@ -27,6 +28,7 @@ export async function saveDetails(
       asset.contentType !== (v.demo.endsWith(".mp4") ? "video/mp4" : "video/webm")
     )
       throw new StudioError("Upload an MP4 or WebM product demo.");
+    await inspectStored(v.demo, asset.size);
   }
   const previous = db.prepare("SELECT * FROM product_details WHERE product=?").get(product);
   db.prepare(
@@ -47,7 +49,7 @@ export function listings(db: DB, sellerPayments = false) {
   COALESCE(d.compatibility,'') compatibility,COALESCE(d.contents,'') contents,COALESCE(d.bytes,0) bytes,
   COALESCE(d.demo,'')!='' demo,COALESCE(ls.licensing,'none') licensing,
   COALESCE((SELECT version FROM product_releases WHERE product=p.id ORDER BY id DESC LIMIT 1),'1.0') version,
-  p.file,COALESCE(sp.seller,'') sellerOwner,COALESCE(s.brand,'') sellerName,
+  p.file,COALESCE(s.sellerId,'') sellerOwner,COALESCE(s.brand,'') sellerName,
   COALESCE(s.sellerId,'') sellerId,
   CASE WHEN ? AND s.status='approved' AND v.status='verified' AND v.providerReference!=''
     THEN 1 ELSE 0 END sellerPaymentReady FROM products p LEFT JOIN product_details d ON d.product=p.id

@@ -62,10 +62,11 @@ function fixture(t) {
     if (url.host === "s3.us-east-005.backblazeb2.com") {
       assert.ok(url.searchParams.has("X-Amz-Signature"));
       if (init.method === "PUT")
-        objects.set(url.pathname, init.body.byteLength);
+        objects.set(url.pathname, Buffer.from(init.body));
       assert.ok(objects.has(url.pathname));
-      return new Response(null, {
-        headers: { "Content-Length": String(objects.get(url.pathname)) },
+      assert.equal(init.redirect, "error");
+      return new Response(init.method === "GET" ? objects.get(url.pathname) : null, {
+        headers: { "Content-Length": String(objects.get(url.pathname).length), "Content-Type": "application/octet-stream" },
       });
     }
     assert.equal(url.origin, "https://verify.twilio.com");
@@ -245,7 +246,7 @@ test("email verification gives upload and AI access and keeps old review submiss
     ),
   );
   assert.equal(draft.status, 200);
-  const file = Buffer.from('TITLE "Local Test"\n');
+  const file = Buffer.from('TITLE "Local Test"\nLUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n');
   const upload = await marketplace(
     new Request(origin + "/api/marketplace", {
       method: "POST",
@@ -413,13 +414,13 @@ for (const [name, args] of [
   });
 }
 
-async function prepareListing(cookie) {
-  const file = Buffer.from('TITLE "Private test file"\n');
+async function prepareListing(cookie, archive = false) {
+  const file = archive ? Buffer.from([80,75,3,4,0,0,0,0]) : Buffer.from('TITLE "Private test file"\nLUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n');
   const upload = await marketplace(new Request(origin + "/api/marketplace", {
     method: "POST",
     headers: {
       Origin: origin, Cookie: cookie, "X-PreStore-Marketplace": "1",
-      "Content-Type": "application/octet-stream", "X-PreStore-Filename": "private.cube",
+      "Content-Type": "application/octet-stream", "X-PreStore-Filename": archive ? "pack.zip" : "private.cube",
       "Content-Length": String(file.length),
     },
     body: file,
@@ -430,6 +431,15 @@ async function prepareListing(cookie) {
     tool: "dr", kind: "LUTs", price: 99, rights: true, file: (await upload.json()).path, publishNow: true,
   };
 }
+test("Verified sellers still need owner review for archives", async t => {
+  fixture(t);
+  const cookie = await login(address, "Test Creator");
+  const listing = await prepareListing(cookie, true);
+  const result = await call(listing, cookie);
+  assert.equal(result.published, false);
+  assert.equal(result.products[0].status, "pending");
+  assert.equal((await catalog()).products.length, 0);
+});
 async function catalog() {
   const response = await studio(new Request(origin + "/api/studio?catalog=1"));
   assert.equal(response.status, 200);

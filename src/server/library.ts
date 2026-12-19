@@ -1,3 +1,4 @@
+import { parseFields, readBytes } from "./request-safety.ts";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { LibraryItem, ProductRelease } from "../lib/studio.ts";
@@ -109,8 +110,13 @@ export function publishRelease(
 }
 
 // The order and net receipts both have to support access, even for hidden listings.
-const entitled = `j.stage=4 AND j.finalFile!='' AND j.product!='' AND
-  j.fee <= COALESCE((SELECT SUM(amount) FROM payments WHERE job=j.id AND voided=0),0)`;
+export const entitled = `j.stage=4 AND j.finalFile!='' AND j.product!='' AND j.fee>0 AND
+  j.fee <= COALESCE((SELECT SUM(paid.amount) FROM payments paid
+    LEFT JOIN pay_lines line ON line.receipt=paid.id
+    LEFT JOIN pay_orders purchase ON purchase.id=line.checkout
+    WHERE paid.job=j.id AND paid.voided=0 AND
+      ((line.receipt IS NULL AND paid.method IN ('UPI','Bank','Cash','Card','Other')) OR
+       (purchase.state='paid' AND purchase.client=j.client AND purchase.payment=paid.reference))),0)`;
 
 export function libraryItems(db: DB, user: User): LibraryItem[] {
   if (user.role !== "client") return [];
@@ -235,13 +241,15 @@ export async function validateLicence(request: Request) {
   const reply = (valid: boolean, status = 200) =>
     Response.json({ valid }, { status, headers: { "Cache-Control": "no-store" } });
   if (
-    !request.headers.get("content-type")?.startsWith("application/json") ||
+    request.method !== "POST" ||
+    (request.headers.has("origin") && request.headers.get("origin") !== new URL(request.url).origin) ||
+    !/^application\/json(?:;|$)/i.test(request.headers.get("content-type") ?? "") ||
     Number(request.headers.get("content-length") ?? 0) > 1024
   )
     return reply(false, 400);
   const parsed = z
     .object({ product: uuid, key: z.string().regex(/^RK-(?:[A-F0-9]{8}-){3}[A-F0-9]{8}$/) })
-    .safeParse(await request.json().catch(() => null));
+    .strict().safeParse(await readBytes(request, 1024).then(parseFields).catch(() => null));
   if (!parsed.success) return reply(false, 400);
   try {
     return await database(async (db) =>

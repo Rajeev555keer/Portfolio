@@ -163,7 +163,7 @@ test("seller login, approval, private upload, pending listing and review", async
       const file = objects.get(url.pathname);
       if (!file) return new Response(null, { status: 404 });
       return new Response(init.method === "HEAD" ? null : file, {
-        headers: { "content-length": String(file.length) },
+        headers: { "content-length": String(file.length), "content-type": "application/octet-stream" },
       });
     });
   }

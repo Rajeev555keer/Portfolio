@@ -1,3 +1,4 @@
+import { clientIp } from "./request-safety.ts";
 import { randomBytes, randomUUID, createHash, scrypt, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { StudioError, type DB } from "./studio-db.ts";
@@ -26,13 +27,10 @@ export function cookie(req: Request, token = "") {
 }
 export function session(req: Request) {
   const key = sessionName(req) + "=";
-  const token = req.headers
-    .get("cookie")
-    ?.split(";")
-    .map((s) => s.trim())
-    .find((s) => s.startsWith(key))
-    ?.slice(key.length);
-  return digest(token && token.length <= 128 && /^[A-Za-z0-9_-]+$/.test(token) ? token : "");
+  const matches = (req.headers.get("cookie") ?? "").split(";")
+    .map(s => s.trim()).filter(s => s.startsWith(key));
+  const token = matches.length === 1 ? matches[0].slice(key.length) : "";
+  return digest(/^[A-Za-z0-9_-]{1,128}$/.test(token) ? token : "");
 }
 function derive(password: string, salt: string) {
   return new Promise<Buffer>((resolve, reject) =>
@@ -54,11 +52,7 @@ export function authorize(db: DB, req: Request) {
 
 export async function authenticate(db: DB, req: Request, input: unknown, register = false) {
   const data = authSchema.parse(input);
-  const ip = (
-    req.headers.get("x-vercel-forwarded-for") ||
-    req.headers.get("x-real-ip") ||
-    "local"
-  ).split(",")[0];
+  const ip = clientIp(req);
   const buckets = [digest("ip-" + ip), digest("mail-" + data.email)];
   const now = Date.now();
   for (const key of buckets) {
@@ -92,10 +86,11 @@ export async function authenticate(db: DB, req: Request, input: unknown, registe
     db.prepare("INSERT INTO shoppers(person) VALUES(?)").run(buyer);
   }
   const row = db.prepare("SELECT * FROM users WHERE lower(email)=?").get(data.email);
-  const [salt = "", stored = ""] = String(row?.password || "").split(".");
+  const [salt = "", stored = "", extra] = String(row?.password || "").split(".");
   // Corrupt scrypt records must reject login, never crash timingSafeEqual.
-  const validPasswordRecord = /^[A-Za-z0-9_-]{12,120}$/.test(salt) && /^[0-9a-f]{128}$/i.test(stored);
-  const hash = await derive(data.password, data.code || !validPasswordRecord ? code() : salt);
+  const validPasswordRecord = extra === undefined && /^[A-Za-z0-9_-]{12,120}$/.test(salt) && /^[0-9a-f]{128}$/i.test(stored);
+  const chosenSalt = data.code || !validPasswordRecord ? code() : salt;
+  const hash = await derive(data.password, chosenSalt);
   let id: string | undefined;
   if (data.code) {
     const proof = digest(data.code);
@@ -124,8 +119,7 @@ export async function authenticate(db: DB, req: Request, input: unknown, registe
       if (!register) db.prepare("DELETE FROM shoppers WHERE person=?").run(id);
     }
     if (id) {
-      const randomSalt = code();
-      const password = randomSalt + "." + (await derive(data.password, randomSalt)).toString("hex");
+      const password = chosenSalt + "." + hash.toString("hex");
       db.prepare("UPDATE users SET password=?,invite=NULL,inviteUntil=0,joined=? WHERE id=?").run(
         password,
         now,

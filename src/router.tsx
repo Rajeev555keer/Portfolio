@@ -1,6 +1,17 @@
+import { createServerOnlyFn } from "@tanstack/react-start";
+import { setResponseHeader } from "@tanstack/react-start/server";
+import { pagePolicy, pageNonce } from "./server/http-policy";
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
+
+// Start creates one router per SSR request and forwards this nonce to
+// React streaming, hydration scripts and the client router.
+const renderNonce = createServerOnlyFn(() => {
+  const nonce = pageNonce();
+  setResponseHeader("Content-Security-Policy", pagePolicy(nonce));
+  return nonce;
+});
 
 export const getRouter = () => {
   const queryClient = new QueryClient();
@@ -12,6 +23,7 @@ export const getRouter = () => {
 
   const router = createRouter({
     routeTree,
+    ssr: import.meta.env.SSR && import.meta.env.PROD ? { nonce: renderNonce() } : undefined,
     context: { queryClient },
     scrollRestoration: true,
     scrollRestorationBehavior: "instant",

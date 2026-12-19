@@ -50,6 +50,17 @@ CREATE TABLE IF NOT EXISTS prestore_seller_products (
   status text NOT NULL CHECK (status IN ('pending','approved','rejected','withdrawn')),
   record jsonb NOT NULL
 );
+-- Preview only. Server-owned tables have no public or browser policies.
+-- The adapter must connect as their owner. Never grant a browser role
+-- access to the shared snapshot even if it has schema privileges.
+ALTER TABLE prestore_state ENABLE ROW LEVEL SECURITY;
+ALTER TABLE prestore_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE prestore_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE prestore_sellers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE prestore_products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE prestore_seller_products ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON prestore_state, prestore_users, prestore_sessions, prestore_sellers,
+  prestore_products, prestore_seller_products FROM PUBLIC;
 `;
 
 // Rebuild the queryable PostgreSQL account, session, product and moderation

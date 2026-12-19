@@ -6,6 +6,12 @@ const blobFake = String.raw`
 let bytes; let version=0;
 export class BlobPreconditionFailedError extends Error{}
 export async function get(path,opts){
+ if (path.startsWith("assets/") || path.startsWith("demos/")) {
+   const file = Buffer.alloc(2048);
+   if (path.endsWith(".mp4")) file.write("ftyp",4);
+   else file.set([80,75,3,4]);
+   return {statusCode:200,stream:new Response(file).body,blob:{pathname:path}};
+ }
  if(path!=="studio/v1.sqlite"||opts.access!=="private"||opts.useCache!==false)throw Error("wrong storage read");
  if(!bytes)return null;
  return {statusCode:200,stream:new Response(bytes).body,blob:{etag:"etag-"+version}};
@@ -83,7 +89,9 @@ test("marketplace seller IDs, moderation, uploads, commission splits and refunds
  const available=await database(async db=>listings(db));
  const publicItem=available.find(p=>p.id===product);
  assert.equal(publicItem.sellerName,"Film Creator");
- assert.equal(publicItem.sellerOwner,sellerId);
+ assert.equal(publicItem.sellerOwner,publicItem.sellerId);
+ assert.ok(publicItem.sellerId.startsWith("PS-"));
+ assert.ok(!JSON.stringify(publicItem).includes(sellerId));
  assert.equal(publicItem.sellerPaymentReady,0);
  const c=commissionSplit(450,10);
  assert.deepEqual(c,{gross:450,commission:45,sellerAmount:405});
@@ -94,6 +102,10 @@ test("marketplace seller IDs, moderation, uploads, commission splits and refunds
   db.prepare("INSERT INTO jobs(id,client,title,stage,fee,original,product,finalFile,created,updated) VALUES(?,?,?,4,?,?,?,?,?,?)")
     .run(job,buyer.workspace.user.id,"Cinematic Film LUTs",450,499,product,uploaded.path,Date.now(),Date.now());
   db.prepare("INSERT INTO payments(id,job,amount,day,method,reference,created) VALUES(?,?,450,'2026-12-14','Razorpay','pay_test',?)").run(receipt,job,Date.now());
+  const checkout = randomUUID();
+  db.prepare("INSERT INTO pay_orders(id,client,provider,summary,amount,lines,created,state,payment,updated) VALUES(?,?,'order_test','LUT',450,'[]',?,'paid','pay_test',?)")
+    .run(checkout,buyer.workspace.user.id,Date.now(),Date.now());
+  db.prepare("INSERT INTO pay_lines VALUES(?,?)").run(receipt, checkout);
   recordSellerSale(db,receipt,product,sellerId,450,10);
   recordSellerSale(db,receipt,product,sellerId,450,10);
   const rows=db.prepare("SELECT * FROM seller_sales WHERE receipt=?").all(receipt);

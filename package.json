@@ -16,7 +16,8 @@
     "test:seller": "node --test tests/seller-ai.test.mjs tests/seller-assistant-api.test.mjs tests/seller-otp.test.mjs tests/google-auth.test.mjs tests/seller-upload.test.mjs",
     "test:neon": "node --test tests/neon-db.test.mjs",
     "postbuild": "node scripts/check-public-data.mjs --built",
-    "test:security": "node --test tests/security.test.mjs tests/auth-security.test.mjs tests/studio.test.mjs tests/google-auth.test.mjs tests/seller-otp.test.mjs tests/seller-upload.test.mjs tests/studio-snapshot.test.mjs tests/neon-db.test.mjs tests/marketplace.test.mjs tests/assistant.test.mjs tests/seller-assistant-api.test.mjs"
+    "scan:review": "node scripts/scan-review.mjs",
+    "test:security": "node --test tests/rollout.test.mjs tests/security.test.mjs tests/auth-security.test.mjs tests/studio.test.mjs tests/google-auth.test.mjs tests/seller-otp.test.mjs tests/seller-upload.test.mjs tests/studio-snapshot.test.mjs tests/neon-db.test.mjs tests/marketplace.test.mjs tests/assistant.test.mjs tests/seller-assistant-api.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
@@ -81,6 +82,7 @@
     "tw-animate-css": "^1.3.4",
     "vaul": "^1.1.2",
     "vite-tsconfig-paths": "^6.0.2",
+    "yauzl": "3.4.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -89,6 +91,7 @@
     "@types/node": "^22.16.5",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "@types/yauzl": "3.4.0",
     "@vitejs/plugin-react": "^5.2.0",
     "eslint": "^9.32.0",
     "eslint-config-prettier": "^10.1.1",

@@ -1,3 +1,5 @@
+import { checkGatewayStorage } from "../src/server/gateway.ts";
+import { checkReferralStorage } from "../src/server/affiliates.ts";
 import { BlobNotFoundError, get, head, put } from "@vercel/blob";
 import { database, upgradeStudioSchema } from "../src/server/studio-db.ts";
 import {
@@ -16,6 +18,8 @@ async function verify() {
   await database(async (db) => {
     if (db.prepare("PRAGMA quick_check").get().quick_check !== "ok")
       throw new Error("Database check failed");
+    checkGatewayStorage(db);
+    checkReferralStorage();
     for (const table of [
       "users",
       "sellers",
@@ -25,6 +29,8 @@ async function verify() {
     ])
       db.prepare("SELECT 1 FROM " + table + " LIMIT 1").get();
   });
+  if (process.env.RK_PAYMENT_ENCRYPTION_KEY_V2 && process.env.RK_REFERRAL_SIGNING_KEY)
+    console.log("PreStore payment storage and referral key checks passed");
   console.log("PreStore schema and SQLite integrity verified");
   try {
     const copy = await head(backupPath);

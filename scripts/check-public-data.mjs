@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const sensitiveName =
-  /(?:SECRET|PASSWORD|PRIVATE_KEY|ACCESS_KEY|TOKEN|DATABASE_URL|POSTGRES_URL|OWNER_SETUP|ENCRYPTION_KEY|API_KEY|B2_APPLICATION_KEY|RK_COLOR_STUDIO_V1)/i;
+  /(?:SECRET|PASSWORD|PRIVATE_KEY|ACCESS_KEY|TOKEN|DATABASE_URL|POSTGRES_URL|OWNER_SETUP|ENCRYPTION_KEY|SIGNING_KEY|API_KEY|B2_APPLICATION_KEY|RK_COLOR_STUDIO_V1)/i;
 const formats = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
   /(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?):\/\/[^\s"/:]+:[^\s"/@]+@/i,

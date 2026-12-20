@@ -1,3 +1,4 @@
+import { exampleZip } from "./archive-fixture.mjs";
 import assert from "node:assert/strict";
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -415,7 +416,7 @@ for (const [name, args] of [
 }
 
 async function prepareListing(cookie, archive = false) {
-  const file = archive ? Buffer.from([80,75,3,4,0,0,0,0]) : Buffer.from('TITLE "Private test file"\nLUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n');
+  const file = archive ? exampleZip() : Buffer.from('TITLE "Private test file"\nLUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n');
   const upload = await marketplace(new Request(origin + "/api/marketplace", {
     method: "POST",
     headers: {

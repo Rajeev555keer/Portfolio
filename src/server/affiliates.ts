@@ -44,16 +44,50 @@ function eligible(db: DB, code: string) {
     )
     .get(code);
 }
-function referralKey() {
+const lifetime = 30 * 86400000;
+function legacyKey() {
   const secret = process.env.RK_PAYMENT_ENCRYPTION_KEY;
   if (!secret) throw new StudioError("Referral links are temporarily unavailable.", 503);
   return createHmac("sha256", secret).update("RK/referral/v1").digest("hex");
 }
+function referralKey() {
+  const current = process.env.RK_REFERRAL_SIGNING_KEY;
+  if (current === undefined) return legacyKey();
+  const bytes = Buffer.from(current, "base64");
+  if (
+    bytes.length !== 32 ||
+    bytes.toString("base64") !== current ||
+    [process.env.RK_PAYMENT_ENCRYPTION_KEY, process.env.RK_PAYMENT_ENCRYPTION_KEY_V2].some(
+      (key) => key && bytes.equals(Buffer.from(key, "base64")),
+    )
+  )
+    throw new StudioError("Referral links are temporarily unavailable.", 503);
+  return current;
+}
+
+export function checkReferralStorage() {
+  if (process.env.RK_REFERRAL_SIGNING_KEY !== undefined) referralKey();
+}
+
+function validReferral(text: string, mac: string, expiry: number, now: number) {
+  if (expiry <= now || expiry > now + lifetime) return false;
+  if (signature(referralKey(), text, mac)) return true;
+  // Only pre-cutover signatures whose original expiry falls inside the grace window.
+  const until = process.env.RK_REFERRAL_LEGACY_UNTIL ?? "";
+  return (
+    !!process.env.RK_REFERRAL_SIGNING_KEY &&
+    !!process.env.RK_PAYMENT_ENCRYPTION_KEY &&
+    /^\d{13}$/.test(until) &&
+    expiry <= Number(until) &&
+    signature(legacyKey(), text, mac)
+  );
+}
+
 export function referralLink(db: DB, value: unknown) {
   const code = ref.parse(value);
   if (!affiliateSettings(db).enabled || !eligible(db, code))
     throw new StudioError("This referral is no longer available.", 404);
-  const expires = Date.now() + 30 * 86400000;
+  const expires = Date.now() + lifetime;
   const text = code + "." + expires;
   return {
     token: text + "." + createHmac("sha256", referralKey()).update(text).digest("hex"),
@@ -66,14 +100,8 @@ export function attribute(db: DB, user: User, checkout: string, amount: number, 
   const config = affiliateSettings(db);
   if (!config.enabled || typeof token !== "string" || token.length > 110) return;
   const [code, expires, mac, ...rest] = token.split(".");
-  if (
-    rest.length ||
-    !ref.safeParse(code).success ||
-    !/^\d{13}$/.test(expires) ||
-    Number(expires) <= Date.now()
-  )
-    return;
-  if (!signature(referralKey(), code + "." + expires, mac)) return;
+  if (rest.length || !ref.safeParse(code).success || !/^\d{13}$/.test(expires)) return;
+  if (!validReferral(code + "." + expires, mac, Number(expires), Date.now())) return;
   const partner = eligible(db, code);
   if (!partner || user.id === partner.person) return;
   db.prepare("INSERT INTO referrals(checkout,partner,percent,commission) VALUES(?,?,?,?)").run(

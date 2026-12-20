@@ -1,3 +1,4 @@
+import { archiveWindow, inspectArchive } from "./archive-check.ts";
 import { get } from "@vercel/blob";
 import { parseCube } from "../lib/smart-lut.ts";
 import { b2DownloadUrl, isB2Asset } from "./b2-storage.ts";
@@ -73,7 +74,7 @@ export function inspectContent(path: string, bytes: Buffer, size: number) {
 }
 
 // The caller has already checked the owner's reservation and metadata. Never
-// accept a URL, follow redirects or buffer an entire archive for inspection.
+// accept a client URL. Limit both archive reads and LUT validation buffers.
 export async function inspectStored(path: string, size: number) {
   if (
     !Number.isSafeInteger(size) ||
@@ -81,9 +82,31 @@ export async function inspectStored(path: string, size: number) {
     !/^(?:b2:)?(?:assets|demos)\/[0-9a-f-]{36}\/[a-z0-9_-]{1,72}\.[a-z0-9]{2,8}$/i.test(path)
   )
     throw invalid();
-  const needed = size <= smallUploadLimit && /\.cube$/i.test(path) ? size : Math.min(sample, size);
-  const headers = { Range: "bytes=0-" + (needed - 1) };
+  const archive = /\.(?:zip|mogrt|drfx)$/i.test(path);
+  const full =
+    (size <= smallUploadLimit && /\.cube$/i.test(path)) || (archive && size <= archiveWindow);
   const signal = AbortSignal.timeout(10000);
+  const data = await readRange(path, size, 0, full ? size : Math.min(sample, size), signal);
+  const canPublish = inspectContent(path, data, size);
+  if (archive) {
+    const tail = full
+      ? data
+      : await readRange(path, size, size - archiveWindow, archiveWindow, signal);
+    await inspectArchive(tail, size);
+  }
+  return canPublish;
+}
+
+async function readRange(
+  path: string,
+  size: number,
+  start: number,
+  needed: number,
+  signal: AbortSignal,
+) {
+  const range = start + "-" + (start + needed - 1);
+  const headers = { Range: "bytes=" + range };
+  let contentRange: string | null;
   let stream: ReadableStream<Uint8Array> | null;
   if (path.startsWith("b2:")) {
     if (!isB2Asset(path)) throw invalid();
@@ -96,6 +119,7 @@ export async function inspectStored(path: string, size: number) {
     });
     if (!result.ok) throw invalid();
     stream = result.body;
+    contentRange = result.headers.get("content-range");
   } else {
     const result = await get(path, {
       access: "private",
@@ -105,8 +129,13 @@ export async function inspectStored(path: string, size: number) {
     });
     if (!result || result.statusCode !== 200 || result.blob.pathname !== path) throw invalid();
     stream = result.stream;
+    contentRange = result.headers?.get("content-range") ?? null;
   }
   if (!stream) throw invalid();
+  if ((start || contentRange) && contentRange !== "bytes " + range + "/" + size) {
+    void stream.cancel().catch(() => {});
+    throw invalid();
+  }
   const reader = stream.getReader();
   const data = Buffer.alloc(needed);
   let offset = 0;
@@ -122,5 +151,5 @@ export async function inspectStored(path: string, size: number) {
     void reader.cancel().catch(() => {});
     reader.releaseLock();
   }
-  return inspectContent(path, data, size);
+  return data;
 }

@@ -51,6 +51,7 @@ async function send(body?:Record<string,unknown>):Promise<MarketState> {
 }
 export default function SellerPortal(){
   const { language } = usePreferences();
+  const [reviewedProduct,setReviewedProduct]=useState("");
   const [passwordMode,setPasswordMode] = useState(false);
   const [showPassword,setShowPassword] = useState(false);
   const [data,setData]=useState<MarketState|null>(null);
@@ -95,6 +96,7 @@ export default function SellerPortal(){
     finally{setBusy(false)}
   }
   async function changedAccount(){
+    setReviewedProduct("");
     announceAccountChange();
     setRegister(false);setShowPassword(false);setPasswordMode(false);setNotice("");
     await reload();
@@ -343,7 +345,17 @@ export default function SellerPortal(){
       <section className="ps-market-panel"><h2><FileUp/> Product moderation</h2>
       {!admin.products.length?<p>No seller products submitted.</p>:admin.products.map(p=><article key={p.product} className="ps-market-item"><div><strong>{p.name}</strong><small>By {p.brand}</small><p>{p.description}</p><small>{p.kind} · {editorLabels[p.tool]} · {money(p.price)} · {fields[p.status]||p.status}</small></div><div className="ps-market-admin-actions">
       <button type="button" disabled={busy} onClick={async()=>{const res=await run({action:"adminReviewFile",product:p.product},"Private review link ready.");if(res?.reviewUrl)window.open(res.reviewUrl,"_blank","noopener,noreferrer")}}>Review file</button>
-      {p.status!=="withdrawn"&&p.status!=="approved"&&<button type="button" disabled={busy} onClick={()=>void run({action:"adminProduct",product:p.product,status:"approved",note:""},"Product approved and published.")}>Publish</button>}
+      {p.status!=="withdrawn"&&p.status!=="approved"&&<>
+        <label style={{display:"flex",gap:8,alignItems:"center",maxWidth:300}}>
+          <input type="checkbox" style={{width:18,height:18,flexShrink:0}} disabled={busy}
+            checked={reviewedProduct===p.product} onChange={e=>setReviewedProduct(e.target.checked?p.product:"")}/>
+          {language==="hi"?"मैंने फ़ाइल जाँची है और एंटीवायरस स्कैन में कोई चेतावनी नहीं मिली।":"I reviewed this file and the antivirus scan showed no alerts."}
+        </label>
+        <button type="button" disabled={busy||reviewedProduct!==p.product} onClick={()=>{
+          setReviewedProduct("");
+          void run({action:"adminProduct",product:p.product,status:"approved",scanConfirmed:reviewedProduct===p.product,note:""},"Product approved and published.");
+        }}>Publish</button>
+      </>}
       {p.status!=="withdrawn"&&p.status!=="rejected"&&<button type="button" disabled={busy} onClick={()=>void run({action:"adminProduct",product:p.product,status:"rejected",note:"Please submit an original, compatible editing file."},"Product rejected.")}>Reject</button>}
       </div></article>)}</section>
       <section className="ps-market-panel"><h2><Wallet/> Seller commission & settlement</h2>

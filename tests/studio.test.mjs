@@ -1,3 +1,4 @@
+import { exampleZip } from "./archive-fixture.mjs";
 import test from "node:test";
 import { registerHooks } from "node:module";
 import assert from "node:assert/strict";
@@ -16,7 +17,7 @@ export async function get(path,options){
  if (path.startsWith("assets/") || path.startsWith("demos/")) {
    const file = Buffer.alloc(150);
    if (path.endsWith(".mp4")) file.write("ftyp",4);
-   else file.set([80,75,3,4]);
+   else file.set(Buffer.from("${exampleZip(150).toString("base64")}","base64"));
    return {statusCode:200,stream:new Response(file).body,blob:{pathname:path}};
  }
   if(!path.endsWith(".sqlite") || options.access!=="private" || options.useCache!==false)throw Error("unsafe database read");

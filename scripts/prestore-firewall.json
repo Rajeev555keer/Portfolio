@@ -1,0 +1,66 @@
+[
+  {
+    "name": "PreStore API methods",
+    "description": "Reject unsupported write methods on PreStore API routes. Storage uploads go directly to storage.",
+    "active": true,
+    "conditionGroup": [
+      {
+        "conditions": [
+          {
+            "type": "path",
+            "op": "pre",
+            "value": "/api/"
+          },
+          {
+            "type": "method",
+            "op": "inc",
+            "value": ["PUT", "PATCH", "DELETE", "TRACE"]
+          }
+        ]
+      }
+    ],
+    "action": {
+      "mitigate": {
+        "action": "deny"
+      }
+    }
+  },
+  {
+    "name": "PreStore cross-site writes",
+    "description": "Reject browser cross-site POSTs to first-party API handlers. Provider webhooks and external licence clients are excluded.",
+    "active": true,
+    "conditionGroup": [
+      {
+        "conditions": [
+          {
+            "type": "path",
+            "op": "inc",
+            "value": [
+              "/api/studio",
+              "/api/experience",
+              "/api/marketplace",
+              "/api/assistant",
+              "/api/seller-assistant"
+            ]
+          },
+          {
+            "type": "method",
+            "op": "eq",
+            "value": "POST"
+          },
+          {
+            "type": "header",
+            "key": "sec-fetch-site",
+            "op": "eq",
+            "value": "cross-site"
+          }
+        ]
+      }
+    ],
+    "action": {
+      "mitigate": {
+        "action": "deny"
+      }
+    }
+  }
+]

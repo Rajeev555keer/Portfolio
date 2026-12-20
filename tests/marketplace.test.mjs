@@ -1,3 +1,4 @@
+import { exampleZip } from "./archive-fixture.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
@@ -9,7 +10,7 @@ export async function get(path,opts){
  if (path.startsWith("assets/") || path.startsWith("demos/")) {
    const file = Buffer.alloc(2048);
    if (path.endsWith(".mp4")) file.write("ftyp",4);
-   else file.set([80,75,3,4]);
+   else file.set(Buffer.from("${exampleZip(2048).toString("base64")}","base64"));
    return {statusCode:200,stream:new Response(file).body,blob:{pathname:path}};
  }
  if(path!=="studio/v1.sqlite"||opts.access!=="private"||opts.useCache!==false)throw Error("wrong storage read");
@@ -85,7 +86,10 @@ test("marketplace seller IDs, moderation, uploads, commission splits and refunds
  const product=added.product;
  assert.equal(added.products.find(p=>p.id===product).status,"pending");
  assert.equal((await database(async db=>listings(db))).filter(p=>p.id===product).length,0);
- await call(marketplace,adminCookie,{action:"adminProduct",product,status:"approved",note:""});
+ await call(marketplace,adminCookie,{action:"adminProduct",product,status:"approved",note:""},409);
+ await call(marketplace,sc,{action:"adminProduct",product,status:"approved",scanConfirmed:true},403);
+ assert.equal((await database(async db=>listings(db))).filter(p=>p.id===product).length,0);
+ await call(marketplace,adminCookie,{action:"adminProduct",product,status:"approved",note:"",scanConfirmed:true});
  const available=await database(async db=>listings(db));
  const publicItem=available.find(p=>p.id===product);
  assert.equal(publicItem.sellerName,"Film Creator");

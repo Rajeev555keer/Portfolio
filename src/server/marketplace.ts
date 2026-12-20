@@ -290,6 +290,7 @@ async function mutate(db: DB, user: User, b: Record<string,unknown>) {
       check(row && ["pending","approved","rejected"].includes(String(row.status)),"Seller product not found.",404);
       if(status==="approved"){
         check(row.sellerStatus==="approved","Approve the seller first.",409);
+        check(b.scanConfirmed===true,"Confirm that you scanned and reviewed the private file before publishing.",409);
         const file=await uploadedAsset(String(row.file));
         check(file && file.pathname===row.file && file.size>0 && file.size<=MAX_B2_ASSET_BYTES,"Seller file is unavailable.",409);
         check(file.contentType === "application/octet-stream", "Invalid private file type.");

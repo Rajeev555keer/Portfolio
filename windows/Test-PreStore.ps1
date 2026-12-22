@@ -8,7 +8,14 @@ $origin = 'https://editor-rajeev-keer.vercel.app'
 $downloadPage = Invoke-WebRequest -UseBasicParsing -Uri "$origin/download?app=1" -TimeoutSec 40
 if (!$downloadPage.Content.Contains('href="/downloads/PreStore-Windows-x64.zip"') -or !$downloadPage.Content.Contains('href="/downloads/PreStore-v1.apk"')) { throw 'Download page is missing a platform link' }
 $storefrontResponse = Invoke-WebRequest -UseBasicParsing -Uri "$origin/?app=1" -TimeoutSec 40
-if (!$storefrontResponse.Content.Contains('Get Windows app')) {throw 'Home link missing'}
+$portfolioResponse = Invoke-WebRequest -UseBasicParsing -Uri "$origin/" -TimeoutSec 40
+$directLink = 'href="/downloads/PreStore-Windows-x64.zip" download="PreStore-Windows-x64.zip"'
+if (!$storefrontResponse.Content.Contains('Get Windows app') -or !$storefrontResponse.Content.Contains($directLink)) { throw 'Direct Windows store link missing' }
+foreach ($target in @('rk-win-nav','rk-win-hero')) {
+    $pattern = '<a\b(?=[^>]*' + [regex]::Escape($directLink) + ')(?=[^>]*' + $target + ')[^>]*>'
+    if ($portfolioResponse.Content -notmatch $pattern) { throw "Direct download link missing on website ($target)" }
+}
+Write-Host 'Verified the desktop header, mobile homepage and storefront ZIP links'
 $livePackage = Join-Path $env:RUNNER_TEMP 'PreStore-Windows-x64.zip'
 Invoke-WebRequest -UseBasicParsing -Uri "$origin/downloads/PreStore-Windows-x64.zip" -TimeoutSec 60 -OutFile $livePackage
 if ((Get-FileHash $livePackage).Hash -ne $expectedZip) { throw 'Live ZIP differs from verified package' }

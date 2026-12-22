@@ -39,7 +39,7 @@ const home="src/components/StoreHome.tsx";
 const orig=readFileSync(home,"utf8");
 const sections=/<nav className="ps-store-sections"[^>]*>[\s\S]*?<\/nav>/;
 if(!sections.test(orig))throw Error("Store navigation changed");
-writeFileSync(home,orig.replace(sections,nav=>nav.replace("</nav>",`<a className="win-store-link" href="/download?app=1#windows">
+writeFileSync(home,orig.replace(sections,nav=>nav.replace("</nav>",`<a className="win-store-link" href="/downloads/PreStore-Windows-x64.zip" download="PreStore-Windows-x64.zip" title="PreStore for Windows · 64-bit ZIP">
 <svg aria-hidden="true" viewBox="0 0 20 20" width="17" height="17" fill="currentColor"><path d="M1 2.75 8.5 1.7v7.6H1zm8.9-1.2L19 .3v9H9.9zM1 10.7h7.5v7.6L1 17.25zm8.9 0H19v9l-9.1-1.25z"/></svg>
 {language === "hi" ? "Windows ऐप" : "Get Windows app"}</a></nav>`)));
 const profilePath="src/routes/profile.tsx";
@@ -80,3 +80,74 @@ const css=`
 `;
 writeFileSync("src/styles.css",readFileSync("src/styles.css","utf8")+"\n"+css);
 console.log("PreStore Windows package verified. Android download retained.");
+
+// The public portfolio and the installed storefront use different layouts.
+const navbarPath = "src/components/Navbar.tsx";
+const heroPath = "src/components/Hero.tsx";
+const navbar = readFileSync(navbarPath, "utf8");
+const hero = readFileSync(heroPath, "utf8");
+const slot = "<InstallApp />";
+const afterActions = /(\s*<\/div>\s*<\/div>\s*<EditingLab\s*\/>)/;
+if (navbar.split(slot).length !== 2 || !afterActions.test(hero)) {
+  throw Error("Review portfolio download placement before publishing");
+}
+const component = `import { Download } from "lucide-react";
+
+export function WindowsDownload({ placement }: { placement: "nav" | "hero" }) {
+  return (
+    <a
+      href="/downloads/PreStore-Windows-x64.zip"
+      download="PreStore-Windows-x64.zip"
+      className={"rk-win-download rk-win-" + placement}
+      aria-label="Download PreStore for Windows (64-bit ZIP)"
+      title="Download PreStore for Windows 10 or 11 · 64-bit ZIP"
+    >
+      <Download size={17} strokeWidth={2.25} aria-hidden="true" />
+      <span>Download <span className="rk-win-product">PreStore </span>for Windows</span>
+    </a>
+  );
+}
+`;
+writeFileSync("src/components/WindowsDownload.tsx", component);
+const include = 'import { WindowsDownload } from "./WindowsDownload";\n';
+writeFileSync(navbarPath, include + navbar.replace(slot, slot+'\n            <WindowsDownload placement="nav" />'));
+writeFileSync(heroPath, include + hero.replace(afterActions,match=>match.replace("</div>",'</div>\n          <WindowsDownload placement="hero" />')));
+const downloadCss = `
+.rk-win-download {
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-height: 42px;
+  padding: .65rem 1rem;
+  border-radius: 999px;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 9%, var(--background));
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+  font-size: .86rem;
+  line-height: 1.25;
+  font-weight: 650;
+  text-decoration: none;
+  transition: background .18s, border-color .18s;
+}
+.rk-win-download:hover { background: color-mix(in srgb, var(--primary) 16%, var(--background)); border-color: var(--primary) }
+.rk-win-download:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px }
+.rk-win-download svg { flex-shrink: 0 }
+.rk-win-nav { display: none; white-space: nowrap }
+.rk-win-nav .rk-win-product { display: none }
+.rk-win-hero { display: inline-flex; max-width: 100%; margin-top: 1rem; min-height: 46px }
+@media (min-width:64rem) {
+  .rk-win-hero { display: none }
+  .rk-win-nav { display: inline-flex }
+  .studio-nav li a { white-space: nowrap; padding-inline: clamp(.38rem,.72vw,.65rem) }
+}
+@media (min-width:64rem) and (max-width:72rem) {
+  .studio-nav li a { font-size:.8rem; padding-inline:.38rem }
+  .studio-nav .rk-win-nav { font-size:.79rem; padding-inline:.75rem; gap:.38rem }
+  .studio-nav .studio-hire { padding-inline:.9rem; white-space:nowrap }
+}
+@media (max-width:365px) {
+  .rk-win-hero { font-size:.79rem; padding-inline:.75rem }
+}
+`;
+writeFileSync("src/styles.css",readFileSync("src/styles.css","utf8")+"\n"+downloadCss);
+console.log("Direct PreStore ZIP links added to the desktop header, mobile home and store.");

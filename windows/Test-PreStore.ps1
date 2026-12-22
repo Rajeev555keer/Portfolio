@@ -1,6 +1,6 @@
 # Integration test for the installed app, only on disposable hosted Windows runners
 $ErrorActionPreference = 'Stop'
-if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Run this test on a fresh GitHub-hosted Windows image.' }
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:PRESTORE_RUNNER -ne 'github-hosted') { throw 'Run this test on a fresh GitHub-hosted Windows image.' }
 $package = Join-Path $PSScriptRoot 'PreStore-Windows-x64.zip'
 $expectedZip = '228a4d103b05caafe86a817cf3bfa747a169652571361133f164a6dc2d450e29'
 if ((Get-FileHash $package).Hash -ne $expectedZip) { throw 'Incorrect package' }

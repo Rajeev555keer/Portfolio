@@ -2,10 +2,6 @@ name: PreStore Windows verification
 on:
   push:
     branches: ['release/prestore-windows-v1']
-    paths:
-      - 'windows/PreStore-Windows-x64.zip'
-      - 'windows/Test-PreStore.ps1'
-      - '.github/workflows/prestore-windows.yml'
 permissions:
   contents: read
 jobs:
@@ -18,5 +14,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: windows
       - name: Validate x64 application and exercise setup
+        env:
+          PRESTORE_RUNNER: ${{ runner.environment }}
         shell: powershell
         run: ./windows/Test-PreStore.ps1

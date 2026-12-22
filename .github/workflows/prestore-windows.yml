@@ -1,0 +1,22 @@
+name: PreStore Windows verification
+on:
+  push:
+    branches: ['release/prestore-windows-v1']
+    paths:
+      - 'windows/PreStore-Windows-x64.zip'
+      - 'windows/Test-PreStore.ps1'
+      - '.github/workflows/prestore-windows.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: windows
+      - name: Validate x64 application and exercise setup
+        shell: powershell
+        run: ./windows/Test-PreStore.ps1

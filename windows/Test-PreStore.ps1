@@ -7,8 +7,8 @@ if ((Get-FileHash $package).Hash -ne $expectedZip) { throw 'Incorrect package' }
 $origin = 'https://editor-rajeev-keer.vercel.app'
 $downloadPage = Invoke-WebRequest -UseBasicParsing -Uri "$origin/download?app=1" -TimeoutSec 40
 if (!$downloadPage.Content.Contains('href="/downloads/PreStore-Windows-x64.zip"') -or !$downloadPage.Content.Contains('href="/downloads/PreStore-v1.apk"')) { throw 'Download page is missing a platform link' }
-$home = Invoke-WebRequest -UseBasicParsing -Uri "$origin/?app=1" -TimeoutSec 40
-if (!$home.Content.Contains('Get Windows app')) {throw 'Home link missing'}
+$storefrontResponse = Invoke-WebRequest -UseBasicParsing -Uri "$origin/?app=1" -TimeoutSec 40
+if (!$storefrontResponse.Content.Contains('Get Windows app')) {throw 'Home link missing'}
 $livePackage = Join-Path $env:RUNNER_TEMP 'PreStore-Windows-x64.zip'
 Invoke-WebRequest -UseBasicParsing -Uri "$origin/downloads/PreStore-Windows-x64.zip" -TimeoutSec 60 -OutFile $livePackage
 if ((Get-FileHash $livePackage).Hash -ne $expectedZip) { throw 'Live ZIP differs from verified package' }

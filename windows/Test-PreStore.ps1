@@ -4,6 +4,20 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:PRESTORE_RUNNER -ne 'github-hosted')
 $package = Join-Path $PSScriptRoot 'PreStore-Windows-x64.zip'
 $expectedZip = '228a4d103b05caafe86a817cf3bfa747a169652571361133f164a6dc2d450e29'
 if ((Get-FileHash $package).Hash -ne $expectedZip) { throw 'Incorrect package' }
+$origin = 'https://editor-rajeev-keer.vercel.app'
+$downloadPage = Invoke-WebRequest -UseBasicParsing -Uri "$origin/download?app=1" -TimeoutSec 40
+if (!$downloadPage.Content.Contains('href="/downloads/PreStore-Windows-x64.zip"') -or !$downloadPage.Content.Contains('href="/downloads/PreStore-v1.apk"')) { throw 'Download page is missing a platform link' }
+$home = Invoke-WebRequest -UseBasicParsing -Uri "$origin/?app=1" -TimeoutSec 40
+if (!$home.Content.Contains('Get Windows app')) {throw 'Home link missing'}
+$livePackage = Join-Path $env:RUNNER_TEMP 'PreStore-Windows-x64.zip'
+Invoke-WebRequest -UseBasicParsing -Uri "$origin/downloads/PreStore-Windows-x64.zip" -TimeoutSec 60 -OutFile $livePackage
+if ((Get-FileHash $livePackage).Hash -ne $expectedZip) { throw 'Live ZIP differs from verified package' }
+Write-Host "Verified public download and SHA-256 $expectedZip"
+$android = Join-Path $env:RUNNER_TEMP 'PreStore-v1.apk'
+Invoke-WebRequest -UseBasicParsing -Uri "$origin/downloads/PreStore-v1.apk" -TimeoutSec 60 -OutFile $android
+if ((git hash-object $android) -ne 'e7484cdac8f201efaa437b22bbfa8301c52161c1') { throw 'Check the Android download against the existing public APK' }
+Write-Host 'Android download matched the existing APK'
+$package = $livePackage
 $temp = Join-Path $env:RUNNER_TEMP 'PreStore smoke test'
 Expand-Archive -LiteralPath $package -DestinationPath $temp
 $file = Join-Path $temp 'PreStore.exe'

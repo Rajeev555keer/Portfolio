@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronRight, Layers3, Pause, Play, Volume2, VolumeX } from "lucide-react";
+import { Check, ChevronRight, Layers3, Pause, Play, Volume2, VolumeX, Zap } from "lucide-react";
 import type { Reel } from "@/hooks/useReel";
 import { score, mix } from "@/lib/reel/audio";
 import { paint } from "@/lib/reel/paint";
-import { styles, timedPhrase } from "@/lib/reel/plan";
+import { styles, beatAt, scriptCues } from "@/lib/reel/plan";
+import { motionLevels } from "@/lib/reel/motion";
 import { sampleFor, templateIds, templates, type TemplateId } from "@/lib/reel/templates";
 
 type Props = { reel: Reel; hi: boolean };
@@ -17,17 +18,16 @@ function Poster({ id }: { id: TemplateId }) {
     const image = new Image();
     let active = true;
     const { options } = sampleFor(id, false);
-    const labels = timedPhrase(template.name, 0, 2);
     function draw() {
       const ctx = canvas.current?.getContext("2d");
       if (!ctx || !active || !image.naturalWidth) return;
       paint(
         ctx,
         image,
-        1.58,
+        beatAt(0, options.style).bar * 0.42,
         6,
-        { ...options, captionY: 60, motion: false, cards: false, transitions: false },
-        labels,
+        { ...options, title: template.name },
+        [],
       );
     }
     image.onload = draw;
@@ -107,6 +107,28 @@ export function TemplateShelf({ reel, hi }: Props) {
           );
         })}
       </div>
+      {active && (
+        <div className="rc-motion-row">
+          <span>{hi ? "मोशन" : "Motion"}</span>
+          <div
+            className="rc-motion"
+            role="group"
+            aria-label={hi ? "मोशन की तीव्रता" : "Motion intensity"}
+          >
+            {motionLevels.map((level) => (
+              <button
+                key={level}
+                type="button"
+                aria-pressed={level === reel.level && (!editing || reel.options.motion)}
+                onClick={() => reel.changeLevel(level)}
+              >
+                {level === "max" && <Zap aria-hidden="true" />}
+                {level === "clean" ? "Clean" : level === "studio" ? "Studio" : "Max"}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {editing && active && (
         <>
           <div className="rc-row rc-tints">
@@ -141,7 +163,26 @@ export function TemplateShelf({ reel, hi }: Props) {
 export function TemplatePreview({ reel, hi, onDemo }: Props & { onDemo: () => void }) {
   const id = reel.choice;
   const template = templates[id];
-  const demo = useMemo(() => sampleFor(id, hi), [id, hi]);
+  const demo = useMemo(() => {
+    const sample = sampleFor(id, hi);
+    const options = { ...sample.options, motionLevel: reel.level, title: templates[id].name };
+    const { bar } = beatAt(0, options.style);
+    const length = bar * 2;
+    const cues = scriptCues(
+      sample.cues
+        .slice(0, 2)
+        .map((c) => c.text)
+        .join("\n"),
+      [],
+      bar,
+    ).map((c) => ({
+      ...c,
+      start: c.start + bar,
+      end: c.end + bar,
+      words: c.words.map((w) => w + bar),
+    }));
+    return { options, cues, length };
+  }, [id, hi, reel.level]);
   const { style } = demo.options;
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -154,8 +195,11 @@ export function TemplatePreview({ reel, hi, onDemo }: Props & { onDemo: () => vo
   const running = playing && !reel.busy;
 
   useEffect(() => {
-    clock.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 1.4 : 0;
-  }, [id]);
+    clock.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? demo.length * 0.2
+      : 0;
+    if (video.current?.readyState) video.current.currentTime = 0;
+  }, [demo]);
 
   useEffect(() => {
     setPlaying(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -178,7 +222,7 @@ export function TemplatePreview({ reel, hi, onDemo }: Props & { onDemo: () => vo
     const context = sound.current;
     let node: AudioBufferSourceNode | undefined;
     if (running && audible && context) {
-      const track = score(style, 6);
+      const track = score(style, demo.length, undefined, 0, demo.options);
       node = context.createBufferSource();
       node.buffer = mix(null, track, { ...demo.options, music: 54 });
       node.loop = true;
@@ -192,14 +236,16 @@ export function TemplatePreview({ reel, hi, onDemo }: Props & { onDemo: () => vo
     function draw() {
       if (!ctx || !active) return;
       const t = clock.current;
-      if (media.readyState >= 2) paint(ctx, media, t, 6, demo.options, demo.cues);
-      else if (still.naturalWidth) paint(ctx, still, t, 6, demo.options, demo.cues);
+      if (media.readyState >= 2) paint(ctx, media, t, demo.length, demo.options, demo.cues);
+      else if (still.naturalWidth) paint(ctx, still, t, demo.length, demo.options, demo.cues);
     }
     function tick(ms: number) {
       if (!active) return;
       if (ms - last > 1000 / 24) {
         last = ms;
-        clock.current = Math.max(0, ms / 1000 - start) % 6;
+        const now = Math.max(0, ms / 1000 - start) % demo.length;
+        if (now < clock.current && media.readyState >= 2) media.currentTime = 0;
+        clock.current = now;
         draw();
       }
       request = requestAnimationFrame(tick);

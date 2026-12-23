@@ -1,5 +1,7 @@
 import { beatAt, clamp, type Cue, type Options } from "./plan";
 import { captionRows, templates, type TemplateId } from "./templates";
+import { bounce as springIn, out } from "./motion";
+import type { Stage } from "./motionGraphics";
 
 type Pen = CanvasRenderingContext2D;
 type Visual = { id: TemplateId; accent: string; secondary: string };
@@ -74,7 +76,7 @@ function underline(
 
 // All five treatments read the same source word boundaries. Fit using actual
 // glyph metrics, so long names and Hindi text stay clear of the frame edges.
-function drawCaption(ctx: Pen, cue: Cue, t: number, visual: Visual) {
+function drawCaption(ctx: Pen, cue: Cue, t: number, visual: Visual, stage?: Stage) {
   const { id, accent, secondary } = visual;
   const punch = id === "punch",
     golden = id === "golden",
@@ -181,6 +183,33 @@ function drawCaption(ctx: Pen, cue: Cue, t: number, visual: Visual) {
       const width = widths[i];
       ctx.save();
       ctx.translate(x + width / 2, 0);
+      if (stage) {
+        const duration = cue.end - cue.start;
+        const progress =
+          (elapsed - Math.min(duration * 0.12, counter * 0.033)) / Math.min(0.33, duration * 0.44);
+        const shift = 1 - out(progress);
+        const jump = 1 - springIn(progress);
+        const peak = lit ? 1 - springIn(since / 0.28) : 0;
+        const side = counter % 2 ? 1 : -1;
+        const intensity = stage.max ? 1 : 0.66;
+        ctx.globalAlpha *= 0.38 + 0.62 * out(progress + 0.08);
+        if (punch) {
+          ctx.translate(side * 56 * shift * intensity, (42 * jump - 9 * peak) * intensity);
+          ctx.rotate(0.095 * jump * side);
+          ctx.scale(1, 1 + intensity * (peak * 0.13 - shift * 0.36));
+        } else if (golden) {
+          ctx.translate(0, shift * 55 - 6 * peak);
+          ctx.scale(1, 1 - 0.26 * shift);
+        } else if (tech) {
+          ctx.translate(26 * shift, 14 * jump);
+          ctx.scale(1, 1 - 0.62 * shift);
+        } else if (mic) {
+          ctx.translate(-67 * shift, 14 * jump);
+        } else {
+          ctx.translate(19 * shift * side, 60 * jump);
+          ctx.rotate(0.42 * jump * side);
+        }
+      }
       if (punch) {
         const bounce = 0.025 + 0.13 * (1 - pop);
         const size = lit
@@ -196,7 +225,7 @@ function drawCaption(ctx: Pen, cue: Cue, t: number, visual: Visual) {
       } else if (golden) {
         shadow(ctx, 12);
         ctx.fillStyle = lit ? accent : white;
-        ctx.globalAlpha = lit || hero ? 1 : 0.83;
+        ctx.globalAlpha *= lit || hero ? 1 : 0.83;
         ctx.fillText(word, 0, 0);
       } else if (tech) {
         if (lit) {
@@ -381,11 +410,12 @@ export function paintTemplate(
   cue: Cue | undefined,
   W: number,
   H: number,
+  stage?: Stage,
 ) {
   const template = templates[id];
   const visual = { id, accent: options.accent ?? template.accent, secondary: template.end };
   const y = options.captionY / 100;
-  if (options.motion) {
+  if (options.motion && !stage) {
     accents(ctx, W, H, t, duration, options, visual);
     const { bar } = beatAt(t, options.style, options);
     const introEnd = Math.min(bar, duration * (options.outro.trim() ? 0.53 : 1));
@@ -405,7 +435,7 @@ export function paintTemplate(
   if (cue && options.captionStyle === "template") {
     ctx.save();
     ctx.translate(W / 2, H * y);
-    drawCaption(ctx, cue, t, visual);
+    drawCaption(ctx, cue, t, visual, stage);
     ctx.restore();
   }
 }

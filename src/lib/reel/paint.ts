@@ -1,4 +1,8 @@
 import { paintTemplate } from "./templatePaint";
+import { hasMotion, motionAt } from "./motion";
+import { bufferFor, type Stage } from "./motionGraphics";
+import { drawScene } from "./motionScenes";
+import { motionTitle } from "./motionTitles";
 import { templates } from "./templates";
 import { beatAt, clamp, styles, type Cue, type Options } from "./plan";
 
@@ -381,18 +385,70 @@ export function paint(
     options.format === "9:16" ? [720, 1280] : options.format === "1:1" ? [1024, 1024] : [1600, 900];
   ctx.save();
   ctx.scale(ctx.canvas.width / W, ctx.canvas.height / H);
-  backdrop(ctx, image, options, time, W, H, focus, cut);
-  if (options.cards && (!options.template || !options.captions || options.captionY >= 36)) {
+  let stage: Stage | undefined;
+  if (options.template && hasMotion(options)) {
+    // Grade once, then sample this immutable frame for every plane. Never
+    // sample the output itself, which would feed subtitles into the effect.
+    const frame = bufferFor(ctx, ctx.canvas.width, ctx.canvas.height);
+    const layer = frame.getContext("2d", { alpha: false })!;
+    layer.setTransform(frame.width / W, 0, 0, frame.height / H, 0, 0);
+    backdrop(
+      layer,
+      image,
+      { ...options, motion: false, transitions: options.transitions && !options.signature },
+      time,
+      W,
+      H,
+      focus,
+      cut,
+    );
+    const template = templates[options.template];
+    stage = {
+      ...motionAt(options, time, duration, cut, cues[0]),
+      frame,
+      id: options.template,
+      ink: "#0e0d19",
+      width: W,
+      height: H,
+      accent: options.accent ?? template.accent,
+      second: template.end,
+      fit: options.fit === "fit",
+      cards: options.cards,
+    };
+    ctx.save();
+    ctx.translate(W / 2, H / 2);
+    drawScene(ctx, stage);
+    ctx.restore();
+    if (stage.label) {
+      const { closing, bar } = stage;
+      const hasCaptions =
+        !stage.spoken &&
+        options.captions &&
+        cues.some((c) =>
+          closing ? c.end > duration - bar : c.start < bar + (options.offset ?? 0),
+        );
+      motionTitle(ctx, stage, hasCaptions ? options.captionY / 100 : undefined);
+    }
+  } else {
+    backdrop(ctx, image, options, time, W, H, focus, cut);
+  }
+  if (
+    options.cards &&
+    !(stage?.id === "tech" && stage.scene > 0) &&
+    (!options.template || !options.captions || options.captionY >= 36)
+  ) {
     ctx.save();
     ctx.translate(0, H * 0.105 - 157);
     player(ctx, options, time, duration);
     sequencer(ctx, options, time, duration);
     ctx.restore();
   }
-  const cue = options.captions
-    ? cues.find((item) => item.start <= time && time < item.end)
-    : undefined;
-  if (options.template) paintTemplate(ctx, options, options.template, time, duration, cue, W, H);
+  const cue =
+    options.captions && !stage?.spoken
+      ? cues.find((item) => item.start <= time && time < item.end)
+      : undefined;
+  if (options.template)
+    paintTemplate(ctx, options, options.template, time, duration, cue, W, H, stage);
   ctx.translate((W - 720) / 2, 0);
   if (options.motion && !options.template) {
     ctx.save();

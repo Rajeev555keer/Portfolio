@@ -31,6 +31,7 @@ import {
   type TemplateId,
 } from "@/lib/reel/templates";
 import { waveform } from "@/lib/reel/tempo";
+import type { MotionLevel } from "@/lib/reel/motion";
 
 type History = { past: Project[]; now: Project; future: Project[]; group?: string };
 type Mutation =
@@ -74,6 +75,7 @@ type Problem = Task | "limit" | "quiet" | "uncut";
 
 export function useReel(hi = false) {
   const [choice, setChoice] = useState<TemplateId>(firstTemplate);
+  const [level, setLevel] = useState<MotionLevel>("max");
   const [state, dispatch] = useReducer(history, { past: [], now: initial, future: [] });
   const { clips, song, options, cues } = state.now;
   const [quick, setQuick] = useState(false);
@@ -93,9 +95,20 @@ export function useReel(hi = false) {
   const speech = useRef<AbortController | null>(null);
   const duration = lengthOf(clips);
   const original = useMemo(() => joinAudio(clips), [clips]);
+  const { style, bpm, offset, template, motionLevel, motion, signature, transitions } = options;
   const tracks = useMemo(
-    () => (duration ? score(options.style, duration, options.bpm, options.offset) : null),
-    [duration, options.style, options.bpm, options.offset],
+    () =>
+      duration
+        ? score(
+            style,
+            duration,
+            bpm,
+            offset,
+            { template, motionLevel, motion, signature, transitions },
+            clips.slice(1).map((_, i) => lengthOf(clips, i + 1)),
+          )
+        : null,
+    [duration, style, bpm, offset, template, motionLevel, motion, signature, transitions, clips],
   );
   const peaks = useMemo(() => {
     const data = song?.audio.getChannelData(0) ?? tracks?.bed;
@@ -208,7 +221,10 @@ export function useReel(hi = false) {
       const { openClip } = await import("@/lib/reel/media");
       const demo = !files;
       const recipe = templates[choice];
-      const setup = withTemplate({ ...defaults, captions: demo || auto }, choice);
+      const setup = withTemplate(
+        { ...defaults, motionLevel: level, captions: demo || auto },
+        choice,
+      );
       const soundtrackBar = beatAt(0, setup.style).bar;
       const films = [
         recipe.film,
@@ -254,13 +270,13 @@ export function useReel(hi = false) {
       } else {
         reset({
           clips: next,
-          options: demo ? { ...setup, music: 54 } : setup,
+          options: demo ? { ...setup, title: exampleLines[0], music: 54 } : setup,
           cues: demo
             ? scriptCues(
                 [...exampleLines, hi ? "Apni kahani likho" : "Tell your story"].join("\n"),
                 [],
                 lengthOf(next),
-              )
+              ).slice(1)
             : [],
         });
       }
@@ -383,6 +399,12 @@ export function useReel(hi = false) {
     clips,
     choice,
     setChoice,
+    level: clips.length ? (options.motionLevel ?? "clean") : level,
+    changeLevel: (value: MotionLevel) => {
+      if (clips.length)
+        edit({ motionLevel: value, motion: true, signature: options.signature ?? true });
+      else setLevel(value);
+    },
     applyTemplate: (id: TemplateId | undefined) => {
       if (!clips.length || busy) return;
       update({ change: (p) => ({ ...p, options: withTemplate(p.options, id) }) });

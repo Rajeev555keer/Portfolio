@@ -3,6 +3,7 @@ import { Pause, Play, RotateCcw, Scissors, Plus } from "lucide-react";
 import { usePreferences } from "@/lib/app-preferences";
 import { clamp, clock, sizeFor, beatAt, FPS } from "@/lib/reel/plan";
 import { paint } from "@/lib/reel/paint";
+import { hasMotion } from "@/lib/reel/motion";
 import { lengthOf, uncut, MAX_CLIPS } from "@/lib/reel/timeline";
 import type { Reel } from "@/hooks/useReel";
 
@@ -18,6 +19,8 @@ export function ReelPreview({ reel, select, add }: Props) {
   const request = useRef<AbortController | null>(null);
   const position = useRef(0);
   const [running, setRunning] = useState(false);
+  const [cover, setCover] = useState(true);
+  const untouched = useRef(true);
   const [time, setTime] = useState(0);
   const [error, setError] = useState(false);
   const disabled = !!reel.busy;
@@ -82,7 +85,16 @@ export function ReelPreview({ reel, select, add }: Props) {
         const ctx = canvas.current?.getContext("2d", { alpha: false });
         if (!ctx) throw Error("No canvas");
         let started = 0;
-        const seek = Math.min(from, duration - 0.001);
+        // Before the first interaction, show a legible frame of the opening
+        // animation like a video poster. Playback still starts at frame zero.
+        if (playback || from > 0) untouched.current = false;
+        const poster = untouched.current && hasMotion(options);
+        setCover(poster);
+        const coverTime = Math.min(
+          beatAt(0, options.style, options).bar * 0.42,
+          clips[0].duration * 0.42,
+        );
+        const seek = Math.min(poster ? coverTime : from, duration - 0.001);
         for await (const frame of reelFrames(clips, ctx.canvas.height, signal, seek, !playback)) {
           signal.throwIfAborted();
           if (playback) {
@@ -162,17 +174,24 @@ export function ReelPreview({ reel, select, add }: Props) {
   return (
     <>
       <div className="rc-monitor">
-        <canvas
-          ref={canvas}
-          width={size.width}
-          height={size.height}
-          style={{
-            aspectRatio: size.width + "/" + size.height,
-            width: options.format === "9:16" ? undefined : "100%",
-            height: options.format === "9:16" ? undefined : "auto",
-          }}
-          aria-label={hi ? "रील का प्रीव्यू" : "Reel preview"}
-        />
+        <div className="rc-screen">
+          <canvas
+            ref={canvas}
+            width={size.width}
+            height={size.height}
+            style={{
+              aspectRatio: size.width + "/" + size.height,
+              width: options.format === "9:16" ? undefined : "100%",
+              height: options.format === "9:16" ? undefined : "auto",
+            }}
+            aria-label={hi ? "रील का प्रीव्यू" : "Reel preview"}
+          />
+          {cover && hasMotion(options) && !error && (
+            <button type="button" className="rc-play-cover" onClick={play} disabled={disabled}>
+              <Play aria-hidden="true" fill="currentColor" /> {hi ? "रील चलाएँ" : "Play reel"}
+            </button>
+          )}
+        </div>
         {error && (
           <p role="alert">
             {hi
@@ -212,6 +231,7 @@ export function ReelPreview({ reel, select, add }: Props) {
               disabled={disabled}
               onChange={(e) => {
                 const t = +e.target.value;
+                untouched.current = false;
                 void render(t);
                 select(shotAt(t));
               }}

@@ -18,6 +18,7 @@ import {
 import type { Reel } from "@/hooks/useReel";
 import { MAX_SECONDS, styles, clamp, type Style, type Options } from "@/lib/reel/plan";
 import { lengthOf, MAX_CLIPS, uncut } from "@/lib/reel/timeline";
+import { hasMotion } from "@/lib/reel/motion";
 
 type Props = { reel: Reel; hi: boolean };
 type Selection = Props & { index: number };
@@ -427,6 +428,19 @@ export function Look({ reel, hi }: Props) {
         value={options.title}
         onChange={(e) => edit({ title: e.target.value, motion: true }, "title")}
       />
+      {hasMotion(options) &&
+        options.captions &&
+        options.captionStyle === "template" &&
+        !options.title.trim() && (
+          <label className="rc-row">
+            {hi ? "पहले कैप्शन से टाइटल बनाएँ" : "Use first caption as intro"}
+            <input
+              type="checkbox"
+              checked={options.autoTitle !== false}
+              onChange={(e) => edit({ autoTitle: e.target.checked })}
+            />
+          </label>
+        )}
       <input
         type="text"
         maxLength={40}
@@ -461,11 +475,26 @@ export function Look({ reel, hi }: Props) {
       <label className="rc-row">
         {hi ? "ट्रांज़िशन" : "Transition"}
         <select
-          value={options.transition}
+          value={
+            options.signature && options.motion && reel.level !== "clean"
+              ? "signature"
+              : options.transition
+          }
           onChange={(e) =>
-            edit({ transition: e.target.value as Options["transition"], transitions: true })
+            e.target.value === "signature"
+              ? edit({ signature: true, transitions: true })
+              : edit({
+                  transition: e.target.value as Options["transition"],
+                  signature: false,
+                  transitions: true,
+                })
           }
         >
+          {options.template && options.motion && reel.level !== "clean" && (
+            <option value="signature">
+              {hi ? "टेम्पलेट का ट्रांज़िशन" : "Template transition"}
+            </option>
+          )}
           <option value="prism">Prism</option>
           <option value="push">Punch in</option>
           <option value="fade">Dip to black</option>

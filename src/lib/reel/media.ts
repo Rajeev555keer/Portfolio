@@ -244,12 +244,10 @@ export async function* reelFrames(
         signal.throwIfAborted();
         if (!frame) throw Error("Missing frame");
         const t = from + i++ / FPS;
+        const fromCut = index > 0 ? t - begin : Infinity;
+        const toCut = index + 1 < clips.length ? end - t : Infinity;
         const cut =
-          index > 0 && t - begin < 0.2
-            ? t - begin
-            : index + 1 < clips.length && end - t < 0.2
-              ? t - end
-              : undefined;
+          Math.min(fromCut, toCut) < 0.3 ? (fromCut <= toCut ? fromCut : -toCut) : undefined;
         yield { canvas: frame.canvas, t, focus: clip.focus, cut };
         if (still) return;
       }

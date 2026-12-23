@@ -81,6 +81,8 @@ export function withTemplate(base: Options, id: TemplateId | undefined): Options
   return {
     ...base,
     template: id,
+    motionLevel: id ? (base.motionLevel ?? "max") : undefined,
+    signature: !!id,
     accent: undefined,
     captionStyle: recipe ? "template" : defaults.captionStyle,
     transitions: true,

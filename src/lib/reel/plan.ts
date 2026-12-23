@@ -1,4 +1,5 @@
 import type { TemplateId } from "./templates.ts";
+import type { MotionLevel } from "./motion.ts";
 export const styles = {
   bloom: { name: "Bloom", bpm: 108, accent: "#ccb3ff", end: "#83eaff", root: 50 },
   rush: { name: "Rush", bpm: 128, accent: "#ff998c", end: "#ffda82", root: 53 },
@@ -11,6 +12,9 @@ export type Style = keyof typeof styles;
 export type Options = {
   style: Style;
   template?: TemplateId;
+  motionLevel?: MotionLevel;
+  signature?: boolean;
+  autoTitle?: boolean;
   accent?: string;
   title: string;
   outro: string;

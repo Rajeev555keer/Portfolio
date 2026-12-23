@@ -9,6 +9,7 @@ import {
   SAMPLE_RATE,
 } from "../src/lib/reel/plan.ts";
 import { score } from "../src/lib/reel/audio.ts";
+import { hasMotion, motionAt } from "../src/lib/reel/motion.ts";
 import {
   captionRows,
   sampleFor,
@@ -298,4 +299,79 @@ test("caption layouts keep every word intact and in sync across two lines", () =
     }
   }
   assert.deepEqual(captionRows(["Make", "it", "happen"], true), [["Make", "it"], ["happen"]]);
+});
+
+test("new templates open with motion, older drafts and Clean keep their original look", () => {
+  assert.equal(hasMotion(defaults), false);
+  assert.equal(hasMotion({ ...defaults, template: "tech" }), false);
+  for (const key of templateIds) {
+    const options = withTemplate(defaults, key);
+    const bar = beatAt(0, options.style).bar;
+    assert.equal(options.motionLevel, "max");
+    assert.equal(hasMotion(options), true);
+    assert.equal(hasMotion({ ...options, motion: false }), false);
+    assert.equal(hasMotion({ ...options, motionLevel: "clean" }), false);
+    assert.equal(motionAt(options, 0.42 * bar, bar * 5).scene, 1);
+    assert.equal(motionAt(options, 1.42 * bar, bar * 5).scene, 0);
+    assert.equal(motionAt(options, 3.42 * bar, bar * 5).scene, 1);
+    const studio = withTemplate({ ...options, motionLevel: "studio" }, "golden");
+    assert.equal(studio.motionLevel, "studio");
+    assert.equal(motionAt({ ...options, motionLevel: "studio" }, 3.42 * bar, bar * 5).scene, 0);
+    assert.equal(hasMotion(withTemplate(options, undefined)), false);
+  }
+});
+
+test("motion follows actual cuts and custom music offsets, without a final-frame wipe", () => {
+  const options = { ...withTemplate(defaults, "diary"), bpm: 120, offset: 0.16 };
+  assert.equal(motionAt(options, 0, 4.16).impact, 0);
+  assert.equal(motionAt(options, 2.16, 4.16).impact, 1);
+  assert.equal(motionAt(options, 0.84, 4.16, 0).impact, 1);
+  assert.equal(motionAt(options, 4.15, 4.16).impact, 0);
+  assert.equal(motionAt({ ...options, transitions: false }, 2.16, 4.16, 0).impact, 0);
+  assert.equal(motionAt({ ...options, signature: false }, 2.16, 4.16, 0).impact, 0);
+  const a = motionAt(options, 0.85, 4.16, 0.01);
+  motionAt(options, 3.16, 4.16);
+  assert.deepEqual(a, motionAt(options, 0.85, 4.16, 0.01));
+  assert.ok(a.wipe > 0 && a.impact < 1 && a.impact > 0.8);
+});
+
+test("the opening uses only a real, eligible first caption and respects the title controls", () => {
+  const base = withTemplate(defaults, "mic");
+  const cue = Object.freeze({ start: 0.2, end: 1.55, words: [0.2, 0.9], text: "मेरी कहानी" });
+  const frame = (edits = {}, t = 0.9, first = cue) =>
+    motionAt({ ...base, ...edits }, t, 6, undefined, first);
+  assert.equal(frame().spoken, cue);
+  assert.equal(frame().label, cue.text);
+  assert.equal(frame().wordHit, 1);
+  assert.equal(frame({}, 0.12).label, "");
+  assert.equal(frame({}, 1.55).label, "");
+  assert.equal(frame({ title: "My reel" }).label, "My reel");
+  assert.equal(frame({ title: "My reel" }).spoken, undefined);
+  for (const edit of [
+    { autoTitle: false },
+    { captionStyle: "solo" },
+    { motionLevel: "clean" },
+    { captions: false },
+  ]) {
+    assert.equal(frame(edit).spoken, undefined);
+    assert.equal(frame(edit).label, "");
+  }
+  assert.equal(frame({}, 0.3, { ...cue, end: 0.46 }).spoken, undefined);
+  assert.equal(frame({ outro: "Follow along" }, 5.8).label, "Follow along");
+});
+
+test("motion accents use the effects bus, with repeatable sound for imports and renders", () => {
+  const deck = withTemplate(defaults, "tech");
+  const plain = score(deck.style, 1.5, 120, 0.1);
+  const quiet = score(deck.style, 1.5, 120, 0.1, { ...deck, motionLevel: "clean" }, [0.85]);
+  assert.deepEqual(plain, quiet);
+  const animated = score(deck.style, 1.5, 120, 0.1, deck, [0.85]);
+  assert.deepEqual(animated, score(deck.style, 1.5, 120, 0.1, deck, [0.85]));
+  assert.deepEqual(animated.bed, plain.bed);
+  assert.ok(animated.hits.every(Number.isFinite));
+  assert.ok(
+    animated.hits
+      .subarray(Math.round(0.85 * SAMPLE_RATE), Math.round(0.94 * SAMPLE_RATE))
+      .some((n) => Math.abs(n) > 0.03),
+  );
 });

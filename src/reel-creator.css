@@ -307,6 +307,31 @@
   display: block;
   margin: auto;
 }
+.rc-screen {
+  position: relative;
+}
+#main .rc .rc-screen .rc-play-cover {
+  position: absolute;
+  left: 50%;
+  bottom: 5%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+  font-size: 0.76rem;
+  color: #fff;
+  min-height: 2.15rem;
+  padding: 0.25rem 0.78rem;
+  border-radius: 1.5rem;
+  background: #0b0c20c9;
+  border: 1px solid #fff6;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 0.2rem 0.6rem #06041c39;
+}
+#main .rc .rc-play-cover svg {
+  width: 0.75rem;
+}
 .rc-monitor .rc-transport {
   padding-top: 0.6rem;
   color: #f5f6ff;
@@ -1091,5 +1116,60 @@
   #main .rc .rc-tints button {
     width: 1.23rem;
     min-height: 1.23rem;
+  }
+}
+
+.rc-motion-row {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  font-weight: 660;
+  letter-spacing: -0.02em;
+  margin-top: 0.18rem;
+}
+.rc-motion {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--rc-surface, #8363ea18);
+  border: 1px solid var(--rc-line);
+  border-radius: 1rem;
+  padding: 3px;
+  width: min(77%, 16.2rem);
+}
+#main .rc .rc-motion button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.22rem;
+  min-width: 0;
+  min-height: 2.1rem;
+  padding: 0.31rem 0.1rem;
+  font-size: 0.75rem;
+  border-radius: 0.8rem;
+  border: 0;
+  color: var(--foreground);
+  font-weight: 650;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+#main .rc .rc-motion button .lucide {
+  width: 0.78rem;
+  height: 0.78rem;
+  fill: currentColor;
+}
+#main .rc .rc-motion button[aria-pressed="true"] {
+  background: linear-gradient(105deg, #5331bd, #7f3be4);
+  color: #fff;
+  box-shadow: 0 3px 8px #351c892e;
+}
+@media (max-width: 355px) {
+  .rc-motion-row {
+    gap: 0.35rem;
+  }
+  #main .rc .rc-motion button {
+    font-size: 0.7rem;
   }
 }

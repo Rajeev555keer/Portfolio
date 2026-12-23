@@ -6,6 +6,7 @@ import {
   type Options,
   type Style,
 } from "./plan.ts";
+import { hasMotion } from "./motion.ts";
 
 const tau = 2 * Math.PI;
 const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
@@ -14,7 +15,15 @@ type Tracks = { bed: Float32Array; hits: Float32Array };
 
 // Compose the loops in samples so playback and export have identical downbeats.
 // The drums, plucks, pads and sweeps are synthesized, without third-party audio.
-export function score(style: Style, duration: number, bpm?: number, offset = 0): Tracks {
+type Animation = Pick<Options, "template" | "motionLevel" | "motion" | "signature" | "transitions">;
+export function score(
+  style: Style,
+  duration: number,
+  bpm?: number,
+  offset = 0,
+  animation?: Animation,
+  cuts: number[] = [],
+): Tracks {
   const length = frame(duration);
   const beat = bpm ? 60 / bpm : beatLength(style);
   const bed = new Float32Array(length),
@@ -150,6 +159,71 @@ export function score(style: Style, duration: number, bpm?: number, offset = 0):
       const key = tone(root + chord[pattern[i]] + 24);
       put(bed, t, key, 0.185);
       put(bed, t + beat * 0.75, key, 0.048);
+    }
+  }
+  if (animation && hasMotion(animation)) {
+    // Generate short, original Foley at the exact frame events. This stays on
+    // the effects bus, so importing a song never disables motion sync.
+    const kind = animation.template;
+    const amount = animation.motionLevel === "max" ? 1 : 0.62;
+    const knock = make(0.37, (t) => {
+      const envelope = clamp(t * 600) * Math.exp(-13 * t);
+      const phase = tau * (49 * t + 1.61 * (1 - Math.exp(-69 * t)));
+      return envelope * (Math.sin(phase) + 0.2 * Math.sin(phase * 2));
+    });
+    const snap = make(0.16, (t) => {
+      const click = Math.exp(-87 * t) + 0.7 * Math.exp(-114 * Math.abs(t - 0.069));
+      return (noise() * 0.58 + 0.36 * Math.sin(tau * 1030 * t)) * click;
+    });
+    const pop = make(
+      0.26,
+      (t) =>
+        Math.sin(tau * (260 * t + 20 * (1 - Math.exp(-31 * t)))) *
+        Math.exp(-22 * t) *
+        clamp(t * 420),
+    );
+    const ping = make(
+      0.51,
+      (t) => Math.sin(tau * hz(root + 39) * t) * Math.exp(-11 * t) * clamp(t * 340),
+    );
+    function land(time: number) {
+      const putFx = (sample: Float32Array, delay: number, volume: number) =>
+        put(hits, time + delay, sample, amount * volume);
+      switch (kind) {
+        case "golden":
+          putFx(snap, 0, 0.33);
+          putFx(ping, 0.06, 0.09);
+          break;
+        case "tech":
+          putFx(snap, 0, 0.22);
+          putFx(ping, 0.017, 0.19);
+          putFx(bell, 0.083, 0.12);
+          break;
+        case "mic":
+          putFx(knock, 0, 0.28);
+          putFx(snap, 0.021, 0.15);
+          break;
+        case "diary":
+          putFx(pop, 0, 0.29);
+          putFx(snap, 0.085, 0.16);
+          break;
+        case "punch":
+          putFx(knock, 0, 0.53);
+          putFx(clap, 0.015, 0.17);
+          break;
+      }
+    }
+    land(Math.min(0.22, beat * 0.39));
+    if (kind === "tech") put(hits, (offset + beat * 4) * 0.35, snap, 0.43 * amount);
+    if (kind === "diary") put(hits, beat * 0.78, pop, 0.18 * amount);
+    if (animation.transitions && animation.signature) {
+      for (let n = offset + beat * 4; n < duration - 0.065; n += beat * 4) land(n);
+      for (const point of cuts) {
+        const bar = Math.round((point - offset) / (beat * 4));
+        if (bar > 0 && Math.abs(point - (bar * beat * 4 + offset)) < 0.18) continue;
+        put(hits, point - 0.29, sweep, 0.33 * amount);
+        land(point);
+      }
     }
   }
   return { bed, hits };

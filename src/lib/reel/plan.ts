@@ -1,0 +1,124 @@
+export const styles = {
+  bloom: { name: "Bloom", bpm: 108, accent: "#ccb3ff", end: "#83eaff", root: 50 },
+  rush: { name: "Rush", bpm: 128, accent: "#ff998c", end: "#ffda82", root: 53 },
+  tide: { name: "Tide", bpm: 90, accent: "#7cf5d6", end: "#bce7ff", root: 48 },
+} as const;
+
+export type Style = keyof typeof styles;
+export type Options = {
+  style: Style;
+  title: string;
+  fit: "fill" | "fit";
+  cards: boolean;
+  motion: boolean;
+  transitions: boolean;
+  captions: boolean;
+  original: number;
+  music: number;
+  effects: number;
+};
+export const defaults: Options = {
+  style: "bloom",
+  title: "",
+  fit: "fill",
+  cards: true,
+  motion: true,
+  transitions: true,
+  captions: true,
+  original: 100,
+  music: 32,
+  effects: 46,
+};
+
+export const MAX_SECONDS = 60;
+export const FPS = 30;
+export const SAMPLE_RATE = 48000;
+export const clamp = (value: number, min = 0, max = 1) => Math.max(min, Math.min(max, value));
+export const beatLength = (style: Style) => 60 / styles[style].bpm;
+export function clock(seconds: number) {
+  const s = Math.max(0, Math.floor(seconds));
+  return [Math.floor(s / 60), s % 60].map((n) => String(n).padStart(2, "0")).join(":");
+}
+
+// Both the synth and the compositor start at the first downbeat of the chosen clip.
+export function beatAt(time: number, style: Style) {
+  const beat = beatLength(style);
+  const bar = beat * 4;
+  const index = Math.floor(time / bar + 1e-8);
+  const local = time - index * bar;
+  return { beat, bar, index, local, pulse: Math.exp(-7 * ((local / beat) % 1)) };
+}
+
+export type Cue = { start: number; end: number; text: string; words: number[] };
+export type Chunk = { timestamp: [number | null, number | null]; text: string };
+
+function phrases(text: string) {
+  const tokens = text.trim().split(/\s+/).filter(Boolean);
+  const lines: string[][] = [];
+  for (const token of tokens) {
+    const last = lines.at(-1);
+    if (!last || last.length >= 4 || last.join(" ").length + token.length >= 26)
+      lines.push([token]);
+    else last.push(token);
+  }
+  return lines;
+}
+
+function spread(text: string, start: number, end: number): Cue[] {
+  const lines = phrases(text);
+  const step = (end - start) / lines.flat().length;
+  let offset = 0;
+  return lines.map((parts) => {
+    const words = parts.map(() => start + offset++ * step);
+    return { start: words[0], end: start + offset * step, text: parts.join(" "), words };
+  });
+}
+
+// Preserve pauses between spoken phrases, including clips that end in mid-sentence.
+export function speechCues(chunks: Chunk[], duration: number): Cue[] {
+  const cues: Cue[] = [];
+  for (const {
+    timestamp: [from, to],
+    text,
+  } of chunks) {
+    const last = cues.at(-1);
+    const word = text.trim();
+    if (!word || from == null || !Number.isFinite(from) || from >= duration) continue;
+    const start = Math.max(0, last?.words.at(-1) ?? 0, from);
+    const end = clamp(Math.max(to ?? start + 0.5, start + 0.08), start, duration);
+    if (
+      last &&
+      start - last.end < 0.5 &&
+      last.words.length < 4 &&
+      last.text.length + word.length < 26 &&
+      !/[.!?।]$/.test(last.text)
+    ) {
+      last.text += " " + word;
+      last.words.push(start);
+      last.end = end;
+    } else {
+      if (last) last.end = Math.min(start, last.end + 0.15);
+      cues.push({ start, end, text: word, words: [start] });
+    }
+  }
+  return cues.filter((cue) => cue.end > cue.start);
+}
+
+// Corrections keep speech timing. A new script is spaced across the selected range.
+export function scriptCues(script: string, original: Cue[], duration: number) {
+  const lines = script
+    .trim()
+    .split(/\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (!lines.length) return [];
+  if (original.length === lines.length) {
+    return lines.flatMap((line, i) => {
+      const cue = original[i];
+      return line === cue.text ? [cue] : spread(line, cue.start, cue.end);
+    });
+  }
+  return lines.flatMap((line, i) =>
+    spread(line, (duration * i) / lines.length, (duration * (i + 1)) / lines.length),
+  );
+}

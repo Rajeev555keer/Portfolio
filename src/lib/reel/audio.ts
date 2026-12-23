@@ -1,0 +1,146 @@
+import {
+  beatLength,
+  clamp,
+  SAMPLE_RATE as rate,
+  styles,
+  type Options,
+  type Style,
+} from "./plan.ts";
+
+const tau = 2 * Math.PI;
+const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
+const frame = (time: number) => Math.round(time * rate);
+type Tracks = { bed: Float32Array; hits: Float32Array };
+
+// Compose the loops in samples so playback and export have identical downbeats.
+// The drums, plucks, pads and sweeps are synthesized, without third-party audio.
+export function score(style: Style, duration: number): Tracks {
+  const length = frame(duration);
+  const beat = beatLength(style);
+  const bed = new Float32Array(length),
+    hits = new Float32Array(length);
+  const { root } = styles[style];
+  const notes = new Map<string, Float32Array>();
+  let seed = 773;
+  const noise = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 31 - 1;
+
+  function make(seconds: number, sample: (t: number) => number) {
+    const out = new Float32Array(frame(seconds));
+    for (let i = 0; i < out.length; i++) out[i] = sample(i / rate);
+    return out;
+  }
+  function put(track: Float32Array, time: number, sample: Float32Array, gain: number) {
+    const start = frame(time);
+    const end = Math.min(length - start, sample.length);
+    for (let i = Math.max(0, -start); i < end; i++) track[start + i] += sample[i] * gain;
+  }
+  function tone(midi: number, long = false) {
+    const key = midi + (long ? "pad" : "key");
+    if (!notes.has(key)) {
+      const f = hz(midi) * tau;
+      const seconds = beat * (long ? 4.2 : 1.8);
+      notes.set(
+        key,
+        make(seconds, (t) => {
+          const attack = Math.min(1, t / (long ? 0.09 : 0.008));
+          const env = attack * Math.exp(-(long ? 0.8 : 5.2) * t) * clamp((seconds - t) * 9);
+          return (
+            env *
+            (0.76 * Math.sin(f * t) +
+              0.24 * Math.sin(f * t * 1.004) +
+              0.16 * Math.sin(2 * f * t) +
+              0.07 * Math.sin(3 * f * t))
+          );
+        }),
+      );
+    }
+    return notes.get(key)!;
+  }
+
+  const kick = make(
+    0.38,
+    (t) => Math.sin(tau * (49 * t + 2.5 * (1 - Math.exp(-42 * t)))) * Math.exp(-11 * t),
+  );
+  let last = 0;
+  const hat = make(0.086, (t) => {
+    const n = noise(),
+      high = n - last;
+    last = n;
+    return high * Math.exp(-62 * t);
+  });
+  const clap = make(
+    0.19,
+    (t) => (noise() * 0.8 + Math.sin(tau * 188 * t) * 0.24) * Math.exp(-24 * t),
+  );
+  const bell = make(
+    0.45,
+    (t) => Math.sin(tau * hz(root + 29) * t) * Math.exp(-12 * t) * clamp(t * 300),
+  );
+  let slow = 0,
+    fast = 0;
+  const sweep = make(0.48, (t) => {
+    const x = t / 0.48;
+    const n = noise();
+    slow += (n - slow) * 0.025;
+    fast += (n - fast) * (0.06 + 0.56 * x * x);
+    return (fast - slow) * Math.sin(Math.PI * x) ** 2;
+  });
+
+  const chords = [
+    [0, 3, 7, 10],
+    [-4, 0, 3, 7],
+    [3, 7, 10, 14],
+    [-2, 2, 5, 9],
+  ];
+  const pattern =
+    style === "rush"
+      ? [0, 2, 1, 2, 0, 2, 3, 1]
+      : style === "tide"
+        ? [2, -1, -1, 0, -1, 1, -1, -1]
+        : [1, -1, 2, 3, -1, 2, 0, -1];
+  for (let bar = 0; bar * 4 * beat < duration; bar++) {
+    const time = bar * 4 * beat;
+    const chord = chords[bar % 4];
+    for (const key of chord) put(bed, time, tone(root + key + 12, true), 0.105);
+    put(bed, time, tone(root + chord[0] - 12, true), 0.31);
+    put(hits, time + 0.03, bell, bar ? 0.15 : 0.25);
+    if (bar) put(hits, time - 0.29, sweep, 0.54);
+    else put(hits, 0.06, sweep, 0.3);
+    for (let i = 0; i < 8; i++) {
+      const t = time + (i * beat) / 2;
+      if (i === 0 || i === 4 || (style === "rush" && i % 2 === 0) || (i === 7 && bar % 2))
+        put(bed, t, kick, 0.56);
+      if (i === 2 || i === 6) put(bed, t, clap, 0.24);
+      if (i % 2 || style === "rush") put(bed, t, hat, i % 2 ? 0.09 : 0.04);
+      if (pattern[i] < 0) continue;
+      const key = tone(root + chord[pattern[i]] + 24);
+      put(bed, t, key, 0.185);
+      put(bed, t + beat * 0.75, key, 0.048);
+    }
+  }
+  return { bed, hits };
+}
+
+export function mix(original: AudioBuffer | null, { bed, hits }: Tracks, options: Options) {
+  const mixed = new AudioBuffer({ length: bed.length, sampleRate: rate, numberOfChannels: 2 });
+  const left = mixed.getChannelData(0),
+    right = mixed.getChannelData(1);
+  const a = original?.getChannelData(0);
+  const b = original?.getChannelData(original.numberOfChannels - 1);
+  const source = options.original / 100,
+    fx = options.effects / 100,
+    music = options.music / 100;
+  let duck = 1;
+  const fade = Math.min(frame(0.65), bed.length / 4);
+  for (let i = 0; i < bed.length; i++) {
+    const l = (a?.[i] ?? 0) * source,
+      r = (b?.[i] ?? 0) * source;
+    // Quick attack and slow recovery keep the beat behind dialogue.
+    duck = Math.max(0.32, Math.min(duck + 0.000027, 1 - Math.max(Math.abs(l), Math.abs(r)) * 3.2));
+    const backing = (bed[i] * music + hits[i] * fx) * duck * Math.min(1, (bed.length - i) / fade);
+    const envelope = Math.min(1, i / 180, (bed.length - i) / 450);
+    left[i] = clamp(l + backing, -0.99, 0.99) * envelope;
+    right[i] = clamp(r + backing, -0.99, 0.99) * envelope;
+  }
+  return mixed;
+}

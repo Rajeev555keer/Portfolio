@@ -27,7 +27,7 @@ export function AppNavigation() {
   }, []);
   const path = useRouterState({ select: (state) => state.location.pathname });
   const active =
-    path === "/finder" || path === "/ai-studio"
+    path === "/finder" || path === "/ai-studio" || path === "/reel-creator"
       ? "/ai-studio"
       : path === "/seller" || path === "/marketplace" || path.startsWith("/creator/") || path.startsWith("/product/") || path === "/wishlist"
         ? "/store"

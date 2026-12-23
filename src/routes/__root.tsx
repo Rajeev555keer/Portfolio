@@ -177,6 +177,7 @@ function RootShell({ children }: { children: ReactNode }) {
         "/affiliates",
         "/finder",
         "/ai-studio",
+        "/reel-creator",
         "/download",
       ].includes(location.pathname) ||
       location.search.app === 1,

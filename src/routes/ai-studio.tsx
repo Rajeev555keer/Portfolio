@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { BookOpen, Camera, ChevronRight, Clapperboard, MessageCircle, Play, ShieldCheck, Sparkles, WandSparkles } from "lucide-react";
+import { usePreferences } from "@/lib/app-preferences";
 export const Route = createFileRoute("/ai-studio")({
   head: () => ({ meta: [{ title: "AI Studio | PreStore" }, { name: "description", content: "Your AI video editing workspace in PreStore." }] }),
   component: AIStudio,
@@ -11,15 +12,24 @@ const sections = [
   { title: "Editing AI Chat", caption: "Ask about editing, colour and common errors.", icon: MessageCircle, to: "/finder" as const, search: { tab: "chat" as const } },
 ];
 function AIStudio() {
+  const hi = usePreferences().language === "hi";
   return (
     <section className="app-page store-home ps-studio">
       <header className="ps-studio-head">
         <span className="ps-kicker"><Sparkles aria-hidden="true" /> YOUR WORKSPACE</span>
         <h1>AI Studio</h1>
-        <p>One place to find looks, analyse footage and learn editing.</p>
+        <p>{hi ? "रील बनाएँ, रंग चुनें और एडिटिंग सीखें।" : "Create reels, find looks and learn editing."}</p>
       </header>
+      <Link className="ps-studio-hero" to="/reel-creator">
+        <div>
+          <strong><Clapperboard aria-hidden="true" /> AI Reel Creator</strong>
+          <p>{hi ? "अपने वीडियो में मोशन ग्राफ़िक्स, म्यूज़िक और सबटाइटल लगाएँ।" : "Turn a video into a vertical reel with motion graphics, music and subtitles."}</p>
+          <small><ShieldCheck aria-hidden="true" /> {hi ? "वीडियो आपके डिवाइस पर रहता है" : "Video stays on your device"}</small>
+        </div>
+        <ChevronRight aria-hidden="true" />
+      </Link>
       <Link className="ps-studio-hero" to="/finder">
-        <div><strong><Clapperboard aria-hidden="true" /> Try a look on my footage</strong>
+        <div><strong><Camera aria-hidden="true" /> Try a look on my footage</strong>
           <p>Pick a photo or video. Preview available colour LUTs before you choose.</p>
           <small><ShieldCheck aria-hidden="true" /> Media stays on your device</small>
         </div>

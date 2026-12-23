@@ -25,6 +25,7 @@ import { Route as PortfolioRouteImport } from './routes/portfolio'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ProjectsRouteImport } from './routes/projects'
+import { Route as ReelCreatorRouteImport } from './routes/reel-creator'
 import { Route as RefundsRouteImport } from './routes/refunds'
 import { Route as SellerRouteImport } from './routes/seller'
 import { Route as ShowcaseRouteImport } from './routes/showcase'
@@ -123,6 +124,11 @@ const ProfileRoute = ProfileRouteImport.update({
 const ProjectsRoute = ProjectsRouteImport.update({
   id: '/projects',
   path: '/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReelCreatorRoute = ReelCreatorRouteImport.update({
+  id: '/reel-creator',
+  path: '/reel-creator',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RefundsRoute = RefundsRouteImport.update({
@@ -238,6 +244,7 @@ export interface FileRoutesByFullPath {
   '/pricing': typeof PricingRoute
   '/profile': typeof ProfileRoute
   '/projects': typeof ProjectsRoute
+  '/reel-creator': typeof ReelCreatorRoute
   '/refunds': typeof RefundsRoute
   '/seller': typeof SellerRoute
   '/showcase': typeof ShowcaseRoute
@@ -275,6 +282,7 @@ export interface FileRoutesByTo {
   '/pricing': typeof PricingRoute
   '/profile': typeof ProfileRoute
   '/projects': typeof ProjectsRoute
+  '/reel-creator': typeof ReelCreatorRoute
   '/refunds': typeof RefundsRoute
   '/seller': typeof SellerRoute
   '/showcase': typeof ShowcaseRoute
@@ -313,6 +321,7 @@ export interface FileRoutesById {
   '/pricing': typeof PricingRoute
   '/profile': typeof ProfileRoute
   '/projects': typeof ProjectsRoute
+  '/reel-creator': typeof ReelCreatorRoute
   '/refunds': typeof RefundsRoute
   '/seller': typeof SellerRoute
   '/showcase': typeof ShowcaseRoute
@@ -352,6 +361,7 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/profile'
     | '/projects'
+    | '/reel-creator'
     | '/refunds'
     | '/seller'
     | '/showcase'
@@ -389,6 +399,7 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/profile'
     | '/projects'
+    | '/reel-creator'
     | '/refunds'
     | '/seller'
     | '/showcase'
@@ -426,6 +437,7 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/profile'
     | '/projects'
+    | '/reel-creator'
     | '/refunds'
     | '/seller'
     | '/showcase'
@@ -464,6 +476,7 @@ export interface RootRouteChildren {
   PricingRoute: typeof PricingRoute
   ProfileRoute: typeof ProfileRoute
   ProjectsRoute: typeof ProjectsRoute
+  ReelCreatorRoute: typeof ReelCreatorRoute
   RefundsRoute: typeof RefundsRoute
   SellerRoute: typeof SellerRoute
   ShowcaseRoute: typeof ShowcaseRoute
@@ -597,6 +610,13 @@ declare module '@tanstack/react-router' {
       path: '/projects'
       fullPath: '/projects'
       preLoaderRoute: typeof ProjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reel-creator': {
+      id: '/reel-creator'
+      path: '/reel-creator'
+      fullPath: '/reel-creator'
+      preLoaderRoute: typeof ReelCreatorRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/refunds': {
@@ -752,6 +772,7 @@ const rootRouteChildren: RootRouteChildren = {
   PricingRoute: PricingRoute,
   ProfileRoute: ProfileRoute,
   ProjectsRoute: ProjectsRoute,
+  ReelCreatorRoute: ReelCreatorRoute,
   RefundsRoute: RefundsRoute,
   SellerRoute: SellerRoute,
   ShowcaseRoute: ShowcaseRoute,

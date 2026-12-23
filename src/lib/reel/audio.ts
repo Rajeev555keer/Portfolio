@@ -14,9 +14,9 @@ type Tracks = { bed: Float32Array; hits: Float32Array };
 
 // Compose the loops in samples so playback and export have identical downbeats.
 // The drums, plucks, pads and sweeps are synthesized, without third-party audio.
-export function score(style: Style, duration: number): Tracks {
+export function score(style: Style, duration: number, bpm?: number, offset = 0): Tracks {
   const length = frame(duration);
-  const beat = beatLength(style);
+  const beat = bpm ? 60 / bpm : beatLength(style);
   const bed = new Float32Array(length),
     hits = new Float32Array(length);
   const { root } = styles[style];
@@ -99,13 +99,15 @@ export function score(style: Style, duration: number): Tracks {
         ? [2, -1, -1, 0, -1, 1, -1, -1]
         : [1, -1, 2, 3, -1, 2, 0, -1];
   for (let bar = 0; bar * 4 * beat < duration; bar++) {
-    const time = bar * 4 * beat;
+    const time = offset + bar * 4 * beat;
     const chord = chords[bar % 4];
-    for (const key of chord) put(bed, time, tone(root + key + 12, true), 0.105);
-    put(bed, time, tone(root + chord[0] - 12, true), 0.31);
+
     put(hits, time + 0.03, bell, bar ? 0.15 : 0.25);
     if (bar) put(hits, time - 0.29, sweep, 0.54);
-    else put(hits, 0.06, sweep, 0.3);
+    else put(hits, time + 0.06, sweep, 0.3);
+    if (bpm) continue;
+    for (const key of chord) put(bed, time, tone(root + key + 12, true), 0.105);
+    put(bed, time, tone(root + chord[0] - 12, true), 0.31);
     for (let i = 0; i < 8; i++) {
       const t = time + (i * beat) / 2;
       if (i === 0 || i === 4 || (style === "rush" && i % 2 === 0) || (i === 7 && bar % 2))
@@ -121,7 +123,17 @@ export function score(style: Style, duration: number): Tracks {
   return { bed, hits };
 }
 
-export function mix(original: AudioBuffer | null, { bed, hits }: Tracks, options: Options) {
+export function loopLength(length: number, options: Options) {
+  const period = (rate * 60) / (options.bpm ?? styles[options.style].bpm);
+  return Math.min(length, Math.round(Math.floor(length / period + 1e-6) * period) || length);
+}
+
+export function mix(
+  original: AudioBuffer | null,
+  { bed, hits }: Tracks,
+  options: Options,
+  song?: AudioBuffer,
+) {
   const mixed = new AudioBuffer({ length: bed.length, sampleRate: rate, numberOfChannels: 2 });
   const left = mixed.getChannelData(0),
     right = mixed.getChannelData(1);
@@ -130,6 +142,9 @@ export function mix(original: AudioBuffer | null, { bed, hits }: Tracks, options
   const source = options.original / 100,
     fx = options.effects / 100,
     music = options.music / 100;
+  const loop = song ? loopLength(song.length, options) : bed.length;
+  const musicL = song?.getChannelData(0) ?? bed;
+  const musicR = song?.getChannelData(song.numberOfChannels - 1) ?? bed;
   let duck = 1;
   const fade = Math.min(frame(0.65), bed.length / 4);
   for (let i = 0; i < bed.length; i++) {
@@ -137,10 +152,12 @@ export function mix(original: AudioBuffer | null, { bed, hits }: Tracks, options
       r = (b?.[i] ?? 0) * source;
     // Quick attack and slow recovery keep the beat behind dialogue.
     duck = Math.max(0.32, Math.min(duck + 0.000027, 1 - Math.max(Math.abs(l), Math.abs(r)) * 3.2));
-    const backing = (bed[i] * music + hits[i] * fx) * duck * Math.min(1, (bed.length - i) / fade);
+    const j = i % loop;
+    const gain = music * (song ? Math.min(1, j / 180, (loop - j) / 180) : 1);
+    const backing = duck * Math.min(1, (bed.length - i) / fade);
     const envelope = Math.min(1, i / 180, (bed.length - i) / 450);
-    left[i] = clamp(l + backing, -0.99, 0.99) * envelope;
-    right[i] = clamp(r + backing, -0.99, 0.99) * envelope;
+    left[i] = clamp(l + (musicL[j] * gain + hits[i] * fx) * backing, -0.99, 0.99) * envelope;
+    right[i] = clamp(r + (musicR[j] * gain + hits[i] * fx) * backing, -0.99, 0.99) * envelope;
   }
   return mixed;
 }

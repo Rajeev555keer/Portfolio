@@ -28,54 +28,82 @@ function gradient(ctx: Pen, options: Options, x: number, w: number) {
   return color;
 }
 
-function backdrop(ctx: Pen, image: Image, options: Options, time: number) {
-  const { index, local, bar } = beatAt(time, options.style);
+function backdrop(
+  ctx: Pen,
+  image: Image,
+  options: Options,
+  time: number,
+  W: number,
+  H: number,
+  focus: number,
+  cut?: number,
+) {
+  const { index, local, bar } = beatAt(time, options.style, options);
   const w = "videoWidth" in image ? image.videoWidth : image.width;
   const h = "videoHeight" in image ? image.videoHeight : image.height;
   const fit = options.fit === "fit";
-  const scale = fit ? Math.min(720 / w, 1280 / h) : Math.max(720 / w, 1280 / h);
-  const distance = local < bar / 2 ? (index ? local : 1) : local - bar;
+  const scale = fit ? Math.min(W / w, H / h) : Math.max(W / w, H / h);
+  const distance = cut ?? (local < bar / 2 ? (index ? local : 1) : local - bar);
   const hit = options.transitions ? (1 - clamp(Math.abs(distance) / 0.19)) ** 2 : 0;
+  const push = options.transition === "push";
+  const fade = options.transition === "fade";
   const zoom =
     1 +
-    hit * 0.18 +
-    (options.transitions && !fit && index % 2 ? 0.1 : 0) +
-    (options.motion && !fit ? (0.032 * local) / bar : 0);
+    (fade ? 0 : hit * (push ? 0.4 : 0.18)) +
+    (options.motion && !fit ? (0.035 * local) / bar : 0);
   const width = w * scale * zoom,
     height = h * scale * zoom;
+  const anchor = fit ? 0.5 : focus / 100;
+  const x = (W - width) * anchor,
+    y = (H - height) * anchor;
   if (fit) {
-    const bg = ctx.createLinearGradient(0, 0, 720, 1280);
+    const bg = ctx.createLinearGradient(0, 0, W, H);
     bg.addColorStop(0, "#0e101e");
     bg.addColorStop(0.65, styles[options.style].accent);
     bg.addColorStop(1, "#141322");
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, 720, 1280);
+    ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = "#0b1021cc";
-    ctx.fillRect(0, 0, 720, 1280);
+    ctx.fillRect(0, 0, W, H);
   }
-  ctx.drawImage(image, (720 - width) / 2, (1280 - height) / 2, width, height);
-  if (hit) {
-    // A short diagonal wipe across the punch-in with a trailing strip of magnified footage.
-    const x = (distance / 0.19) * 610 + 360;
+  ctx.save();
+  if (options.look !== "natural")
+    ctx.filter = {
+      film: "contrast(1.1) saturate(1.16) sepia(0.2)",
+      cool: "saturate(1.14) contrast(1.06) hue-rotate(350deg)",
+      mono: "grayscale(1) contrast(1.15)",
+    }[options.look];
+  ctx.drawImage(image, x, y, width, height);
+  if (hit && !push && !fade) {
+    const pos = W * (0.5 + distance / 0.2);
     ctx.save();
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x + 158, 0);
-    ctx.lineTo(x - 58, 1280);
-    ctx.lineTo(x - 216, 1280);
+    ctx.moveTo(pos, 0);
+    ctx.lineTo(pos + W * 0.23, 0);
+    ctx.lineTo(pos - W * 0.08, H);
+    ctx.lineTo(pos - W * 0.31, H);
     ctx.closePath();
     ctx.clip();
-    ctx.drawImage(image, 360 - width * 0.58, 640 - height * 0.58, width * 1.16, height * 1.16);
-    ctx.globalAlpha = 0.62 * hit;
-    ctx.fillStyle = gradient(ctx, options, 0, 720);
-    ctx.fillRect(0, 0, 720, 1280);
+    ctx.drawImage(image, x - width * 0.08, y - height * 0.08, width * 1.16, height * 1.16);
+    ctx.filter = "none";
+    ctx.globalAlpha = 0.6 * hit;
+    ctx.fillStyle = gradient(ctx, options, 0, W);
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+  ctx.restore();
+  if (hit && fade) {
+    ctx.save();
+    ctx.globalAlpha = hit;
+    ctx.fillStyle = "#0b0914";
+    ctx.fillRect(0, 0, W, H);
     ctx.restore();
   }
 }
 
 // A small expanding glass player, with an animated cursor and a beat-driven equalizer.
 function player(ctx: Pen, options: Options, t: number, duration: number) {
-  const { local, bar, pulse, index } = beatAt(t, options.style);
+  const { local, bar, pulse, index } = beatAt(t, options.style, options);
   if (index % 4 !== 0) return;
   const end = Math.min(bar, duration - (t - local));
   const visible = ease((end - local) / 0.32);
@@ -147,10 +175,82 @@ function player(ctx: Pen, options: Options, t: number, duration: number) {
   ctx.restore();
 }
 
-function kinetic(ctx: Pen, options: Options, t: number, duration: number) {
-  const { bar, pulse, local } = beatAt(t, options.style);
+// The second card follows four actual beats and changes with the song.
+function sequencer(ctx: Pen, options: Options, t: number, duration: number) {
+  const { index, local, bar, pulse, beat } = beatAt(t, options.style, options);
+  if (index % 4 !== 2) return;
+  const open = ease(local / 0.32) * ease(Math.min(bar - local, duration - t) / 0.28);
   ctx.save();
-  const intro = Math.min(duration, bar * 1.2);
+  ctx.translate(52 - 42 * (1 - open), 158);
+  ctx.globalAlpha = open;
+  pill(ctx, 0, 0, 288, 80, 26, "#101326cc");
+  ctx.font = font(22);
+  ctx.fillStyle = "white";
+  ctx.fillText(String(options.bpm ?? styles[options.style].bpm), 18, 35);
+  ctx.font = font(14);
+  ctx.fillStyle = styles[options.style].end;
+  ctx.fillText("BPM", 19, 56);
+  for (let j = 0; j < 4; j++) {
+    const active = Math.floor(local / beat) === j;
+    const v = active ? 5 * pulse : 0;
+    pill(
+      ctx,
+      96 + 44 * j,
+      22 - v,
+      35,
+      36 + 2 * v,
+      10,
+      active ? gradient(ctx, options, 96 + 44 * j, 35) : "#ffffff2a",
+    );
+    if (active) pill(ctx, 110 + 44 * j, 36, 7, 8, 4, "#18162d");
+  }
+  ctx.restore();
+}
+
+function outro(ctx: Pen, options: Options, t: number, duration: number) {
+  const title = options.outro.trim();
+  const { bar } = beatAt(t, options.style, options);
+  const start = Math.max(
+    duration - bar,
+    options.title ? Math.min(bar * 1.2, duration * 0.56) : duration / 2,
+  );
+  if (!title || t < start) return;
+  const open = ease((t - start) / 0.36);
+  ctx.save();
+  ctx.translate(360, 645 + 55 * (1 - open));
+  ctx.globalAlpha = open;
+  ctx.font = font(38);
+  const width = clamp(ctx.measureText(title).width + 142, 230, 605);
+  ctx.shadowColor = "#0a042b55";
+  ctx.shadowBlur = 25;
+  pill(ctx, -width / 2, -50, width, 100, 50, gradient(ctx, options, -width / 2, width));
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#100e26";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(title, -30, 2, width - 122);
+  ctx.translate(width / 2 - 54, 0);
+  pill(ctx, -34, -34, 68, 68, 34, "#100e26");
+  ctx.translate(3 * Math.sin((t - start) * 8), 0);
+  ctx.beginPath();
+  ctx.moveTo(-13, 0);
+  ctx.lineTo(13, 0);
+  ctx.moveTo(1, -12);
+  ctx.lineTo(13, 0);
+  ctx.lineTo(1, 12);
+  ctx.lineWidth = 5;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "white";
+  ctx.stroke();
+  ctx.restore();
+}
+
+function kinetic(ctx: Pen, options: Options, t: number, duration: number, W: number, H: number) {
+  const { bar, pulse, local } = beatAt(t, options.style, options);
+  ctx.save();
+  ctx.translate(0, H * 0.48 - 640);
+  const intro = Math.min(duration * (options.outro ? 0.56 : 1), bar * 1.2);
   if (t < intro && options.title.trim()) {
     const enter = ease(t / 0.44);
     const exit = ease((intro - t) / 0.38);
@@ -160,7 +260,7 @@ function kinetic(ctx: Pen, options: Options, t: number, duration: number) {
     shade.addColorStop(0.56, "#09061780");
     shade.addColorStop(1, "#09061700");
     ctx.fillStyle = shade;
-    ctx.fillRect(0, 480, 720, 420);
+    ctx.fillRect((720 - W) / 2, 480, W, 420);
     ctx.translate(360, 708 + 40 * (1 - enter));
     ctx.textAlign = "center";
     ctx.font = font(83);
@@ -176,6 +276,7 @@ function kinetic(ctx: Pen, options: Options, t: number, duration: number) {
   }
   ctx.restore();
   ctx.save();
+  ctx.translate(0, H * 0.85 - 1060);
   const color = gradient(ctx, options, 58, 564);
   // Fine progress rail and four musical subdivisions stay inside social safe areas.
   for (let i = 0; i < 4; i++) {
@@ -204,6 +305,22 @@ function caption(ctx: Pen, cue: Cue, t: number, options: Options) {
   for (let i = 1; i < cue.words.length; i++) if (t >= cue.words[i]) active = i;
   ctx.save();
   ctx.translate(352, 935 + (1 - ease((t - cue.start) / 0.15)) * 22);
+  if (options.captionStyle === "solo") {
+    const pop = 1 - ease((t - cue.words[active]) / 0.18);
+    ctx.font = font(82 + 12 * pop);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.shadowBlur = 18;
+    ctx.shadowColor = "#0009";
+    ctx.lineWidth = 9;
+    ctx.strokeStyle = "#0d0d18";
+    ctx.strokeText(words[active], 0, 0, 574);
+    ctx.fillStyle = gradient(ctx, options, -105, 210);
+    ctx.fillText(words[active], 0, 0, 574);
+    ctx.restore();
+    return;
+  }
+  const ink = options.captionStyle === "ink";
   ctx.font = font(56);
   ctx.textBaseline = "middle";
   const widths = words.map((word) => ctx.measureText(word).width);
@@ -211,9 +328,9 @@ function caption(ctx: Pen, cue: Cue, t: number, options: Options) {
   const scale = Math.min(1, 566 / Math.max(1, full));
   ctx.scale(scale, Math.max(scale, 0.64));
   let x = -full / 2;
-  pill(ctx, x - 26, -47, full + 52, 94, 24, "#090918d9");
+  if (!ink) pill(ctx, x - 26, -47, full + 52, 94, 24, "#090918d9");
   for (const [i, word] of words.entries()) {
-    if (i === active) {
+    if (i === active && !ink) {
       const pop = 1 - ease((t - cue.words[i]) / 0.13);
       pill(
         ctx,
@@ -225,14 +342,20 @@ function caption(ctx: Pen, cue: Cue, t: number, options: Options) {
         gradient(ctx, options, x, widths[i]),
       );
     }
-    ctx.fillStyle = i === active ? "#100f20" : "#ffffff";
+    if (ink) {
+      ctx.strokeStyle = "#0c0b17";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 8;
+      ctx.strokeText(word, x, 2);
+    }
+    ctx.fillStyle = i === active ? (ink ? styles[options.style].end : "#100f20") : "#ffffff";
     ctx.fillText(word, x, 2);
     x += widths[i] + 22;
   }
   ctx.restore();
 }
 
-// Share one normalized 720 × 1280 layout across the monitor and the encoder.
+// The canvas uses the same composition for preview and every export size.
 export function paint(
   ctx: Pen,
   image: Image,
@@ -240,14 +363,32 @@ export function paint(
   duration: number,
   options: Options,
   cues: Cue[],
+  focus = 50,
+  cut?: number,
 ) {
+  const [W, H] =
+    options.format === "9:16" ? [720, 1280] : options.format === "1:1" ? [1024, 1024] : [1600, 900];
   ctx.save();
-  ctx.scale(ctx.canvas.width / 720, ctx.canvas.height / 1280);
-  backdrop(ctx, image, options, time);
-  if (options.cards) player(ctx, options, time, duration);
-  if (options.motion) kinetic(ctx, options, time, duration);
+  ctx.scale(ctx.canvas.width / W, ctx.canvas.height / H);
+  backdrop(ctx, image, options, time, W, H, focus, cut);
+  if (options.cards) {
+    ctx.save();
+    ctx.translate(0, H * 0.105 - 157);
+    player(ctx, options, time, duration);
+    sequencer(ctx, options, time, duration);
+    ctx.restore();
+  }
+  ctx.translate((W - 720) / 2, 0);
+  if (options.motion) {
+    ctx.save();
+    kinetic(ctx, options, time, duration, W, H);
+    ctx.translate(0, H * 0.48 - 640);
+    outro(ctx, options, time, duration);
+    ctx.restore();
+  }
   if (options.captions) {
     const cue = cues.find((item) => item.start <= time && time < item.end);
+    ctx.translate(8, (H * options.captionY) / 100 - 935);
     if (cue) caption(ctx, cue, time, options);
   }
   ctx.restore();

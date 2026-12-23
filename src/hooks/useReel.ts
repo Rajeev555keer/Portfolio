@@ -1,43 +1,112 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { Clip } from "@/lib/reel/media";
-import { defaults, MAX_SECONDS, scriptCues, type Cue, type Options } from "@/lib/reel/plan";
-import { score, mix } from "@/lib/reel/audio";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import type { Clip, Song } from "@/lib/reel/media";
+import {
+  beatAt,
+  defaults,
+  MAX_SECONDS,
+  SAMPLE_RATE,
+  scriptCues,
+  type Cue,
+  type Options,
+} from "@/lib/reel/plan";
+import { score, mix, loopLength } from "@/lib/reel/audio";
 import { transcribe, type Language, type SpeechStatus } from "@/lib/reel/transcribe";
+import {
+  joinAudio,
+  cutClips,
+  highlights,
+  lengthOf,
+  MAX_CLIPS,
+  recutCues,
+  speechCuts,
+  uncut,
+  type Cut,
+} from "@/lib/reel/timeline";
+import { clearDraft, hasDraft, readDraft, saveDraft, type Project } from "@/lib/reel/draft";
+import { waveform } from "@/lib/reel/tempo";
+
+type History = { past: Project[]; now: Project; future: Project[]; group?: string };
+type Mutation =
+  "undo" | "redo" | { change: (p: Project) => Project; group?: string; reset?: boolean };
+const initial: Project = { options: defaults, clips: [], cues: [] };
+
+function history(h: History, m: Mutation): History {
+  if (m === "undo")
+    return h.past.length
+      ? { past: h.past.slice(0, -1), now: h.past.at(-1)!, future: [h.now, ...h.future] }
+      : h;
+  if (m === "redo")
+    return h.future.length
+      ? { past: [...h.past, h.now], now: h.future[0], future: h.future.slice(1) }
+      : h;
+  const now = m.change(h.now);
+  const past = m.reset
+    ? []
+    : m.group && h.group === m.group
+      ? h.past
+      : [...h.past, h.now].slice(-25);
+  // History items share their source buffers. Evict old revisions if repeated
+  // replacements/trims would retain too much decoded audio on a phone.
+  const buffers = new Set<AudioBuffer>();
+  let bytes = 0;
+  for (let i = past.length; i >= 0; i--) {
+    const p = past[i] ?? now;
+    for (const b of [...p.clips.map((c) => c.audio), p.song?.audio]) {
+      if (!b || buffers.has(b)) continue;
+      buffers.add(b);
+      bytes += b.length * b.numberOfChannels * 4;
+    }
+    if (bytes > 115 * 1024 * 1024)
+      return { past: past.slice(i + 1), now, future: [], group: m.group };
+  }
+  return { past, now, future: [], group: m.group };
+}
+
+type Task = "opening" | "encoding" | "music" | "highlights" | "saving" | "restoring";
+type Problem = Task | "limit" | "quiet" | "uncut";
 
 export function useReel() {
-  const [clip, setClip] = useState<Clip | null>(null);
-  const [options, setOptions] = useState(defaults);
+  const [state, dispatch] = useReducer(history, { past: [], now: initial, future: [] });
+  const { clips, song, options, cues } = state.now;
+  const [quick, setQuick] = useState(false);
   const [auto, setAuto] = useState(true);
   const [language, setLanguage] = useState<Language>("auto");
   const [status, setStatus] = useState<SpeechStatus>("idle");
-  const [transcript, setTranscript] = useState<Cue[]>([]);
-  const [script, setScript] = useState("");
   const [progress, setProgress] = useState(0);
-  const [busy, setBusy] = useState<"opening" | "encoding" | null>(null);
-  const [error, setError] = useState<"open" | "encode" | null>(null);
+  const [busy, setBusy] = useState<Task | null>(null);
+  const [error, setError] = useState<Problem | null>(null);
   const [resolution, setResolution] = useState<720 | 1080>(720);
   const [result, setResult] = useState<{ url: string; file: File } | null>(null);
+  const [jump, setJump] = useState({ time: 0 });
+  const [draft, setDraft] = useState(false);
+  const [saved, setSaved] = useState<Project | null>(null);
+  const [pace, setPace] = useState(4);
   const job = useRef<AbortController | null>(null);
   const speech = useRef<AbortController | null>(null);
-
-  const duration = clip?.duration ?? 0;
+  const duration = lengthOf(clips);
+  const original = useMemo(() => joinAudio(clips), [clips]);
   const tracks = useMemo(
-    () => (duration ? score(options.style, duration) : null),
-    [duration, options.style],
+    () => (duration ? score(options.style, duration, options.bpm, options.offset) : null),
+    [duration, options.style, options.bpm, options.offset],
   );
-  const cues = useMemo(
-    () => scriptCues(script, transcript, duration),
-    [script, transcript, duration],
-  );
+  const peaks = useMemo(() => {
+    const data = song?.audio.getChannelData(0) ?? tracks?.bed;
+    return data && tracks
+      ? waveform(data, 96, tracks.bed.length, song ? loopLength(data.length, options) : data.length)
+      : [];
+  }, [song, tracks, options]);
   const transcribing = status === "loading" || status === "listening";
+  const seek = (time: number) => setJump({ time });
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    void hasDraft()
+      .then(setDraft)
+      .catch(() => {});
+    return () => {
       job.current?.abort();
       speech.current?.abort();
-    },
-    [],
-  );
+    };
+  }, []);
   useEffect(
     () => () => {
       if (result) URL.revokeObjectURL(result.url);
@@ -45,111 +114,269 @@ export function useReel() {
     [result],
   );
 
-  function edit(settings: Partial<Options>) {
+  function update(m: Mutation) {
     setResult(null);
-    setOptions((current) => ({ ...current, ...settings }));
+    setError(null);
+    dispatch(m);
   }
-
+  function change(values: Partial<Project>, group?: string) {
+    update({ change: (p) => ({ ...p, ...values }), group });
+  }
+  function edit(values: Partial<Options>, group?: string) {
+    update({ change: (p) => ({ ...p, options: { ...p.options, ...values } }), group });
+  }
   function stopSpeech() {
     speech.current?.abort();
     setStatus("idle");
   }
 
-  async function recognize(audio: AudioBuffer) {
+  async function recognize(audio: AudioBuffer, appendAt?: number) {
     stopSpeech();
     const controller = (speech.current = new AbortController());
     const { signal } = controller;
-    setResult(null);
     setStatus("loading");
     setProgress(0);
+    setResult(null);
     try {
-      const lines = await transcribe(audio, language, signal, (step, value) => {
+      const lines = await transcribe(audio, language, signal, (step, percent) => {
         if (!signal.aborted) {
           setStatus(step);
-          setProgress(value ?? 0);
+          setProgress(percent ?? 0);
         }
       });
       if (signal.aborted || !lines.length) return;
-      setTranscript(lines);
-      setScript(lines.map((cue) => cue.text).join("\n"));
-      edit({ captions: true });
+      const delta = appendAt ?? 0;
+      const translated = lines.map((c) => ({
+        ...c,
+        start: c.start + delta,
+        end: c.end + delta,
+        words: c.words.map((t) => t + delta),
+      }));
+      update({
+        change: (p) => ({
+          ...p,
+          cues: appendAt === undefined ? lines : [...p.cues, ...translated],
+          options: { ...p.options, captions: true },
+        }),
+      });
     } catch {
       if (!signal.aborted) setStatus("failed");
     }
   }
 
-  async function load(file: File | null, from = 0, seconds = MAX_SECONDS, trim = false) {
-    job.current?.abort();
+  async function task(type: Task, work: (signal: AbortSignal) => Promise<void>) {
+    if (busy) return;
     const controller = (job.current = new AbortController());
-    const { signal } = controller;
-    if (transcribing) stopSpeech();
-    setBusy("opening");
+    setBusy(type);
     setError(null);
+    setProgress(0);
     try {
-      const { openClip } = await import("@/lib/reel/media");
-      if (signal.aborted) return;
-      const demo = !file;
-      if (!file) {
-        const response = await fetch("/looks/rose-dusk.mp4", { signal });
-        if (!response.ok) throw Error("Demo unavailable");
-        file = new File([await response.blob()], "Golden hour.mp4", { type: "video/mp4" });
-      }
-      const next = await openClip(file, signal, from, seconds);
-      if (signal.aborted) return;
-      setClip(next);
-      setResult(null);
-      setTranscript([]);
-      setScript(demo ? "Chase the light\nWatch the sunset\nBreathe it in" : "");
-      if (!trim) setOptions({ ...defaults, title: demo ? "Golden hour" : "", captions: auto });
-      setStatus(demo ? "demo" : next.audio ? "idle" : "silent");
-      const withCaptions = trim ? auto && options.captions : auto;
-      if (withCaptions && next.audio) void recognize(next.audio);
+      await work(controller.signal);
     } catch {
-      if (!signal.aborted) setError("open");
+      if (!controller.signal.aborted) setError(type);
     } finally {
       if (job.current === controller) setBusy(null);
     }
   }
 
-  function soundtrack() {
-    if (!tracks || !clip) throw Error("Missing video");
-    return mix(clip.audio, tracks, options);
+  function reset(project: Project) {
+    stopSpeech();
+    seek(0);
+    update({ change: () => project, reset: true });
   }
 
-  async function encode() {
-    if (!clip || busy || transcribing) return;
-    const controller = (job.current = new AbortController());
-    const { signal } = controller;
-    setBusy("encoding");
-    setError(null);
-    setProgress(0);
-    setResult(null);
-    try {
+  function load(files: File[] | null, append = false) {
+    if (files && !files.length) return;
+    const room = MAX_SECONDS - (append ? duration : 0);
+    if (
+      files &&
+      (files.length + (append ? clips.length : 0) > MAX_CLIPS || room < files.length * 0.2)
+    ) {
+      setError("limit");
+      return;
+    }
+    stopSpeech();
+    return task("opening", async (signal) => {
+      const { openClip } = await import("@/lib/reel/media");
+      const demo = !files;
+      const selection =
+        files ??
+        (await Promise.all(
+          ["arctic-blue", "amber-film", "rose-dusk", "silver-mono"].map(async (name) => {
+            const response = await fetch("/looks/" + name + ".mp4", { signal });
+            if (!response.ok) throw Error("Demo unavailable");
+            return new File([await response.blob()], name + ".mp4", { type: "video/mp4" });
+          }),
+        ));
+      const next: Clip[] = [];
+      const bar = beatAt(0, "bloom").bar;
+      for (const [i, file] of selection.entries()) {
+        signal.throwIfAborted();
+        const max = (room - lengthOf(next)) / (selection.length - i);
+        next.push(await openClip(file, signal, demo ? 1 : 0, demo ? bar : max));
+        setProgress(Math.round((100 * next.length) / selection.length));
+      }
+      signal.throwIfAborted();
+      let ready = next;
+      if (!append && !demo && quick) {
+        setBusy("highlights");
+        setProgress(0);
+        const cuts = await findCuts(next, defaults, 4, signal);
+        if (lengthOf(next) - lengthOf(cuts) > 0.01) ready = cutClips(next, cuts);
+      }
+      signal.throwIfAborted();
+      const audio = joinAudio(ready);
+      if (append) {
+        change({ clips: [...clips, ...next] });
+        seek(duration);
+      } else {
+        reset({
+          clips: next,
+          options: demo
+            ? {
+                ...defaults,
+                title: "After hours",
+                outro: "Create with PreStore",
+                music: 56,
+                captionStyle: "ink",
+              }
+            : { ...defaults, captions: auto },
+          cues: demo
+            ? scriptCues(
+                "From the peaks\nInto the gold\nPast the tide\nTo the city",
+                [],
+                lengthOf(next),
+              )
+            : [],
+        });
+      }
+      if (ready !== next) change({ clips: ready });
+      setStatus(demo ? "demo" : audio || (append && original) ? "idle" : "silent");
+      if (audio && !demo && auto && (!append || options.captions))
+        void recognize(audio, append ? duration : undefined);
+    });
+  }
+
+  function recut(cuts: Cut[], focus = 0, updated?: Clip[]) {
+    if (cuts.length > MAX_CLIPS || lengthOf(cuts) > MAX_SECONDS + 1e-5) {
+      setError("limit");
+      return;
+    }
+    if (!cuts.length) return;
+    stopSpeech();
+    change({ clips: updated ?? cutClips(clips, cuts), cues: recutCues(clips, cuts, cues) });
+    seek(lengthOf(cuts, focus));
+  }
+
+  function trim(index: number, from: number, seconds: number) {
+    return task("opening", async (signal) => {
+      const { openClip } = await import("@/lib/reel/media");
+      const clip = clips[index];
+      const next = await openClip(clip.file, signal, from, seconds);
+      signal.throwIfAborted();
+      const cuts = uncut(clips);
+      cuts[index] = { index, from: next.start - clip.start, duration: next.duration };
+      const updated = clips.slice();
+      updated[index] = { ...next, focus: clip.focus };
+      recut(cuts, index, updated);
+    });
+  }
+
+  async function findCuts(items: Clip[], settings: Options, beats: number, signal: AbortSignal) {
+    const { inspectClip } = await import("@/lib/reel/media");
+    const samples = [];
+    for (const clip of items) {
+      samples.push(await inspectClip(clip, signal));
+      setProgress(Math.round((100 * samples.length) / items.length));
+    }
+    signal.throwIfAborted();
+    return highlights(
+      items,
+      samples,
+      beatAt(0, settings.style, settings).beat,
+      settings.offset ?? 0,
+      beats,
+    );
+  }
+
+  function montage() {
+    return task("highlights", async (signal) => {
+      const cuts = await findCuts(clips, options, pace, signal);
+      if (duration - lengthOf(cuts) < 0.01) setError("uncut");
+      else recut(cuts);
+    });
+  }
+  function silence() {
+    const cuts = clips.flatMap((c, i) => {
+      if (!c.audio) return [{ index: i, from: 0, duration: c.duration }];
+      const start = Math.round((c.start - c.audioBase) * SAMPLE_RATE);
+      const pcm = c.audio
+        .getChannelData(0)
+        .subarray(start, start + Math.round(c.duration * SAMPLE_RATE));
+      const right =
+        c.audio.numberOfChannels > 1
+          ? c.audio.getChannelData(1).subarray(start, start + pcm.length)
+          : undefined;
+      return speechCuts(pcm, SAMPLE_RATE, i, c.duration, right);
+    });
+    if (duration - lengthOf(cuts) < 0.01) setError("quiet");
+    else recut(cuts);
+  }
+  function music(track?: Song) {
+    change({
+      song: track,
+      options: {
+        ...options,
+        bpm: track ? (track.grid?.bpm ?? 120) : undefined,
+        offset: track?.grid?.offset,
+      },
+    });
+  }
+  function importMusic(file: File, from = 0) {
+    return task("music", async (signal) => {
+      const { openSong } = await import("@/lib/reel/media");
+      const track = await openSong(file, signal, from);
+      signal.throwIfAborted();
+      music(track);
+    });
+  }
+  function soundtrack() {
+    if (!tracks) throw Error("No audio mix");
+    return mix(original, tracks, options, song?.audio);
+  }
+
+  function encode() {
+    if (!clips.length || transcribing) return;
+    return task("encoding", async (signal) => {
       const { encodeReel } = await import("@/lib/reel/media");
       signal.throwIfAborted();
       const file = await encodeReel(
-        clip,
+        clips,
         options,
         cues,
         soundtrack(),
         resolution,
         signal,
-        (percent) => {
-          if (!signal.aborted) setProgress(percent);
+        (value) => {
+          if (!signal.aborted) setProgress(value);
         },
       );
       if (!signal.aborted) setResult({ url: URL.createObjectURL(file), file });
-    } catch {
-      if (!signal.aborted) setError("encode");
-    } finally {
-      if (job.current === controller) setBusy(null);
-    }
+    });
   }
+
   return {
-    clip,
+    clips,
     options,
+    original,
+    song,
+    peaks,
+    cues,
+    duration,
     edit,
     auto,
+    quick,
+    setQuick,
     setAuto,
     language,
     setLanguage,
@@ -158,24 +385,61 @@ export function useReel() {
     recognize,
     stopSpeech,
     transcribing,
-    script,
-    changeScript: (value: string) => {
-      setResult(null);
-      setScript(value);
-    },
-    cues,
     load,
+    recut,
+    trim,
+    pace,
+    setPace,
+    montage,
+    silence,
+    music,
+    importMusic,
     soundtrack,
     busy,
     error,
     encode,
+    dismiss: () => setError(null),
     cancel: () => job.current?.abort(),
     result,
     resolution,
+    jump,
+    seek,
     resize: (value: 720 | 1080) => {
       setResult(null);
       setResolution(value);
     },
+    setCues: (value: Cue[]) => change({ cues: value }),
+    focus: (index: number, focus: number) =>
+      change({ clips: clips.map((c, i) => (i === index ? { ...c, focus } : c)) }, "focus" + index),
+    canUndo: !!state.past.length,
+    canRedo: !!state.future.length,
+    go: (dir: "undo" | "redo") => {
+      stopSpeech();
+      update(dir);
+      seek(0);
+    },
+    close: () => reset(initial),
+    draft,
+    saved: saved === state.now,
+    save: () =>
+      task("saving", async () => {
+        await saveDraft(state.now);
+        setDraft(true);
+        setSaved(state.now);
+      }),
+    restore: () =>
+      task("restoring", async (signal) => {
+        const project = await readDraft(signal);
+        signal.throwIfAborted();
+        reset(project);
+        setSaved(project);
+      }),
+    erase: () =>
+      task("saving", async () => {
+        await clearDraft();
+        setDraft(false);
+        setSaved(null);
+      }),
   };
 }
 

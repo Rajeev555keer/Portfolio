@@ -3,28 +3,30 @@ import { useRef, useState } from "react";
 import {
   ArrowLeft,
   AudioLines,
-  Check,
-  ChevronDown,
   Clapperboard,
   Download,
   Film,
-  FileVideo,
+  FolderOpen,
   LoaderCircle,
   Music2,
+  Palette,
   Play,
+  Redo2,
+  Save,
   Scissors,
   ShieldCheck,
   Sparkles,
   Subtitles,
+  Trash2,
+  Undo2,
   Upload,
-  WandSparkles,
+  X,
 } from "lucide-react";
 import { usePreferences } from "@/lib/app-preferences";
 import { ReelPreview } from "@/components/ReelPreview";
-import { useReel, type Reel } from "@/hooks/useReel";
-import { styles, clock, MAX_SECONDS, type Style } from "@/lib/reel/plan";
-import type { Clip } from "@/lib/reel/media";
-import type { Language } from "@/lib/reel/transcribe";
+import { Clips, Look, Music } from "@/components/ReelTools";
+import { ReelCaptions, LanguagePicker } from "@/components/ReelCaptions";
+import { useReel } from "@/hooks/useReel";
 import css from "../reel-creator.css?url";
 
 export const Route = createFileRoute("/reel-creator")({
@@ -35,281 +37,70 @@ export const Route = createFileRoute("/reel-creator")({
   component: ReelCreator,
 });
 
-function RangeEditor({ clip, reel, hi }: { clip: Clip; reel: Reel; hi: boolean }) {
-  const [from, setFrom] = useState(String(+clip.start.toFixed(2)));
-  const [length, setLength] = useState(String(+clip.duration.toFixed(2)));
-  const valid =
-    !!from &&
-    +from >= 0 &&
-    +length >= 0.2 &&
-    +length <= MAX_SECONDS &&
-    +length + +from <= clip.total + 0.01;
-  return (
-    <details className="rc-section">
-      <summary>
-        <Scissors /> {hi ? "क्लिप काटें" : "Trim clip"}{" "}
-        <small>
-          {clock(clip.start)} – {clock(clip.start + clip.duration)}
-        </small>
-        <ChevronDown />
-      </summary>
-      <div className="rc-inline">
-        <label>
-          {hi ? "शुरू (सेकंड)" : "Start (s)"}
-          <input
-            type="number"
-            min="0"
-            max={clip.total}
-            step=".1"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-          />
-        </label>
-        <label>
-          {hi ? "लंबाई (सेकंड)" : "Length (s)"}
-          <input
-            type="number"
-            min=".2"
-            max={MAX_SECONDS}
-            step=".1"
-            value={length}
-            onChange={(e) => setLength(e.target.value)}
-          />
-        </label>
-        <button disabled={!valid} onClick={() => reel.load(clip.file, +from, +length, true)}>
-          {hi ? "लागू करें" : "Apply"}
-        </button>
-      </div>
-      <p>
-        {hi ? "कुल समय" : "Source length"} {clip.total.toFixed(1)}s ·{" "}
-        {hi ? "नया हिस्सा चुनने पर सबटाइटल रीसेट होंगे।" : "Applying a new range resets subtitles."}
-      </p>
-    </details>
-  );
-}
-
-function LanguagePicker({ reel, hi }: { reel: Reel; hi: boolean }) {
-  return (
-    <select
-      aria-label={hi ? "आवाज़ की भाषा" : "Spoken language"}
-      disabled={reel.transcribing}
-      value={reel.language}
-      onChange={(e) => reel.setLanguage(e.target.value as Language)}
-    >
-      <option value="auto">{hi ? "हिन्दी या अंग्रेज़ी" : "Auto · Hindi / English"}</option>
-      <option value="hindi">{hi ? "हिन्दी · रोमन लिपि" : "Hindi · Hinglish"}</option>
-      <option value="english">English</option>
-    </select>
-  );
-}
-
-function Captions({ reel, hi }: { reel: Reel; hi: boolean }) {
-  const messages = {
-    demo: hi
-      ? "डेमो के लिए लिखी गई लाइनें बदल सकते हैं।"
-      : "Edit these example lines to try a different caption.",
-    idle: hi ? "बोलने की भाषा चुनें या खुद लिखें।" : "Detect speech or type your own lines.",
-    loading: hi ? "स्पीच मॉडल लोड हो रहा है" : "Loading speech model",
-    listening: hi ? "आवाज़ से सबटाइटल बन रहे हैं…" : "Transcribing on this device…",
-    silent: hi
-      ? "आवाज़ नहीं मिली। नीचे खुद लिखें।"
-      : "No audio detected. Add your own lines below.",
-    empty: hi
-      ? "बोली समझ नहीं आई। भाषा चुनें या खुद लिखें।"
-      : "No speech found. Select a language or type below.",
-    failed: hi
-      ? "मॉडल नहीं चला। इंटरनेट जाँचें या खुद लिखें।"
-      : "Auto-captions unavailable. Check your connection, retry or type below.",
-    done: hi ? "एक्सपोर्ट से पहले शब्द जाँचें।" : "Check the words before exporting.",
-  };
-  return (
-    <section className="rc-section">
-      <div className="rc-row">
-        <h2>
-          <Subtitles /> {hi ? "एनिमेटेड सबटाइटल" : "Animated subtitles"}
-        </h2>
-        <input
-          type="checkbox"
-          aria-label="Animated subtitles"
-          checked={reel.options.captions}
-          onChange={(e) => {
-            if (!e.target.checked) reel.stopSpeech();
-            reel.setAuto(e.target.checked);
-            reel.edit({ captions: e.target.checked });
-          }}
-        />
-      </div>
-      {reel.options.captions && (
-        <>
-          <p role="status">
-            {messages[reel.status]}{" "}
-            {reel.status === "loading" && reel.progress > 0 && reel.progress + "%"}
-          </p>
-          {reel.clip?.audio && (
-            <div className="rc-inline">
-              <LanguagePicker reel={reel} hi={hi} />
-              {reel.transcribing ? (
-                <button onClick={reel.stopSpeech}>{hi ? "रोकें" : "Stop"}</button>
-              ) : (
-                <button onClick={() => reel.recognize(reel.clip!.audio!)}>
-                  <WandSparkles />
-                  {hi ? "फिर से बनाएँ" : "Transcribe"}
-                </button>
-              )}
-            </div>
-          )}
-          <textarea
-            aria-label="Subtitle text"
-            disabled={reel.transcribing}
-            value={reel.script}
-            rows={3}
-            maxLength={2500}
-            placeholder={hi ? "हर लाइन में एक वाक्य लिखें" : "One caption per line"}
-            onChange={(e) => reel.changeScript(e.target.value)}
-          />
-          <p>
-            {hi
-              ? "लाइनें जोड़ने या हटाने पर समय बराबर बँटेगा।"
-              : "Adding or removing lines redistributes the timing evenly."}
-          </p>
-        </>
-      )}
-    </section>
-  );
-}
-
-function Controls({ reel, clip, hi }: { reel: Reel; clip: Clip; hi: boolean }) {
-  const { options, edit } = reel;
-  return (
-    <>
-      {clip.total > MAX_SECONDS && (
-        <p className="rc-warning">
-          {hi ? "वीडियो का चुना हिस्सा" : "Selected range"} {clock(clip.start)} –{" "}
-          {clock(clip.start + clip.duration)} / {clock(clip.total)}
-        </p>
-      )}
-      {clip.audioUnavailable && (
-        <p className="rc-warning" role="alert">
-          {hi
-            ? "इस फ़ाइल की आवाज़ नहीं पढ़ पाए। एक्सपोर्ट में मूल आवाज़ नहीं होगी।"
-            : "This audio format could not be read. Export will omit the original sound."}
-        </p>
-      )}
-      <RangeEditor
-        key={clip.start + "-" + clip.duration + "-" + clip.file.name}
-        clip={clip}
-        reel={reel}
-        hi={hi}
-      />
-      <section className="rc-section">
-        <h2>
-          <Sparkles /> {hi ? "रील स्टाइल" : "Reel style"}
-        </h2>
-        <div className="rc-styles">
-          {(Object.keys(styles) as Style[]).map((id) => {
-            const theme = styles[id];
-            return (
-              <button
-                key={id}
-                aria-pressed={options.style === id}
-                onClick={() => edit({ style: id })}
-              >
-                <span
-                  style={{
-                    background: "linear-gradient(115deg," + theme.accent + "," + theme.end + ")",
-                  }}
-                >
-                  {options.style === id && <Check />}
-                </span>
-                {theme.name}
-                <small>{theme.bpm} BPM</small>
-              </button>
-            );
-          })}
-        </div>
-        <input
-          className="rc-title"
-          type="text"
-          maxLength={40}
-          aria-label="Opening title"
-          placeholder={hi ? "शुरुआत का टाइटल (वैकल्पिक)" : "Opening title (optional)"}
-          value={options.title}
-          onChange={(e) => edit({ title: e.target.value, motion: true })}
-        />
-        <label className="rc-row">
-          {hi ? "फ्रेम" : "Framing"}
-          <select
-            value={options.fit}
-            onChange={(e) => edit({ fit: e.target.value === "fit" ? "fit" : "fill" })}
-          >
-            <option value="fill">{hi ? "फुल स्क्रीन" : "Fill screen"}</option>
-            <option value="fit">{hi ? "पूरा वीडियो" : "Fit entire video"}</option>
-          </select>
-        </label>
-        {(
-          [
-            ["cards", hi ? "SaaS एनिमेशन" : "SaaS animations"],
-            ["motion", hi ? "मोशन ग्राफ़िक्स" : "Motion graphics"],
-            ["transitions", hi ? "बीट पर ट्रांज़िशन" : "Beat-sync transitions"],
-          ] as const
-        ).map(([key, label]) => (
-          <label className="rc-row" key={key}>
-            {label}
-            <input
-              type="checkbox"
-              checked={options[key]}
-              onChange={(e) => edit({ [key]: e.target.checked })}
-            />
-          </label>
-        ))}
-      </section>
-      <Captions reel={reel} hi={hi} />
-      <section className="rc-section">
-        <h2>
-          <AudioLines /> {hi ? "ऑडियो मिक्स" : "Audio mix"}
-        </h2>
-        {(
-          [
-            ["original", hi ? "मूल आवाज़" : "Original audio"],
-            ["music", hi ? "बैकग्राउंड म्यूज़िक" : "Background music"],
-            ["effects", hi ? "साउंड इफ़ेक्ट" : "Sound effects"],
-          ] as const
-        ).map(([key, label]) =>
-          key === "original" && !clip.audio ? null : (
-            <label className="rc-volume" key={key}>
-              {label}
-              <input
-                type="range"
-                min="0"
-                max="100"
-                value={options[key]}
-                onChange={(e) => edit({ [key]: +e.target.value })}
-              />
-              <output>{options[key]}%</output>
-            </label>
-          ),
-        )}
-      </section>
-    </>
-  );
-}
-
 function ReelCreator() {
   const reel = useReel();
   const hi = usePreferences().language === "hi";
-  const { clip, busy, result } = reel;
-  const downloadSize = reel.language === "hindi" ? 87 : reel.language === "english" ? 67 : 130;
+  const { clips, busy, result, draft } = reel;
+  const open = clips.length > 0;
+  const [tab, setTab] = useState("clips");
+  const [shot, setShot] = useState(0);
+  const index = Math.min(shot, clips.length - 1);
+  const [drag, setDrag] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const select = () => picker.current?.click();
-  const [drag, setDrag] = useState(false);
-  const buttonText =
-    busy === "encoding"
-      ? hi
-        ? "रील बन रही है"
-        : "Rendering reel"
-      : hi
-        ? "वीडियो खुल रहा है"
-        : "Opening video";
+  const downloadSize = reel.language === "hindi" ? 87 : reel.language === "english" ? 67 : 130;
+  const addFiles = (files: File[]) => {
+    if (!files.length || busy || reel.transcribing) return;
+    setShot(clips.length);
+    setTab("clips");
+    void reel.load(files, open);
+  };
+  const actions = {
+    encoding: hi ? "रील बन रही है" : "Rendering reel",
+    opening: hi ? "वीडियो खुल रहा है" : "Opening video",
+    music: hi ? "बीट ढूँढ रहे हैं" : "Finding beats",
+    highlights: hi ? "हाइलाइट चुन रहे हैं" : "Picking highlights",
+    saving: hi ? "ड्राफ़्ट सेव हो रहा है" : "Updating draft",
+    restoring: hi ? "ड्राफ़्ट खुल रहा है" : "Opening draft",
+  };
+  const problems = {
+    opening: hi
+      ? "वीडियो नहीं खुला। नए Chrome में H.264 MP4 या WebM आज़माएँ।"
+      : "Cannot open this clip. Try H.264 MP4 or WebM in a recent version of Chrome.",
+    encoding: hi
+      ? "एक्सपोर्ट नहीं हुआ। छोटा वीडियो या 720p आज़माएँ।"
+      : "Export failed. Try a shorter clip at 720p in Chrome.",
+    music: hi ? "गाना नहीं खुला। MP3 या WAV आज़माएँ।" : "Cannot read this song. Try MP3 or WAV.",
+    highlights: hi
+      ? "फ्रेम ठीक से नहीं पढ़ सके।"
+      : "Could not read enough video frames. Try another clip.",
+    saving: hi
+      ? "ड्राफ़्ट सेव नहीं हुआ। स्टोरेज जाँचें।"
+      : "Could not update the draft. Check device storage.",
+    restoring: hi ? "ड्राफ़्ट नहीं खुला।" : "This device could not open the draft.",
+    limit: hi
+      ? "12 क्लिप और 90 सेकंड तक रखें।"
+      : "Keep the timeline within 12 clips and 90 seconds. Trim or remove a clip first.",
+    quiet: hi ? "लंबे विराम नहीं मिले।" : "No long pauses detected.",
+    uncut: hi ? "तेज़ कट चुनें या बड़ी क्लिप जोड़ें।" : "Try a faster cut pace or a longer clip.",
+  };
+  const tabs = [
+    ["clips", hi ? "क्लिप" : "Clips", Scissors],
+    ["style", hi ? "स्टाइल" : "Style", Palette],
+    ["audio", hi ? "ऑडियो" : "Audio", AudioLines],
+    ["text", hi ? "कैप्शन" : "Captions", Subtitles],
+  ] as const;
+  const close = () => {
+    if (
+      !reel.saved &&
+      !confirm(hi ? "बिना सेव किए एडिटर बंद करें?" : "Close this edit and discard unsaved changes?")
+    )
+      return;
+    reel.close();
+    setTab("clips");
+    setShot(0);
+  };
+
   return (
     <div
       className="app-page rc"
@@ -321,12 +112,26 @@ function ReelCreator() {
       onDrop={(e) => {
         e.preventDefault();
         setDrag(false);
-        const file = e.dataTransfer.files[0];
-        if (!busy && file) void reel.load(file);
+        addFiles(Array.from(e.dataTransfer.files));
       }}
     >
       <div className="rc-top">
-        <Link to="/ai-studio">
+        <Link
+          to="/ai-studio"
+          onClick={(event) => {
+            if (
+              open &&
+              !reel.saved &&
+              !result &&
+              !confirm(
+                hi
+                  ? "बिना सेव किए एडिटर बंद करें?"
+                  : "Leave this edit and discard unsaved changes?",
+              )
+            )
+              event.preventDefault();
+          }}
+        >
           <ArrowLeft /> AI Studio
         </Link>
         <small>
@@ -336,47 +141,73 @@ function ReelCreator() {
       </div>
       <header>
         <h1>AI Reel Creator</h1>
-        <span>9:16</span>
+        <span>{open ? reel.options.format : "PRO"}</span>
+        {open && (
+          <div className="rc-history">
+            <button
+              title={hi ? "वापस" : "Undo"}
+              aria-label="Undo"
+              disabled={!!busy || reel.transcribing || !reel.canUndo}
+              onClick={() => {
+                setShot(0);
+                reel.go("undo");
+              }}
+            >
+              <Undo2 />
+            </button>
+            <button
+              title={hi ? "फिर लागू करें" : "Redo"}
+              aria-label="Redo"
+              disabled={!!busy || reel.transcribing || !reel.canRedo}
+              onClick={() => {
+                setShot(0);
+                reel.go("redo");
+              }}
+            >
+              <Redo2 />
+            </button>
+            <button
+              title={hi ? "बंद करें" : "Close edit"}
+              aria-label="Close edit"
+              disabled={!!busy}
+              onClick={close}
+            >
+              <X />
+            </button>
+          </div>
+        )}
       </header>
       <input
         type="file"
         hidden
+        multiple
         accept="video/*,.mp4,.webm,.mov"
         ref={picker}
         onChange={(e) => {
-          const file = e.target.files?.[0];
+          const files = Array.from(e.target.files ?? []);
           e.target.value = "";
-          if (file) void reel.load(file);
+          addFiles(files);
         }}
       />
       {reel.error && (
+        <div className="rc-warning rc-row" role="alert">
+          {problems[reel.error]}
+          <button aria-label="Dismiss" onClick={reel.dismiss}>
+            <X />
+          </button>
+        </div>
+      )}
+      {clips.some((c) => c.audioUnavailable) && (
         <p className="rc-warning" role="alert">
-          {reel.error === "open"
-            ? hi
-              ? "वीडियो नहीं खुला। नए Chrome में H.264 MP4 या WebM आज़माएँ।"
-              : "Cannot open this clip. Try an H.264 MP4 or WebM in a recent version of Chrome."
-            : hi
-              ? "एक्सपोर्ट नहीं हुआ। Chrome में छोटा वीडियो और 720p आज़माएँ।"
-              : "Export failed. Try a shorter clip at 720p in a recent version of Chrome."}
+          {hi
+            ? "एक क्लिप की आवाज़ नहीं पढ़ पाए। एक्सपोर्ट में वह आवाज़ नहीं होगी।"
+            : "A clip has unsupported audio. Its original sound will be missing."}
         </p>
       )}
       <div className={"rc-layout" + (drag ? " rc-drag" : "")}>
-        {clip ? (
+        {open ? (
           <div className="rc-stage">
-            <ReelPreview
-              clip={clip}
-              options={reel.options}
-              cues={reel.cues}
-              soundtrack={reel.soundtrack}
-              disabled={!!busy}
-            />
-            <div className="rc-file">
-              <FileVideo />
-              <span>{clip.file.name}</span>
-              <button disabled={!!busy} onClick={select}>
-                {hi ? "बदलें" : "Replace"}
-              </button>
-            </div>
+            <ReelPreview reel={reel} select={setShot} add={select} />
             <div className="rc-export">
               <select
                 aria-label="Resolution"
@@ -425,6 +256,14 @@ function ReelCreator() {
                 {(result.file.size / 1000000).toFixed(1)} MB
               </p>
             )}
+
+            {reel.status === "failed" && (
+              <p role="alert">
+                {hi
+                  ? "सबटाइटल नहीं बने। कैप्शन टैब खोलें।"
+                  : "Auto-captions unavailable. Open Captions to retry or type."}
+              </p>
+            )}
           </div>
         ) : (
           <button
@@ -434,12 +273,12 @@ function ReelCreator() {
             aria-label="Try demo"
           >
             <span className="rc-demo">
-              <Play /> {hi ? "डेमो आज़माएँ" : "Try demo"} · 0:06
+              <Play /> {hi ? "डेमो आज़माएँ" : "Try demo"} · 0:09
             </span>
             <span className="rc-word">
-              Golden
+              After
               <br />
-              <em>hour.</em>
+              <em>hours.</em>
             </span>
             <span className="rc-wave" aria-hidden="true">
               {Array.from({ length: 36 }, (_, i) => (
@@ -454,16 +293,16 @@ function ReelCreator() {
           </button>
         )}
         <fieldset disabled={!!busy} className="rc-panel">
-          {!clip ? (
+          {!open ? (
             <div className="rc-intro">
               <div className="rc-symbol">
                 <Clapperboard />
               </div>
-              <h2>{hi ? "अपने वीडियो से रील बनाएँ" : "Turn a clip into a reel"}</h2>
+              <h2>{hi ? "अपने वीडियो से रील बनाएँ" : "Make your next reel"}</h2>
               <p>
                 {hi
-                  ? "वीडियो चुनें। पहले 60 सेकंड से शुरुआत करें या अपना हिस्सा चुनें।"
-                  : "Start with the first 60 seconds or trim to a different moment."}
+                  ? "12 क्लिप से 90 सेकंड तक की रील बनाएँ।"
+                  : "Combine up to 12 clips in a 90-second timeline."}
               </p>
               <ul>
                 <li>
@@ -472,9 +311,7 @@ function ReelCreator() {
                 </li>
                 <li>
                   <Music2 />
-                  {hi
-                    ? "बीट पर ट्रांज़िशन, म्यूज़िक और इफ़ेक्ट"
-                    : "Beat-sync transitions, music and effects"}
+                  {hi ? "अपने गाने की बीट पर स्मार्ट कट" : "Smart cuts synced to your music"}
                 </li>
               </ul>
               <div className="rc-auto">
@@ -496,15 +333,98 @@ function ReelCreator() {
                     </p>
                   </>
                 )}
+                <label className="rc-row">
+                  {hi ? "अपलोड पर स्मार्ट कट" : "Smart cut on import"}
+                  <input
+                    type="checkbox"
+                    checked={reel.quick}
+                    onChange={(e) => reel.setQuick(e.target.checked)}
+                  />
+                </label>
+                {reel.quick && (
+                  <p>
+                    {hi
+                      ? "हर 4 बीट पर हाइलाइट काटें। पूरे वीडियो पर लौटने के लिए वापस दबाएँ।"
+                      : "Pick four-beat highlights automatically. Undo to return to the full selection."}
+                  </p>
+                )}
               </div>
               <button onClick={select} className="rc-action">
                 <Upload />
-                {hi ? "वीडियो चुनें" : "Choose video"}
+                {hi ? "वीडियो चुनें" : "Choose videos"}
               </button>
-              <small>{hi ? "MP4, MOV या WebM" : "or drop an MP4, MOV or WebM here"}</small>
+              <small>MP4 · MOV · WebM</small>
+              {draft && (
+                <div className="rc-inline rc-restore">
+                  <button onClick={reel.restore}>
+                    <FolderOpen />
+                    {hi ? "ड्राफ़्ट खोलें" : "Resume draft"}
+                  </button>
+                  <button
+                    aria-label="Delete draft"
+                    onClick={() => {
+                      if (
+                        confirm(
+                          hi
+                            ? "सेव किया हुआ ड्राफ़्ट हटाएँ?"
+                            : "Delete the draft from this browser?",
+                        )
+                      )
+                        void reel.erase();
+                    }}
+                  >
+                    <Trash2 />
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
-            <Controls reel={reel} clip={clip} hi={hi} />
+            <>
+              <div className="rc-tabs" role="group" aria-label={hi ? "टूल" : "Editing tools"}>
+                {tabs.map(([name, title, Icon]) => (
+                  <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
+                    <Icon />
+                    {title}
+                  </button>
+                ))}
+              </div>
+              {tab === "clips" && (
+                <Clips reel={reel} hi={hi} index={index} select={setShot} add={select} />
+              )}
+              {tab === "style" && <Look reel={reel} hi={hi} />}
+              {tab === "audio" && <Music reel={reel} hi={hi} />}
+              {tab === "text" && <ReelCaptions reel={reel} hi={hi} />}
+              <div className="rc-save">
+                <button
+                  disabled={reel.transcribing || reel.saved}
+                  onClick={() => {
+                    if (
+                      !draft ||
+                      confirm(
+                        hi
+                          ? "इस ब्राउज़र का पुराना ड्राफ़्ट बदलें?"
+                          : "Replace the saved draft in this browser?",
+                      )
+                    )
+                      void reel.save();
+                  }}
+                >
+                  <Save />
+                  {reel.saved
+                    ? hi
+                      ? "सेव हो गया"
+                      : "Saved"
+                    : hi
+                      ? "ड्राफ़्ट सेव करें"
+                      : "Save draft"}
+                </button>
+                <small>
+                  {hi
+                    ? "वीडियो और एडिट सिर्फ़ इस ब्राउज़र में सेव होंगे।"
+                    : "Saves media and edits in this browser only."}
+                </small>
+              </div>
+            </>
           )}
         </fieldset>
       </div>
@@ -512,10 +432,10 @@ function ReelCreator() {
         <div className="rc-busy" role="status">
           <LoaderCircle className="rc-spin" />
           <div>
-            {buttonText} {busy === "encoding" && reel.progress + "%"}
-            {busy === "encoding" && <progress max={100} value={reel.progress} />}
+            {actions[busy]} {reel.progress > 0 && reel.progress + "%"}
+            <progress max={100} value={reel.progress || undefined} />
           </div>
-          <button onClick={reel.cancel}>{hi ? "रोकें" : "Cancel"}</button>
+          {busy !== "saving" && <button onClick={reel.cancel}>{hi ? "रोकें" : "Cancel"}</button>}
         </div>
       )}
     </div>

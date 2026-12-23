@@ -1,63 +1,57 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pause, Play, RotateCcw } from "lucide-react";
+import { Pause, Play, RotateCcw, Scissors, Plus } from "lucide-react";
 import { usePreferences } from "@/lib/app-preferences";
-import { clamp, clock, type Cue, type Options } from "@/lib/reel/plan";
+import { clamp, clock, sizeFor, beatAt, FPS } from "@/lib/reel/plan";
 import { paint } from "@/lib/reel/paint";
-import type { Clip } from "@/lib/reel/media";
+import { lengthOf, uncut, MAX_CLIPS } from "@/lib/reel/timeline";
+import type { Reel } from "@/hooks/useReel";
 
-type Props = {
-  clip: Clip;
-  options: Options;
-  cues: Cue[];
-  soundtrack: () => AudioBuffer;
-  disabled: boolean;
-};
+type Props = { reel: Reel; select: (index: number) => void; add: () => void };
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-export function ReelPreview({ clip, options, cues, soundtrack, disabled }: Props) {
+export function ReelPreview({ reel, select, add }: Props) {
   const hi = usePreferences().language === "hi";
+  const { clips, options, cues, duration, jump, peaks } = reel;
   const canvas = useRef<HTMLCanvasElement>(null);
-  const video = useRef<HTMLVideoElement>(null);
   const audio = useRef<AudioContext | null>(null);
-  const playing = useRef<AudioBufferSourceNode | null>(null);
-  const animation = useRef(0);
-  const [time, setTime] = useState(0);
-  const [loaded, setLoaded] = useState(false);
+  const player = useRef<AudioBufferSourceNode | null>(null);
+  const request = useRef<AbortController | null>(null);
+  const position = useRef(0);
   const [running, setRunning] = useState(false);
+  const [time, setTime] = useState(0);
   const [error, setError] = useState(false);
+  const disabled = !!reel.busy;
+  const size = sizeFor(options.format, 540);
+  function shotAt(t: number) {
+    const index = clips.findIndex((_, i) => lengthOf(clips, i + 1) > t + 1e-7);
+    return index < 0 ? clips.length - 1 : index;
+  }
+  const active = shotAt(time);
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    select(active);
+    const row = strip.current;
+    const item = row?.children[active] as HTMLElement | undefined;
+    if (!item || !row) return;
+    const delta = item.getBoundingClientRect().left - row.getBoundingClientRect().left;
+    if (delta < 0 || delta + item.offsetWidth > row.clientWidth)
+      row.scrollLeft += delta - (row.clientWidth - item.offsetWidth) / 2;
+  }, [active, select]);
+  const splitAt = time - lengthOf(clips, active);
+  const { beat } = beatAt(0, options.style, options);
+
   const stop = useCallback(() => {
-    cancelAnimationFrame(animation.current);
-    video.current?.pause();
-    if (playing.current) {
-      playing.current.disconnect();
-      if (playing.current.context.state === "running") {
-        try {
-          playing.current.stop();
-        } catch {
-          /* Play can be cancelled before audio starts. */
-        }
-      }
+    request.current?.abort();
+    const node = player.current;
+    if (node) {
+      node.disconnect();
+      if (node.context.state === "running" && node.buffer) node.stop();
     }
-    playing.current = null;
+    player.current = null;
     setRunning(false);
   }, []);
 
-  const draw = useCallback(
-    (time: number) => {
-      const ctx = canvas.current?.getContext("2d", { alpha: false });
-      const media = video.current;
-      if (!media || !ctx || media.readyState < 2) return;
-      paint(ctx, media, time, clip.duration, options, cues);
-    },
-    [clip, cues, options],
-  );
-
   useEffect(() => {
-    const media = video.current!;
-    const url = URL.createObjectURL(clip.file);
-    setTime(0);
-    setLoaded(false);
-    setError(false);
-    media.src = url;
     const hide = () => {
       if (document.hidden) stop();
     };
@@ -65,120 +59,217 @@ export function ReelPreview({ clip, options, cues, soundtrack, disabled }: Props
     return () => {
       stop();
       document.removeEventListener("visibilitychange", hide);
-      media.removeAttribute("src");
-      media.load();
-      URL.revokeObjectURL(url);
       void audio.current?.close();
       audio.current = null;
     };
-  }, [clip, stop]);
+  }, [stop]);
 
-  useEffect(() => {
-    stop();
-    draw(clamp((video.current?.currentTime ?? 0) - clip.start, 0, clip.duration));
-  }, [disabled, draw, clip, stop]);
-
-  function seek(t: number) {
-    stop();
-    setTime(t);
-    const media = video.current!;
-    media.currentTime = clip.start + Math.min(t, clip.duration - 0.01);
-  }
-
-  async function play() {
-    const media = video.current!;
-    const ctx = (audio.current ??= new AudioContext());
-    const position = time >= clip.duration - 0.025 ? 0 : time;
-    const buffer = soundtrack();
-    const node = ctx.createBufferSource();
-    node.buffer = buffer;
-    node.connect(ctx.destination);
-    playing.current = node;
-    setRunning(true);
-    try {
-      if (Math.abs(media.currentTime - clip.start - position) > 0.02)
-        media.currentTime = clip.start + position;
-      await Promise.all([ctx.resume(), media.play()]);
-      if (playing.current !== node) return;
-      const offset = clamp(media.currentTime - clip.start, 0, clip.duration);
-      node.start(0, offset);
-      const tick = () => {
-        if (playing.current !== node) return;
-        const t = clamp(media.currentTime - clip.start, 0, clip.duration);
-        draw(t);
+  const render = useCallback(
+    async (from: number, playback?: { context: AudioContext; buffer: AudioBuffer }) => {
+      stop();
+      const controller = (request.current = new AbortController());
+      const { signal } = controller;
+      const setPosition = (t: number) => {
+        position.current = t;
         setTime(t);
-        if (t >= clip.duration || media.ended) {
-          stop();
-          setTime(clip.duration);
-          return;
-        }
-        animation.current = requestAnimationFrame(tick);
       };
-      tick();
-    } catch {
-      if (playing.current === node) {
+      setPosition(from);
+      setError(false);
+      setRunning(!!playback);
+      try {
+        const { reelFrames } = await import("@/lib/reel/media");
+        signal.throwIfAborted();
+        const ctx = canvas.current?.getContext("2d", { alpha: false });
+        if (!ctx) throw Error("No canvas");
+        let started = 0;
+        const seek = Math.min(from, duration - 0.001);
+        for await (const frame of reelFrames(clips, ctx.canvas.height, signal, seek, !playback)) {
+          signal.throwIfAborted();
+          if (playback) {
+            const { context, buffer } = playback;
+            if (!player.current) {
+              const src = context.createBufferSource();
+              src.buffer = buffer;
+              src.connect(context.destination);
+              started = context.currentTime - seek;
+              src.start(0, seek);
+              player.current = src;
+            }
+            while (!signal.aborted && context.currentTime - started < frame.t - 0.008)
+              await nextFrame();
+            signal.throwIfAborted();
+            if (context.currentTime - started - frame.t > 0.1 && frame.t < duration - 1 / FPS)
+              continue;
+            setPosition(frame.t);
+          }
+          paint(ctx, frame.canvas, frame.t, duration, options, cues, frame.focus, frame.cut);
+        }
+        if (playback && !signal.aborted) {
+          while (!signal.aborted && playback.context.currentTime - started < duration)
+            await nextFrame();
+          if (!signal.aborted) {
+            stop();
+            setPosition(duration);
+          }
+        }
+      } catch {
+        if (!signal.aborted) {
+          stop();
+          setError(true);
+        }
+      }
+    },
+    [stop, clips, options, cues, duration],
+  );
+
+  const lastJump = useRef<typeof jump | null>(null);
+  useEffect(() => {
+    if (disabled) {
+      stop();
+      return;
+    }
+    const t = lastJump.current === jump ? position.current : jump.time;
+    lastJump.current = jump;
+    void render(clamp(t, 0, duration));
+    return stop;
+  }, [disabled, duration, render, jump, stop]);
+
+  function play() {
+    try {
+      const context = (audio.current ??= new AudioContext());
+      void context.resume().catch(() => {
         stop();
         setError(true);
-      }
+      });
+      void render(time >= duration - 0.025 ? 0 : time, { buffer: reel.soundtrack(), context });
+    } catch {
+      stop();
+      setError(true);
     }
   }
 
+  function split() {
+    const cuts = uncut(clips);
+    cuts.splice(
+      active,
+      1,
+      { index: active, from: 0, duration: splitAt },
+      { index: active, from: splitAt, duration: clips[active].duration - splitAt },
+    );
+    reel.recut(cuts, active + 1);
+    select(active + 1);
+  }
   return (
-    <div className="rc-monitor">
-      <video
-        ref={video}
-        playsInline
-        muted
-        preload="auto"
-        aria-hidden="true"
-        onLoadedMetadata={(e) => {
-          e.currentTarget.currentTime = clip.start;
-        }}
-        onLoadedData={() => {
-          setLoaded(true);
-          draw(0);
-        }}
-        onSeeked={(e) => draw(Math.max(0, e.currentTarget.currentTime - clip.start))}
-        onError={(e) => {
-          if (e.currentTarget.hasAttribute("src")) setError(true);
-        }}
-      />
-      <canvas
-        ref={canvas}
-        width={540}
-        height={960}
-        aria-label={hi ? "रील का प्रीव्यू" : "Reel preview"}
-      />
-      {error && (
-        <p role="alert">
-          {hi
-            ? "प्रीव्यू नहीं चला। दूसरा वीडियो आज़माएँ।"
-            : "Preview unavailable. Try another video."}
-        </p>
-      )}
-      <div className="rc-transport">
-        <button
-          type="button"
-          aria-label={running ? "Pause" : "Play"}
-          onClick={running ? stop : play}
-          disabled={!loaded || disabled || error}
-        >
-          {running ? <Pause /> : time >= clip.duration ? <RotateCcw /> : <Play />}
-        </button>
-        <input
-          aria-label={hi ? "समय" : "Playhead"}
-          type="range"
-          min={0}
-          max={clip.duration}
-          value={time}
-          disabled={!loaded || disabled}
-          step="0.01"
-          onChange={(e) => seek(+e.target.value)}
+    <>
+      <div className="rc-monitor">
+        <canvas
+          ref={canvas}
+          width={size.width}
+          height={size.height}
+          style={{
+            aspectRatio: size.width + "/" + size.height,
+            width: options.format === "9:16" ? undefined : "100%",
+            height: options.format === "9:16" ? undefined : "auto",
+          }}
+          aria-label={hi ? "रील का प्रीव्यू" : "Reel preview"}
         />
-        <output>
-          {clock(time)} / {clock(clip.duration)}
-        </output>
+        {error && (
+          <p role="alert">
+            {hi
+              ? "प्रीव्यू नहीं चला। दूसरा वीडियो आज़माएँ।"
+              : "Preview unavailable. Try another video."}
+          </p>
+        )}
+        <div className="rc-transport">
+          <button
+            type="button"
+            aria-label={running ? "Pause" : "Play"}
+            onClick={running ? stop : play}
+            disabled={disabled}
+          >
+            {running ? <Pause /> : time >= duration ? <RotateCcw /> : <Play />}
+          </button>
+          <div className="rc-waveform">
+            <div aria-hidden="true">
+              {peaks.map((height, i) => (
+                <i
+                  key={i}
+                  style={{
+                    height: height * 100 + "%",
+                    background: i / peaks.length <= time / duration ? "#b69bff" : undefined,
+                  }}
+                />
+              ))}
+            </div>
+            <b style={{ left: (time / duration) * 100 + "%" }} />
+            <input
+              aria-label={hi ? "समय" : "Playhead"}
+              type="range"
+              min="0"
+              max={duration}
+              step="0.01"
+              value={time}
+              disabled={disabled}
+              onChange={(e) => {
+                const t = +e.target.value;
+                void render(t);
+                select(shotAt(t));
+              }}
+            />
+          </div>
+          <output>
+            {clock(time)} / {clock(Math.ceil(duration - 1e-6))}
+          </output>
+        </div>
+        <div className="rc-strip" ref={strip}>
+          {clips.map((clip, i) => (
+            <button
+              key={i}
+              aria-pressed={active === i}
+              aria-label={(hi ? "क्लिप " : "Clip ") + (i + 1)}
+              disabled={disabled}
+              style={{
+                backgroundImage:
+                  "linear-gradient(0deg,#0a071ecc,transparent 72%),url(" + clip.thumb + ")",
+                flexGrow: clip.duration / duration,
+                flexBasis: clamp((clip.duration / beat) * 16, 54, 104),
+              }}
+              onClick={() => {
+                select(i);
+                reel.seek(lengthOf(clips, i));
+              }}
+            >
+              <small>{i + 1}</small>
+              <span>{clip.duration.toFixed(1)}s</span>
+            </button>
+          ))}
+          <button
+            disabled={disabled || reel.transcribing || clips.length >= MAX_CLIPS}
+            aria-label={hi ? "क्लिप जोड़ें" : "Add clips"}
+            onClick={add}
+          >
+            <Plus />
+          </button>
+        </div>
+        <div className="rc-time">
+          <span>
+            {time.toFixed(2)}s / {duration.toFixed(2)}s
+          </span>
+          <button
+            onClick={split}
+            disabled={
+              disabled ||
+              reel.transcribing ||
+              clips.length >= MAX_CLIPS ||
+              splitAt < 0.2 ||
+              clips[active].duration - splitAt < 0.2
+            }
+          >
+            <Scissors />
+            {hi ? "यहाँ काटें" : "Split here"}
+          </button>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

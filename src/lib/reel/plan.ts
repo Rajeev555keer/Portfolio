@@ -8,6 +8,14 @@ export type Style = keyof typeof styles;
 export type Options = {
   style: Style;
   title: string;
+  outro: string;
+  format: "9:16" | "1:1" | "16:9";
+  look: "natural" | "film" | "cool" | "mono";
+  captionStyle: "pop" | "ink" | "solo";
+  captionY: number;
+  transition: "prism" | "push" | "fade";
+  bpm?: number;
+  offset?: number;
   fit: "fill" | "fit";
   cards: boolean;
   motion: boolean;
@@ -20,6 +28,12 @@ export type Options = {
 export const defaults: Options = {
   style: "bloom",
   title: "",
+  outro: "",
+  format: "9:16",
+  look: "natural",
+  captionStyle: "pop",
+  captionY: 73,
+  transition: "prism",
   fit: "fill",
   cards: true,
   motion: true,
@@ -30,7 +44,7 @@ export const defaults: Options = {
   effects: 46,
 };
 
-export const MAX_SECONDS = 60;
+export const MAX_SECONDS = 90;
 export const FPS = 30;
 export const SAMPLE_RATE = 48000;
 export const clamp = (value: number, min = 0, max = 1) => Math.max(min, Math.min(max, value));
@@ -40,9 +54,14 @@ export function clock(seconds: number) {
   return [Math.floor(s / 60), s % 60].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
-// Both the synth and the compositor start at the first downbeat of the chosen clip.
-export function beatAt(time: number, style: Style) {
-  const beat = beatLength(style);
+export function sizeFor(format: Options["format"], size = 720) {
+  const long = Math.round((size * 16) / 9);
+  return { width: format === "16:9" ? long : size, height: format === "9:16" ? long : size };
+}
+
+export function beatAt(time: number, style: Style, grid?: Pick<Options, "bpm" | "offset">) {
+  const beat = grid?.bpm ? 60 / grid.bpm : beatLength(style);
+  time = Math.max(0, time - (grid?.offset ?? 0));
   const bar = beat * 4;
   const index = Math.floor(time / bar + 1e-8);
   const local = time - index * bar;

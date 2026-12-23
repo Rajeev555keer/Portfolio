@@ -23,7 +23,7 @@ function AIStudio() {
       <Link className="ps-studio-hero" to="/reel-creator">
         <div>
           <strong><Clapperboard aria-hidden="true" /> AI Reel Creator</strong>
-          <p>{hi ? "अपने वीडियो में मोशन ग्राफ़िक्स, म्यूज़िक और सबटाइटल लगाएँ।" : "Turn a video into a vertical reel with motion graphics, music and subtitles."}</p>
+          <p>{hi ? "क्लिप जोड़ें, गाने की बीट पर काटें और सबटाइटल लगाएँ।" : "Cut clips to your music, add animated captions and export a reel."}</p>
           <small><ShieldCheck aria-hidden="true" /> {hi ? "वीडियो आपके डिवाइस पर रहता है" : "Video stays on your device"}</small>
         </div>
         <ChevronRight aria-hidden="true" />

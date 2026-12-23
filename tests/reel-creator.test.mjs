@@ -82,3 +82,135 @@ test("Hinglish windows skip silence and keep highlights inside voiced regions", 
   assert.equal(cues[0].start, 0.4);
   assert.equal(cues.at(-1).end, 2.1);
 });
+
+import { sizeFor, defaults } from "../src/lib/reel/plan.ts";
+import { detectBeat, waveform } from "../src/lib/reel/tempo.ts";
+import {
+  highlights,
+  cutClips,
+  uncut,
+  recutCues,
+  lengthOf,
+  speechCuts,
+  subtitleFile,
+} from "../src/lib/reel/timeline.ts";
+import { loopLength } from "../src/lib/reel/audio.ts";
+
+test("portrait, feed and landscape use the same short-edge quality", () => {
+  assert.deepEqual(sizeFor("9:16", 1080), { width: 1080, height: 1920 });
+  assert.deepEqual(sizeFor("1:1"), { width: 720, height: 720 });
+  assert.deepEqual(sizeFor("16:9", 720), { width: 1280, height: 720 });
+});
+
+test("recover the tempo and pickup of synthetic drum tracks, decline silence", () => {
+  const rate = 16000;
+  const pcm = new Float32Array(rate * 12);
+  assert.equal(detectBeat(pcm, rate), null);
+  for (const bpm of [72, 90, 108, 120, 128, 155]) {
+    for (let i = 0; i < pcm.length; i++) {
+      const t = (i / rate - 0.17) % (60 / bpm);
+      pcm[i] = t >= 0 ? Math.sin(400 * t) * Math.exp(-t * 40) : 0;
+    }
+    const grid = detectBeat(pcm, rate);
+    assert.ok(grid);
+    assert.ok(Math.abs(grid.bpm - bpm) < 0.25, "tempo " + bpm);
+    assert.ok(Math.abs(grid.offset - 0.17) < 0.025, "phase " + bpm);
+  }
+});
+
+test("custom music grid drives visuals and effects and uses complete beats for loops", () => {
+  const settings = { ...defaults, bpm: 120, offset: 0.16 };
+  const beat = beatAt(2.16, "bloom", settings);
+  assert.equal(beat.index, 1);
+  assert.equal(beat.local, 0);
+  const { bed, hits } = score("bloom", 3, settings.bpm, settings.offset);
+  assert.ok(bed.every((x) => x === 0));
+  assert.ok(hits.slice(0, SAMPLE_RATE * 0.15).every((x) => x === 0));
+  assert.ok(hits.slice(2 * SAMPLE_RATE).some((x) => x > 0.05));
+  assert.equal(loopLength(SAMPLE_RATE * 2.3, settings), SAMPLE_RATE * 2);
+  const pcm = new Float32Array(160);
+  pcm[8] = 0.5;
+  pcm[100] = 0.25;
+  assert.deepEqual(waveform(pcm, 4, 320, 160), [1, 0.5, 1, 0.5]);
+});
+
+test("montage picks high activity windows and hits the absolute beat grid", () => {
+  const shots = [{ duration: 6 }, { duration: 6 }, { duration: 6 }];
+  const samples = shots.map(() => [
+    { time: 0.4, value: 1 },
+    { time: 3.3, value: 30 },
+    { time: 5.5, value: 0.05 },
+  ]);
+  const cuts = highlights(shots, samples, 0.5, 0.16, 4);
+  assert.equal(cuts.length, 3);
+  assert.equal(lengthOf(cuts), 6.16);
+  for (const [i, cut] of cuts.entries()) {
+    assert.ok(cut.from <= 3.3 && cut.from + cut.duration >= 3.3);
+    assert.ok(cut.from + cut.duration <= 6);
+    assert.ok(Math.abs(lengthOf(cuts, i + 1) - 0.16 - 2 * (i + 1)) < 1e-6);
+  }
+});
+
+test("a long take yields distinct ordered windows, a short insert remains playable", () => {
+  const shot = { duration: 38 };
+  const cuts = highlights(
+    [shot],
+    [Array.from({ length: 38 }, (_, time) => ({ time, value: time + 1 }))],
+    0.5,
+    0,
+    4,
+  );
+  assert.equal(cuts.length, 6);
+  assert.ok(cuts.every((c, i) => c.from + c.duration <= (cuts[i + 1]?.from ?? 38)));
+  const [short] = highlights([{ duration: 0.23 }], [[]], 0.5, 0, 4);
+  assert.equal(short.duration, 0.23);
+});
+
+test("split, move, and trim retain source timing and do not duplicate words", () => {
+  const shots = [
+    { start: 3, duration: 2 },
+    { start: 7, duration: 2 },
+  ];
+  const lines = scriptCues("hello friend\nnamaste dost", [], 4);
+  const cuts = uncut(shots).reverse();
+  const reordered = recutCues(shots, cuts, lines);
+  assert.equal(reordered[0].text, "namaste dost");
+  assert.deepEqual(reordered[0].words, [0, 1]);
+  assert.deepEqual(reordered[1].words, [2, 3]);
+  assert.equal(cutClips(shots, cuts)[0].start, 7);
+  const parts = [
+    { index: 1, from: 0, duration: 1 },
+    { index: 1, from: 1, duration: 1 },
+    { index: 0, from: 0.5, duration: 1.4 },
+  ];
+  const result = recutCues(shots, parts, lines);
+  assert.deepEqual(
+    result.map((line) => line.text),
+    ["namaste", "dost", "friend"],
+  );
+  assert.deepEqual(
+    result.map((line) => line.start),
+    [0, 1, 2.5],
+  );
+  assert.ok(result.at(-1).end <= 3.4);
+  assert.equal(cutClips(shots, parts)[2].start, 3.5);
+});
+
+test("silence cutting leaves room around speech and protects intentional silent B-roll", () => {
+  const pcm = new Float32Array(16000 * 5);
+  assert.deepEqual(speechCuts(pcm, 16000, 2, 5), [{ index: 2, from: 0, duration: 5 }]);
+  pcm.fill(0.05, 16000, 32000);
+  pcm.fill(0.1, 52000, 71000);
+  const cuts = speechCuts(pcm, 16000, 2, 5);
+  assert.equal(cuts.length, 2);
+  assert.ok(cuts[0].from < 1 && cuts[0].from + cuts[0].duration > 2);
+  assert.ok(cuts[1].from > 3 && cuts[1].from < 3.25);
+  assert.ok(lengthOf(cuts) < 3);
+});
+
+test("SRT export rounds the minute boundary and preserves Unicode", () => {
+  const output = subtitleFile([
+    { start: 59.9999, end: 61.012, text: "नमस्ते दोस्तों", words: [60, 60.25] },
+  ]);
+  assert.equal(output, "1\r\n00:01:00,000 --> 00:01:01,012\r\nनमस्ते दोस्तों\r\n");
+});

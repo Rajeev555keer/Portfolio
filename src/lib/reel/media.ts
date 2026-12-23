@@ -1,5 +1,11 @@
 import {
   MP4,
+  MP3,
+  WAVE,
+  OGG,
+  ADTS,
+  FLAC,
+  type InputVideoTrack,
   WEBM,
   QTFF,
   MATROSKA,
@@ -17,7 +23,9 @@ import {
   canEncodeAudio,
   getFirstEncodableVideoCodec,
 } from "mediabunny";
-import { clamp, FPS, SAMPLE_RATE, MAX_SECONDS, type Options, type Cue } from "./plan";
+import { lengthOf, type Sample } from "./timeline";
+import { detectBeat } from "./tempo";
+import { sizeFor, clamp, FPS, SAMPLE_RATE, MAX_SECONDS, type Options, type Cue } from "./plan";
 import { paint } from "./paint";
 
 export type Clip = {
@@ -27,6 +35,9 @@ export type Clip = {
   total: number;
   audio: AudioBuffer | null;
   audioUnavailable: boolean;
+  audioBase: number;
+  thumb: string;
+  focus: number;
 };
 const inputFor = (file: File) =>
   new Input({
@@ -100,23 +111,166 @@ export async function openClip(
         audioUnavailable = true;
       }
     }
-    return { file, start, duration, total, audio, audioUnavailable };
+    return {
+      file,
+      start,
+      duration,
+      total,
+      audio,
+      audioUnavailable,
+      audioBase: start,
+      thumb: await poster(video, first + start + Math.min(duration / 2, 0.36)),
+      focus: 50,
+    };
   } finally {
     input.dispose();
   }
 }
 
+export async function openSong(file: File, signal: AbortSignal, from = 0) {
+  const input = new Input({
+    source: new BlobSource(file),
+    formats: [MP3, MP4, QTFF, WAVE, OGG, ADTS, FLAC, WEBM],
+  });
+  try {
+    const track = await input.getPrimaryAudioTrack();
+    if (!track) throw Error("No music");
+    const first = await track.getFirstTimestamp();
+    const total = (await track.computeDuration()) - first;
+    if (!Number.isFinite(total) || total < 0.5) throw Error("Music too short");
+    const start = clamp(from, 0, total - 0.5);
+    const audio = await readAudio(
+      track,
+      first + start,
+      Math.min(MAX_SECONDS, total - start),
+      signal,
+    );
+    if (!audio) throw Error("Cannot read audio");
+    signal.throwIfAborted();
+    return { file, start, total, audio, grid: detectBeat(audio.getChannelData(0), SAMPLE_RATE) };
+  } finally {
+    input.dispose();
+  }
+}
+export type Song = Awaited<ReturnType<typeof openSong>>;
+
+async function poster(track: InputVideoTrack, at: number) {
+  const frame = await new CanvasSink(track, { width: 180, height: 112, fit: "cover" }).getCanvas(
+    at,
+  );
+  const thumb = document.createElement("canvas");
+  thumb.width = 180;
+  thumb.height = 112;
+  if (frame) thumb.getContext("2d")?.drawImage(frame.canvas, 0, 0);
+  return thumb.toDataURL("image/jpeg", 0.72);
+}
+
+// Rank evenly spaced frames by detail, useful exposure and change from the last
+// sample. Limit the readback to 48 × 30 pixels, regardless of camera resolution.
+export async function inspectClip(clip: Clip, signal: AbortSignal) {
+  const input = inputFor(clip.file);
+  const probe = document.createElement("canvas");
+  probe.width = 48;
+  probe.height = 30;
+  const ctx = probe.getContext("2d", { willReadFrequently: true })!;
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    if (!track) throw Error("No video");
+    const start = (await track.getFirstTimestamp()) + clip.start;
+    const count = clamp(Math.ceil(clip.duration * 2.5), 4, 48);
+    const times = Array.from(
+      { length: count },
+      (_, i) => start + (clip.duration * (i + 0.5)) / count,
+    );
+    const sink = new CanvasSink(track, { width: 48, height: 30, fit: "fill", poolSize: 2 });
+    const samples: Sample[] = [];
+    const prev = new Float32Array(48 * 30);
+    for await (const frame of sink.canvasesAtTimestamps(times)) {
+      signal.throwIfAborted();
+      if (!frame) throw Error("Frame unavailable");
+      ctx.drawImage(frame.canvas, 0, 0);
+      const data = ctx.getImageData(0, 0, 48, 30).data;
+      let exposure = 0,
+        change = 0,
+        detail = 0;
+      for (let i = 0; i < prev.length; i++) {
+        const luma = (data[4 * i] * 0.25 + data[4 * i + 1] * 0.65 + data[4 * i + 2] * 0.1) / 255;
+        exposure += 1 - Math.abs(luma - 0.5) * 2;
+        if (samples.length) change += Math.abs(luma - prev[i]);
+        if (i % 48) detail += Math.abs(luma - prev[i - 1]);
+        prev[i] = luma;
+      }
+      const value = exposure * 0.12 + detail + Math.min(change, prev.length * 0.18) * 1.4;
+      samples.push({ time: times[samples.length] - start, value });
+    }
+    return samples;
+  } finally {
+    input.dispose();
+  }
+}
+
+// Use one global frame clock. Rounding each clip independently would accumulate
+// audio drift at non-integer frame boundaries, especially on faster songs.
+export async function* reelFrames(
+  clips: Clip[],
+  height: number,
+  signal: AbortSignal,
+  from = 0,
+  still = false,
+) {
+  let i = 0,
+    offset = 0;
+  for (const [index, clip] of clips.entries()) {
+    const end = offset + clip.duration;
+    const begin = offset;
+    offset = end;
+    if (from >= end - 1e-8) continue;
+    const input = inputFor(clip.file);
+    try {
+      signal.throwIfAborted();
+      const track = await input.getPrimaryVideoTrack();
+      if (!track) throw Error("Missing track");
+      const first = (await track.getFirstTimestamp()) + clip.start;
+      const count = still ? 1 : Math.ceil((end - from) * FPS - 1e-7) - i;
+      const times = Array.from(
+        { length: count },
+        (_, n) => first + Math.max(0, from + (n + i) / FPS - begin),
+      );
+      const sink = new CanvasSink(track, {
+        poolSize: 3,
+        height: Math.min(height, await track.getDisplayHeight()),
+      });
+      for await (const frame of sink.canvasesAtTimestamps(times)) {
+        signal.throwIfAborted();
+        if (!frame) throw Error("Missing frame");
+        const t = from + i++ / FPS;
+        const cut =
+          index > 0 && t - begin < 0.2
+            ? t - begin
+            : index + 1 < clips.length && end - t < 0.2
+              ? t - end
+              : undefined;
+        yield { canvas: frame.canvas, t, focus: clip.focus, cut };
+        if (still) return;
+      }
+    } finally {
+      input.dispose();
+    }
+  }
+}
+
 export async function encodeReel(
-  clip: Clip,
+  clips: Clip[],
   options: Options,
   cues: Cue[],
   mix: AudioBuffer,
-  width: 720 | 1080,
+  size: 720 | 1080,
   signal: AbortSignal,
   onProgress: (percent: number) => void,
 ) {
-  const height = (width * 16) / 9;
-  const bitrate = width === 720 ? 4800000 : 9000000;
+  const duration = lengthOf(clips);
+  const { width, height } = sizeFor(options.format, size);
+  const bitrate = size === 720 ? 4800000 : 9000000;
   const codec = await getFirstEncodableVideoCodec(["avc", "vp9", "vp8"], {
     width,
     height,
@@ -149,28 +303,17 @@ export async function encodeReel(
   const video = new CanvasSource(canvas, { codec, bitrate, keyFrameInterval: 2 });
   output.addVideoTrack(video, { frameRate: FPS });
   output.addAudioTrack(audio);
-  const input = inputFor(clip.file);
   try {
-    const track = await input.getPrimaryVideoTrack();
-    if (!track) throw Error("Missing track");
-    const start = (await track.getFirstTimestamp()) + clip.start;
-    const frames = Math.ceil(clip.duration * FPS);
-    const times = Array.from({ length: frames }, (_, i) => start + i / FPS);
-    const sink = new CanvasSink(track, {
-      poolSize: 3,
-      height: Math.min(height, await track.getDisplayHeight()),
-    });
+    const frames = Math.ceil(duration * FPS - 1e-7);
     signal.throwIfAborted();
     await output.start();
 
     async function writeVideo() {
       let i = 0;
-      for await (const frame of sink.canvasesAtTimestamps(times)) {
-        signal.throwIfAborted();
-        if (!frame || !context) throw Error("Missing frame");
-        const t = i / FPS;
-        paint(context, frame.canvas, t, clip.duration, options, cues);
-        await video.add(t, Math.min(1 / FPS, clip.duration - t));
+      for await (const { canvas, t, focus, cut } of reelFrames(clips, height, signal)) {
+        if (!context) throw Error("Canvas unavailable");
+        paint(context, canvas, t, duration, options, cues, focus, cut);
+        await video.add(t, Math.min(1 / FPS, duration - t));
         if (++i % 4 === 0) onProgress(Math.floor((i / frames) * 98));
       }
       if (i !== frames) throw Error("Incomplete video");
@@ -188,7 +331,6 @@ export async function encodeReel(
     if (output.state === "started") await output.cancel().catch(() => {});
     throw error;
   } finally {
-    input.dispose();
     canvas.width = 0;
   }
 }

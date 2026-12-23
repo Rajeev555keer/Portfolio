@@ -556,3 +556,334 @@
     animation: none;
   }
 }
+
+.rc-history,
+.rc-save,
+.rc-srt,
+.rc .rc-row b,
+.rc-time {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.rc-history {
+  margin-left: auto;
+}
+#main .rc .rc-history button,
+#main .rc .rc-warning button {
+  padding: 0.45rem;
+  min-width: 2.35rem;
+  min-height: 2.35rem;
+  border-radius: 50%;
+}
+#main .rc button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.rc-export {
+  margin-top: 0.74rem;
+}
+.rc-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.22rem;
+  background: color-mix(in srgb, var(--primary) 7%, transparent);
+  padding: 0.28rem;
+  border-radius: 1.15rem;
+}
+#main .rc .rc-tabs button {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 0.55rem 0.12rem;
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
+  border-radius: 0.95rem;
+}
+#main .rc .rc-tabs button[aria-pressed="true"],
+#main .rc button.rc-chip {
+  background: #6043cf;
+  color: white;
+  box-shadow: 0 5px 12px -7px #412787;
+}
+.rc-waveform {
+  height: 2.5rem;
+  flex: 1;
+  position: relative;
+  min-width: 0;
+}
+.rc-waveform > div {
+  position: absolute;
+  inset: 12% 0;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+.rc-waveform i {
+  flex: 1;
+  background: #85869d;
+  border-radius: 4px;
+}
+.rc-waveform b {
+  display: block;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  border-radius: 2px;
+  background: white;
+}
+.rc-waveform input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+}
+.rc-waveform:focus-within {
+  outline: 1px solid #bfaaff;
+  border-radius: 5px;
+}
+.rc-strip {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  gap: 4px;
+  padding: 0.5rem 2px 0.35rem;
+}
+#main .rc .rc-strip button {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.16rem;
+  flex-shrink: 0;
+  height: 3.45rem;
+  padding: 0.32rem;
+  border-radius: 0.65rem;
+  color: white;
+  background: #292a41 center center / cover;
+  box-shadow: none;
+  border: 1px solid #ffffff44;
+  font-size: 0.67rem;
+  font-variant-numeric: tabular-nums;
+}
+#main .rc .rc-strip button small {
+  color: #fff;
+  line-height: 1.1;
+}
+#main .rc .rc-strip button[aria-pressed="true"] {
+  outline: 2px solid #ccb5ff;
+  outline-offset: 0;
+  border-color: #1a153e;
+}
+#main .rc .rc-strip button:last-child {
+  padding: 0.62rem;
+  align-items: center;
+  border: 1px dashed #d1baed99;
+}
+.rc-time {
+  justify-content: space-between;
+  gap: 0.33rem;
+  color: #cbcbe1;
+  font-size: 0.73rem;
+  font-variant-numeric: tabular-nums;
+}
+#main .rc .rc-time button {
+  color: #d2c6ff;
+  font-size: 0.76rem;
+  padding: 0.25rem;
+  min-height: 2.1rem;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  border: none;
+}
+.rc .rc-monitor p {
+  color: #ffc4d0;
+}
+.rc .rc-section {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.rc-section > :is(input, select, details) {
+  width: 100%;
+  min-width: 0;
+}
+.rc-section .rc-row select {
+  max-width: 61%;
+}
+.rc-list,
+.rc-cues {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 16rem;
+  overflow: auto;
+  gap: 0.4rem;
+  padding: 0.15rem;
+  scrollbar-width: thin;
+}
+#main .rc .rc-list button {
+  display: flex;
+  justify-content: start;
+  background: none;
+  box-shadow: none;
+  border: 1px solid var(--rc-line);
+  border-radius: 0.9rem;
+  padding: 0.36rem 0.58rem;
+  text-align: left;
+}
+#main .rc .rc-list button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  border-color: var(--rc-ink);
+}
+.rc-list span,
+.rc-cue summary span {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.82rem;
+}
+.rc-list img {
+  border-radius: 0.5rem;
+  object-fit: cover;
+  flex: none;
+}
+.rc-list small {
+  font-variant-numeric: tabular-nums;
+}
+.rc-save {
+  margin-top: 1rem;
+  gap: 0.8rem;
+}
+.rc-save button {
+  flex: none;
+}
+.rc-save small {
+  font-size: 0.71rem;
+}
+#main .rc .rc-inline .lucide {
+  flex: none;
+}
+#main .rc .rc-inline button[aria-label] {
+  flex: 0 0 2.65rem;
+}
+#main .rc .rc-inline select {
+  flex-grow: 1.3;
+}
+#main .rc .rc-inline button {
+  font-size: 0.81rem;
+}
+.rc .rc-srt {
+  padding: 0.58rem 0.8rem;
+  border: 1px solid var(--rc-line);
+  color: var(--rc-ink);
+  font-size: 0.82rem;
+  font-weight: 700;
+  border-radius: 1rem;
+}
+.rc-script summary {
+  justify-content: space-between;
+}
+.rc-script p {
+  margin: 0.25rem 0 0.55rem;
+}
+.rc-cue {
+  min-width: 0;
+  padding: 0.18rem 0.45rem;
+  border-bottom: 1px solid var(--rc-line);
+}
+.rc-cue time {
+  font-weight: 600;
+  font-size: 0.75rem;
+  color: var(--rc-ink);
+  font-variant-numeric: tabular-nums;
+}
+#main .rc-cue input {
+  padding: 0.5rem;
+}
+.rc-cue .rc-inline {
+  gap: 0.33rem;
+}
+.rc-cue .rc-inline button.rc-chip {
+  flex: 0 0 3.55rem;
+}
+@media (max-width: 740px) {
+  #main .rc:has(.rc-history) h1 {
+    font-size: clamp(1.05rem, 5.2vw, 1.65rem);
+  }
+  .rc header:has(.rc-history) {
+    gap: 0.46rem;
+    margin-bottom: 0.68rem;
+  }
+  .rc-history {
+    gap: 0.24rem;
+  }
+  #main .rc .rc-history button {
+    min-width: 2rem;
+    min-height: 2.15rem;
+  }
+  .rc .rc-monitor canvas {
+    height: min(37dvh, 22rem);
+  }
+  .rc .rc-panel:has(.rc-tabs) {
+    padding: 0.72rem;
+  }
+  #main .rc .rc-tabs button {
+    font-size: 0.72rem;
+  }
+  #main .rc .rc-inline button {
+    font-size: 0.74rem;
+    padding-inline: 0.34rem;
+    gap: 0.27rem;
+  }
+  .rc .rc-inline {
+    gap: 0.42rem;
+  }
+  .rc .rc-save small {
+    font-size: 0.67rem;
+  }
+  .rc .rc-section {
+    padding-block: 0.92rem;
+  }
+  .rc-stage {
+    padding: 0.58rem;
+  }
+  .rc-time {
+    font-size: 0.71rem;
+  }
+}
+@media (max-width: 380px) {
+  .rc header:has(.rc-history) span {
+    display: none;
+  }
+  .rc .rc-section .rc-inline .lucide:not(button[aria-label] .lucide) {
+    display: none;
+  }
+  .rc .rc-section .rc-inline input {
+    padding-inline: 0.22rem;
+  }
+  .rc .rc-intro li {
+    align-items: flex-start;
+  }
+  .rc .rc-intro li svg {
+    flex: none;
+  }
+}
+
+/* The editor has its own back link. Keep the app dock clear of the timeline. */
+:root[data-standalone]:has(.rc .rc-monitor) .app-navigation {
+  display: none;
+}
+:root[data-standalone] .app-main:has(.rc .rc-monitor) {
+  padding-bottom: calc(2rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 741px) {
+  .rc .rc-monitor canvas {
+    height: clamp(12rem, calc(100dvh - 20rem), 31rem);
+  }
+}

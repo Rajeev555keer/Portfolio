@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Download, ChevronDown, Play, Subtitles, Trash2, WandSparkles } from "lucide-react";
 import type { Reel } from "@/hooks/useReel";
 import { scriptCues, timedPhrase, type Cue, type Options } from "@/lib/reel/plan";
+import { templates } from "@/lib/reel/templates";
 import { subtitleFile } from "@/lib/reel/timeline";
 import type { Language } from "@/lib/reel/transcribe";
 
@@ -201,6 +202,9 @@ export function ReelCaptions({ reel, hi }: Props) {
                     edit({ captionStyle: e.target.value as Options["captionStyle"] })
                   }
                 >
+                  {options.template && (
+                    <option value="template">{templates[options.template].name}</option>
+                  )}
                   <option value="pop">Karaoke</option>
                   <option value="ink">Outline</option>
                   <option value="solo">{hi ? "एक शब्द" : "One word"}</option>

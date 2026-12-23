@@ -9,6 +9,13 @@ import {
   SAMPLE_RATE,
 } from "../src/lib/reel/plan.ts";
 import { score } from "../src/lib/reel/audio.ts";
+import {
+  captionRows,
+  sampleFor,
+  templateIds,
+  templates,
+  withTemplate,
+} from "../src/lib/reel/templates.ts";
 
 test("beat, four-beat transitions and synth use the same timeline", () => {
   for (const style of Object.keys(styles)) {
@@ -213,4 +220,82 @@ test("SRT export rounds the minute boundary and preserves Unicode", () => {
     { start: 59.9999, end: 61.012, text: "नमस्ते दोस्तों", words: [60, 60.25] },
   ]);
   assert.equal(output, "1\r\n00:01:00,000 --> 00:01:01,012\r\nनमस्ते दोस्तों\r\n");
+});
+
+test("the five template presets have distinct artwork, highlight colours and soundtracks", () => {
+  const presets = templateIds.map((id) => templates[id]);
+  assert.equal(presets.length, 5);
+  for (const key of ["name", "poster", "film", "accent"]) {
+    assert.equal(new Set(presets.map((preset) => preset[key])).size, presets.length);
+  }
+  const tracks = presets.map(({ settings }) => styles[settings.style]);
+  assert.equal(new Set(tracks.map((track) => track.bpm)).size, presets.length);
+});
+
+test("template changes keep titles, custom beats, audio levels, framing and caption visibility", () => {
+  const keep = {
+    title: "मेरी कहानी",
+    outro: "Follow along",
+    bpm: 123,
+    offset: 0.25,
+    original: 89,
+    music: 0,
+    effects: 28,
+    fit: "fit",
+    format: "1:1",
+    captions: false,
+  };
+  const base = Object.freeze({ ...defaults, ...keep, accent: "#010203", motion: false });
+  let current = base;
+  for (const id of templateIds) {
+    current = withTemplate(current, id);
+    assert.equal(current.template, id);
+    assert.equal(current.captionStyle, "template");
+    assert.equal(current.accent, undefined);
+    for (const [key, value] of Object.entries({ ...keep, ...templates[id].settings })) {
+      assert.equal(current[key], value, key);
+    }
+    assert.equal(beatAt(0, current.style, current).beat, 60 / keep.bpm);
+  }
+  const classic = withTemplate(current, undefined);
+  assert.equal(classic.template, undefined);
+  for (const [key, value] of Object.entries({ ...defaults, ...keep }))
+    assert.equal(classic[key], value, key);
+  assert.equal(base.accent, "#010203");
+});
+
+test("template preview scripts fit the loop and never become titles on imported footage", () => {
+  for (const id of templateIds) {
+    for (const hi of [false, true]) {
+      const { options, cues } = sampleFor(id, hi);
+      assert.deepEqual(options, withTemplate(defaults, id));
+      assert.equal(options.title, "");
+      assert.equal(options.outro, "");
+      assert.equal(cues.length, 3);
+      assert.equal(cues[0].start, 0);
+      assert.equal(cues.at(-1).end, 6);
+      for (const cue of cues) {
+        assert.equal(cue.words.length, cue.text.split(" ").length);
+        assert.ok(cue.words.every((time) => time >= cue.start && time < cue.end));
+      }
+    }
+  }
+});
+
+test("caption layouts keep every word intact and in sync across two lines", () => {
+  for (const text of [
+    "अब शुरू करें",
+    "दोस्तों",
+    "👩🏽‍💻 aaj ki reel",
+    "Every moment matters",
+    "Extraordinarily long word",
+  ]) {
+    const words = text.split(" ");
+    for (const hero of [true, false]) {
+      const rows = captionRows(words, hero);
+      assert.ok(rows.length <= 2 && rows.every((row) => row.length > 0));
+      assert.deepEqual(rows.flat(), words);
+    }
+  }
+  assert.deepEqual(captionRows(["Make", "it", "happen"], true), [["Make", "it"], ["happen"]]);
 });

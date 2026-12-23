@@ -1,17 +1,22 @@
+import type { TemplateId } from "./templates.ts";
 export const styles = {
   bloom: { name: "Bloom", bpm: 108, accent: "#ccb3ff", end: "#83eaff", root: 50 },
   rush: { name: "Rush", bpm: 128, accent: "#ff998c", end: "#ffda82", root: 53 },
   tide: { name: "Tide", bpm: 90, accent: "#7cf5d6", end: "#bce7ff", root: 48 },
+  ember: { name: "Ember", bpm: 84, accent: "#ffa063", end: "#ffe1aa", root: 46 },
+  candy: { name: "Candy", bpm: 116, accent: "#ff94c5", end: "#f6ef91", root: 55 },
 } as const;
 
 export type Style = keyof typeof styles;
 export type Options = {
   style: Style;
+  template?: TemplateId;
+  accent?: string;
   title: string;
   outro: string;
   format: "9:16" | "1:1" | "16:9";
   look: "natural" | "film" | "cool" | "mono";
-  captionStyle: "pop" | "ink" | "solo";
+  captionStyle: "pop" | "ink" | "solo" | "template";
   captionY: number;
   transition: "prism" | "push" | "fade";
   bpm?: number;

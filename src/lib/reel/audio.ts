@@ -20,6 +20,8 @@ export function score(style: Style, duration: number, bpm?: number, offset = 0):
   const bed = new Float32Array(length),
     hits = new Float32Array(length);
   const { root } = styles[style];
+  const soft = style === "ember";
+  const bright = style === "candy";
   const notes = new Map<string, Float32Array>();
   let seed = 773;
   const noise = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 31 - 1;
@@ -42,6 +44,20 @@ export function score(style: Style, duration: number, bpm?: number, offset = 0):
       notes.set(
         key,
         make(seconds, (t) => {
+          if (!long && bright)
+            return (
+              Math.min(1, t * 180) *
+              Math.exp(-9 * t) *
+              (Math.sin(f * t) + 0.28 * Math.sin(f * 3.01 * t))
+            );
+          if (soft)
+            return (
+              Math.min(1, t * (long ? 6 : 55)) *
+              Math.exp(-(long ? 1 : 3.1) * t) *
+              clamp((seconds - t) * 10) *
+              (Math.sin(f * t + 0.8 * Math.sin(2 * f * t) * Math.exp(-7 * t)) +
+                0.12 * Math.sin(f * t * 1.007))
+            );
           const attack = Math.min(1, t / (long ? 0.09 : 0.008));
           const env = attack * Math.exp(-(long ? 0.8 : 5.2) * t) * clamp((seconds - t) * 9);
           return (
@@ -92,28 +108,44 @@ export function score(style: Style, duration: number, bpm?: number, offset = 0):
     [3, 7, 10, 14],
     [-2, 2, 5, 9],
   ];
-  const pattern =
-    style === "rush"
-      ? [0, 2, 1, 2, 0, 2, 3, 1]
-      : style === "tide"
-        ? [2, -1, -1, 0, -1, 1, -1, -1]
-        : [1, -1, 2, 3, -1, 2, 0, -1];
+  const pattern = soft
+    ? [0, -1, -1, 2, -1, 1, -1, -1]
+    : bright
+      ? [2, 1, -1, 3, 2, -1, 0, 1]
+      : style === "rush"
+        ? [0, 2, 1, 2, 0, 2, 3, 1]
+        : style === "tide"
+          ? [2, -1, -1, 0, -1, 1, -1, -1]
+          : [1, -1, 2, 3, -1, 2, 0, -1];
   for (let bar = 0; bar * 4 * beat < duration; bar++) {
     const time = offset + bar * 4 * beat;
-    const chord = chords[bar % 4];
+    const chord = bright
+      ? [
+          [0, 4, 7, 11],
+          [5, 9, 12, 16],
+          [-3, 0, 4, 7],
+          [-5, -1, 2, 7],
+        ][bar % 4]
+      : chords[bar % 4];
 
-    put(hits, time + 0.03, bell, bar ? 0.15 : 0.25);
-    if (bar) put(hits, time - 0.29, sweep, 0.54);
+    put(hits, time + 0.03, bell, soft ? 0.06 : bar ? 0.15 : 0.25);
+    if (bar) put(hits, time - 0.29, sweep, soft ? 0.26 : 0.54);
     else put(hits, time + 0.06, sweep, 0.3);
     if (bpm) continue;
     for (const key of chord) put(bed, time, tone(root + key + 12, true), 0.105);
     put(bed, time, tone(root + chord[0] - 12, true), 0.31);
     for (let i = 0; i < 8; i++) {
-      const t = time + (i * beat) / 2;
-      if (i === 0 || i === 4 || (style === "rush" && i % 2 === 0) || (i === 7 && bar % 2))
-        put(bed, t, kick, 0.56);
-      if (i === 2 || i === 6) put(bed, t, clap, 0.24);
-      if (i % 2 || style === "rush") put(bed, t, hat, i % 2 ? 0.09 : 0.04);
+      const t = time + (i * beat) / 2 + (soft && i % 2 ? 0.06 * beat : 0);
+      if (soft) {
+        if (i === 0 || i === 5) put(bed, t, kick, 0.43);
+        if (i === 4) put(bed, t, clap, 0.14);
+        if (i % 2) put(bed, t, hat, 0.048);
+      } else {
+        if (i === 0 || i === 4 || (style === "rush" && i % 2 === 0) || (i === 7 && bar % 2))
+          put(bed, t, kick, 0.56);
+        if (i === 2 || i === 6) put(bed, t, clap, 0.24);
+        if (i % 2 || style === "rush") put(bed, t, hat, i % 2 ? 0.09 : 0.04);
+      }
       if (pattern[i] < 0) continue;
       const key = tone(root + chord[pattern[i]] + 24);
       put(bed, t, key, 0.185);

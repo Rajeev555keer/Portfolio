@@ -1,3 +1,5 @@
+import { paintTemplate } from "./templatePaint";
+import { templates } from "./templates";
 import { beatAt, clamp, styles, type Cue, type Options } from "./plan";
 
 type Pen = CanvasRenderingContext2D;
@@ -23,8 +25,9 @@ function pill(
 
 function gradient(ctx: Pen, options: Options, x: number, w: number) {
   const color = ctx.createLinearGradient(x, 0, x + w, 0);
-  color.addColorStop(0, styles[options.style].accent);
-  color.addColorStop(1, styles[options.style].end);
+  const palette = options.template ? templates[options.template] : styles[options.style];
+  color.addColorStop(0, options.accent ?? palette.accent);
+  color.addColorStop(1, palette.end);
   return color;
 }
 
@@ -47,10 +50,18 @@ function backdrop(
   const hit = options.transitions ? (1 - clamp(Math.abs(distance) / 0.19)) ** 2 : 0;
   const push = options.transition === "push";
   const fade = options.transition === "fade";
+  const energy =
+    options.template === "mic"
+      ? 0.18
+      : options.template === "golden"
+        ? 0.42
+        : options.template === "diary"
+          ? 0.65
+          : 1;
   const zoom =
     1 +
-    (fade ? 0 : hit * (push ? 0.4 : 0.18)) +
-    (options.motion && !fit ? (0.035 * local) / bar : 0);
+    (fade ? 0 : energy * hit * (push ? 0.4 : 0.18)) +
+    (options.motion && !fit ? (energy * (0.035 * local)) / bar : 0);
   const width = w * scale * zoom,
     height = h * scale * zoom;
   const anchor = fit ? 0.5 : focus / 100;
@@ -371,25 +382,28 @@ export function paint(
   ctx.save();
   ctx.scale(ctx.canvas.width / W, ctx.canvas.height / H);
   backdrop(ctx, image, options, time, W, H, focus, cut);
-  if (options.cards) {
+  if (options.cards && (!options.template || !options.captions || options.captionY >= 36)) {
     ctx.save();
     ctx.translate(0, H * 0.105 - 157);
     player(ctx, options, time, duration);
     sequencer(ctx, options, time, duration);
     ctx.restore();
   }
+  const cue = options.captions
+    ? cues.find((item) => item.start <= time && time < item.end)
+    : undefined;
+  if (options.template) paintTemplate(ctx, options, options.template, time, duration, cue, W, H);
   ctx.translate((W - 720) / 2, 0);
-  if (options.motion) {
+  if (options.motion && !options.template) {
     ctx.save();
     kinetic(ctx, options, time, duration, W, H);
     ctx.translate(0, H * 0.48 - 640);
     outro(ctx, options, time, duration);
     ctx.restore();
   }
-  if (options.captions) {
-    const cue = cues.find((item) => item.start <= time && time < item.end);
+  if (cue && (!options.template || options.captionStyle !== "template")) {
     ctx.translate(8, (H * options.captionY) / 100 - 935);
-    if (cue) caption(ctx, cue, time, options);
+    caption(ctx, cue, time, options);
   }
   ctx.restore();
 }

@@ -1,3 +1,4 @@
+import { TemplateShelf } from "./ReelTemplates";
 import { useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -319,10 +320,19 @@ export function Music({ reel, hi }: Props) {
           {hi ? "म्यूज़िक" : "Soundtrack"}
         </h2>
         {!song && (
-          <p>
-            {styles[options.style].name} · {styles[options.style].bpm} BPM ·{" "}
-            {hi ? "स्टाइल में जाकर धुन बदलें।" : "Choose a different score under Style."}
-          </p>
+          <label className="rc-row">
+            {hi ? "धुन" : "Score"}
+            <select
+              value={options.style}
+              onChange={(e) => edit({ style: e.target.value as Style })}
+            >
+              {(Object.keys(styles) as Style[]).map((key) => (
+                <option key={key} value={key}>
+                  {styles[key].name} · {styles[key].bpm} BPM
+                </option>
+              ))}
+            </select>
+          </label>
         )}
         <input
           hidden
@@ -383,32 +393,31 @@ export function Look({ reel, hi }: Props) {
   const { options, edit } = reel;
   return (
     <section className="rc-section">
-      {" "}
-      <h2>
-        <Sparkles /> {hi ? "रील स्टाइल" : "Reel style"}
-      </h2>
-      <div className="rc-styles">
-        {(Object.keys(styles) as Style[]).map((id) => {
-          const theme = styles[id];
-          return (
-            <button
-              key={id}
-              aria-pressed={options.style === id}
-              onClick={() => edit({ style: id })}
-            >
-              <span
-                style={{
-                  background: "linear-gradient(115deg," + theme.accent + "," + theme.end + ")",
-                }}
+      <TemplateShelf reel={reel} hi={hi} />
+      {!options.template && (
+        <div className="rc-styles">
+          {(Object.keys(styles) as Style[]).map((id) => {
+            const theme = styles[id];
+            return (
+              <button
+                key={id}
+                aria-pressed={options.style === id}
+                onClick={() => edit({ style: id })}
               >
-                {options.style === id && <Check />}
-              </span>
-              {theme.name}
-              <small>{reel.song ? (hi ? "रंग" : "Palette") : theme.bpm + " BPM"}</small>
-            </button>
-          );
-        })}
-      </div>
+                <span
+                  style={{
+                    background: "linear-gradient(115deg," + theme.accent + "," + theme.end + ")",
+                  }}
+                >
+                  {options.style === id && <Check />}
+                </span>
+                {theme.name}
+                <small>{reel.song ? (hi ? "रंग" : "Palette") : theme.bpm + " BPM"}</small>
+              </button>
+            );
+          })}
+        </div>
+      )}
       <input
         className="rc-title"
         type="text"

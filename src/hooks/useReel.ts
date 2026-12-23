@@ -23,6 +23,13 @@ import {
   type Cut,
 } from "@/lib/reel/timeline";
 import { clearDraft, hasDraft, readDraft, saveDraft, type Project } from "@/lib/reel/draft";
+import {
+  firstTemplate,
+  templates,
+  withTemplate,
+  sampleFor,
+  type TemplateId,
+} from "@/lib/reel/templates";
 import { waveform } from "@/lib/reel/tempo";
 
 type History = { past: Project[]; now: Project; future: Project[]; group?: string };
@@ -65,7 +72,8 @@ function history(h: History, m: Mutation): History {
 type Task = "opening" | "encoding" | "music" | "highlights" | "saving" | "restoring";
 type Problem = Task | "limit" | "quiet" | "uncut";
 
-export function useReel() {
+export function useReel(hi = false) {
+  const [choice, setChoice] = useState<TemplateId>(firstTemplate);
   const [state, dispatch] = useReducer(history, { past: [], now: initial, future: [] });
   const { clips, song, options, cues } = state.now;
   const [quick, setQuick] = useState(false);
@@ -199,21 +207,35 @@ export function useReel() {
     return task("opening", async (signal) => {
       const { openClip } = await import("@/lib/reel/media");
       const demo = !files;
+      const recipe = templates[choice];
+      const setup = withTemplate({ ...defaults, captions: demo || auto }, choice);
+      const soundtrackBar = beatAt(0, setup.style).bar;
+      const films = [
+        recipe.film,
+        ...[
+          "/looks/arctic-blue.mp4",
+          "/looks/amber-film.mp4",
+          "/looks/rose-dusk.mp4",
+          "/looks/silver-mono.mp4",
+        ].filter((f) => f !== recipe.film),
+      ].slice(0, 4);
+      const exampleLines = demo ? sampleFor(choice, hi).cues.map((c) => c.text) : [];
       const selection =
         files ??
         (await Promise.all(
-          ["arctic-blue", "amber-film", "rose-dusk", "silver-mono"].map(async (name) => {
-            const response = await fetch("/looks/" + name + ".mp4", { signal });
+          films.map(async (path) => {
+            const response = await fetch(path, { signal });
             if (!response.ok) throw Error("Demo unavailable");
-            return new File([await response.blob()], name + ".mp4", { type: "video/mp4" });
+            const blob = await response.blob();
+            return new File([blob], path.split("/").at(-1)!, { type: blob.type });
           }),
         ));
       const next: Clip[] = [];
-      const bar = beatAt(0, "bloom").bar;
+
       for (const [i, file] of selection.entries()) {
         signal.throwIfAborted();
         const max = (room - lengthOf(next)) / (selection.length - i);
-        next.push(await openClip(file, signal, demo ? 1 : 0, demo ? bar : max));
+        next.push(await openClip(file, signal, 0, demo ? soundtrackBar : max));
         setProgress(Math.round((100 * next.length) / selection.length));
       }
       signal.throwIfAborted();
@@ -221,7 +243,7 @@ export function useReel() {
       if (!append && !demo && quick) {
         setBusy("highlights");
         setProgress(0);
-        const cuts = await findCuts(next, defaults, 4, signal);
+        const cuts = await findCuts(next, setup, 4, signal);
         if (lengthOf(next) - lengthOf(cuts) > 0.01) ready = cutClips(next, cuts);
       }
       signal.throwIfAborted();
@@ -232,18 +254,10 @@ export function useReel() {
       } else {
         reset({
           clips: next,
-          options: demo
-            ? {
-                ...defaults,
-                title: "After hours",
-                outro: "Create with PreStore",
-                music: 56,
-                captionStyle: "ink",
-              }
-            : { ...defaults, captions: auto },
+          options: demo ? { ...setup, music: 54 } : setup,
           cues: demo
             ? scriptCues(
-                "From the peaks\nInto the gold\nPast the tide\nTo the city",
+                [...exampleLines, hi ? "Apni kahani likho" : "Tell your story"].join("\n"),
                 [],
                 lengthOf(next),
               )
@@ -367,6 +381,12 @@ export function useReel() {
 
   return {
     clips,
+    choice,
+    setChoice,
+    applyTemplate: (id: TemplateId | undefined) => {
+      if (!clips.length || busy) return;
+      update({ change: (p) => ({ ...p, options: withTemplate(p.options, id) }) });
+    },
     options,
     original,
     song,

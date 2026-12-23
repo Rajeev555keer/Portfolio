@@ -3,19 +3,15 @@ import { useRef, useState } from "react";
 import {
   ArrowLeft,
   AudioLines,
-  Clapperboard,
   Download,
   Film,
   FolderOpen,
   LoaderCircle,
-  Music2,
   Palette,
-  Play,
   Redo2,
   Save,
   Scissors,
   ShieldCheck,
-  Sparkles,
   Subtitles,
   Trash2,
   Undo2,
@@ -23,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { usePreferences } from "@/lib/app-preferences";
+import { TemplatePreview, TemplateShelf } from "@/components/ReelTemplates";
 import { ReelPreview } from "@/components/ReelPreview";
 import { Clips, Look, Music } from "@/components/ReelTools";
 import { ReelCaptions, LanguagePicker } from "@/components/ReelCaptions";
@@ -38,8 +35,8 @@ export const Route = createFileRoute("/reel-creator")({
 });
 
 function ReelCreator() {
-  const reel = useReel();
   const hi = usePreferences().language === "hi";
+  const reel = useReel(hi);
   const { clips, busy, result, draft } = reel;
   const open = clips.length > 0;
   const [tab, setTab] = useState("clips");
@@ -266,54 +263,26 @@ function ReelCreator() {
             )}
           </div>
         ) : (
-          <button
-            className="rc-cover"
-            disabled={!!busy}
-            onClick={() => reel.load(null)}
-            aria-label="Try demo"
-          >
-            <span className="rc-demo">
-              <Play /> {hi ? "डेमो आज़माएँ" : "Try demo"} · 0:09
-            </span>
-            <span className="rc-word">
-              After
-              <br />
-              <em>hours.</em>
-            </span>
-            <span className="rc-wave" aria-hidden="true">
-              {Array.from({ length: 36 }, (_, i) => (
-                <i
-                  key={i}
-                  style={{
-                    height: 6 + Math.round(Math.abs(Math.sin(i * 1.9) * Math.cos(i * 0.24)) * 23),
-                  }}
-                />
-              ))}
-            </span>
-          </button>
+          <TemplatePreview
+            reel={reel}
+            hi={hi}
+            onDemo={() => {
+              setTab("style");
+              void reel.load(null);
+            }}
+          />
         )}
         <fieldset disabled={!!busy} className="rc-panel">
           {!open ? (
             <div className="rc-intro">
-              <div className="rc-symbol">
-                <Clapperboard />
-              </div>
-              <h2>{hi ? "अपने वीडियो से रील बनाएँ" : "Make your next reel"}</h2>
-              <p>
-                {hi
-                  ? "12 क्लिप से 90 सेकंड तक की रील बनाएँ।"
-                  : "Combine up to 12 clips in a 90-second timeline."}
-              </p>
-              <ul>
-                <li>
-                  <Sparkles />
-                  {hi ? "SaaS एनिमेशन और मोशन ग्राफ़िक्स" : "SaaS animations and motion graphics"}
-                </li>
-                <li>
-                  <Music2 />
-                  {hi ? "अपने गाने की बीट पर स्मार्ट कट" : "Smart cuts synced to your music"}
-                </li>
-              </ul>
+              <TemplateShelf reel={reel} hi={hi} />
+              <button onClick={select} className="rc-action">
+                <Upload />
+                {hi ? "वीडियो चुनें" : "Choose videos"}
+              </button>
+              <small>
+                {hi ? "12 क्लिप तक · 90 सेकंड" : "Up to 12 clips · 90 seconds"} · MP4 · MOV · WebM
+              </small>
               <div className="rc-auto">
                 <label className="rc-row">
                   {hi ? "ऑटो सबटाइटल" : "Auto subtitles"}
@@ -349,11 +318,6 @@ function ReelCreator() {
                   </p>
                 )}
               </div>
-              <button onClick={select} className="rc-action">
-                <Upload />
-                {hi ? "वीडियो चुनें" : "Choose videos"}
-              </button>
-              <small>MP4 · MOV · WebM</small>
               {draft && (
                 <div className="rc-inline rc-restore">
                   <button onClick={reel.restore}>

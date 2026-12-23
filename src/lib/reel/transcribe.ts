@@ -37,6 +37,10 @@ export async function transcribe(
       worker.onmessage = ({ data }) => {
         watchdog();
         if (data.failed) return fail();
+        if (data.switching) {
+          progress.clear();
+          update("loading", 0);
+        }
         if (data.ready) update("listening");
         if (data.file && Number.isFinite(data.progress)) {
           progress.set(data.file, Math.max(progress.get(data.file) ?? 0, data.progress));

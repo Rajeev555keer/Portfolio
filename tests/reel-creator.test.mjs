@@ -67,3 +67,18 @@ test("manual script supports silent clips, line breaks and short caption groups"
   assert.equal(cues.at(-1).end, 6);
   assert.ok(cues.every((cue) => cue.words.length <= 4 && cue.start < cue.end));
 });
+
+test("Hinglish windows skip silence and keep highlights inside voiced regions", async () => {
+  const { speechWindows, timedPhrase } = await import("../src/lib/reel/plan.ts");
+  const pcm = new Float32Array(16000 * 20);
+  assert.deepEqual(speechWindows(pcm), []);
+  pcm.fill(0.25, 8000, 32000);
+  pcm.fill(0.1, 64000);
+  const windows = speechWindows(pcm);
+  assert.equal(windows.length, 3);
+  assert.ok(windows.every(({ start, end }) => start >= 0 && end <= pcm.length && start < end));
+  assert.ok(windows[0].end < 40000 && windows[1].start > 56000);
+  const cues = timedPhrase("namaskar doston aaj ham ek video banayenge", 0.4, 2.1);
+  assert.equal(cues[0].start, 0.4);
+  assert.equal(cues.at(-1).end, 2.1);
+});

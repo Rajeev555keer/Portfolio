@@ -64,7 +64,7 @@ function phrases(text: string) {
   return lines;
 }
 
-function spread(text: string, start: number, end: number): Cue[] {
+export function timedPhrase(text: string, start: number, end: number): Cue[] {
   const lines = phrases(text);
   const step = (end - start) / lines.flat().length;
   let offset = 0;
@@ -115,10 +115,50 @@ export function scriptCues(script: string, original: Cue[], duration: number) {
   if (original.length === lines.length) {
     return lines.flatMap((line, i) => {
       const cue = original[i];
-      return line === cue.text ? [cue] : spread(line, cue.start, cue.end);
+      return line === cue.text ? [cue] : timedPhrase(line, cue.start, cue.end);
     });
   }
   return lines.flatMap((line, i) =>
-    spread(line, (duration * i) / lines.length, (duration * (i + 1)) / lines.length),
+    timedPhrase(line, (duration * i) / lines.length, (duration * (i + 1)) / lines.length),
   );
+}
+
+// Hinglish models without word timestamps work best in short windows. Cut near
+// the quietest 100 ms, then leave long stretches of silence free of captions.
+export function speechWindows(pcm: Float32Array) {
+  const rate = 16000,
+    block = rate / 10;
+  const energy: number[] = [];
+  for (let i = 0; i < pcm.length; i += block) {
+    let sum = 0;
+    for (let j = i; j < Math.min(i + block, pcm.length); j++) sum += pcm[j] * pcm[j];
+    energy.push(Math.sqrt(sum / block));
+  }
+  const spans: { start: number; end: number }[] = [];
+  let begin = 0;
+  while (begin < energy.length) {
+    while (begin < energy.length && energy[begin] < 0.003) begin++;
+    if (begin === energy.length) break;
+    let end = Math.min(energy.length, begin + 120);
+    if (end < energy.length) {
+      let quietest = end - 1;
+      for (let i = end - 2; i >= begin + 80; i--) if (energy[i] < energy[quietest]) quietest = i;
+      end = quietest + 1;
+    }
+    for (let i = begin + 5; i < end; i++) {
+      if (energy.slice(i - 5, i + 1).every((n) => n < 0.003)) {
+        end = i + 1;
+        break;
+      }
+    }
+    let last = end;
+    while (last > begin && energy[last - 1] < 0.003) last--;
+    if (last - begin >= 2)
+      spans.push({
+        start: Math.max(0, (begin - 1) * block),
+        end: Math.min(pcm.length, (last + 1) * block),
+      });
+    begin = end;
+  }
+  return spans;
 }

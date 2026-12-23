@@ -97,7 +97,7 @@ function LanguagePicker({ reel, hi }: { reel: Reel; hi: boolean }) {
       onChange={(e) => reel.setLanguage(e.target.value as Language)}
     >
       <option value="auto">{hi ? "हिन्दी या अंग्रेज़ी" : "Auto · Hindi / English"}</option>
-      <option value="hindi">हिन्दी</option>
+      <option value="hindi">{hi ? "हिन्दी · रोमन लिपि" : "Hindi · Hinglish"}</option>
       <option value="english">English</option>
     </select>
   );
@@ -298,6 +298,7 @@ function ReelCreator() {
   const reel = useReel();
   const hi = usePreferences().language === "hi";
   const { clip, busy, result } = reel;
+  const downloadSize = reel.language === "hindi" ? 87 : reel.language === "english" ? 67 : 130;
   const picker = useRef<HTMLInputElement>(null);
   const select = () => picker.current?.click();
   const [drag, setDrag] = useState(false);
@@ -490,8 +491,8 @@ function ReelCreator() {
                     <LanguagePicker reel={reel} hi={hi} />
                     <p>
                       {hi
-                        ? "पहली बार आवाज़ पहचानने के लिए लगभग 65 MB डाउनलोड होगा।"
-                        : "First use downloads about 65 MB for on-device speech recognition."}
+                        ? `पहली बार करीब ${downloadSize} MB तक डाउनलोड होगा। हिन्दी कैप्शन रोमन लिपि में बनेंगे।`
+                        : `First download up to ~${downloadSize} MB for speech recognition. Hindi captions use Roman letters.`}
                     </p>
                   </>
                 )}

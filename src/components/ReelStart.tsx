@@ -326,7 +326,7 @@ export function ReelStart({ reel, hi, choose, pending, change, demo, drag }: Pro
         <div className="rs-settings">
           <small>
             {hi ? "अधिकतम" : "Up to"} {MAX_CLIPS} {hi ? "क्लिप" : "clips"} · {MAX_SECONDS}s · MP4,
-            MOV, WebM, MKV, JPG, PNG
+            MOV, WebM, MKV, AVI, JPG, PNG
           </small>
           <details>
             <summary>
@@ -461,8 +461,8 @@ export function ReelStart({ reel, hi, choose, pending, change, demo, drag }: Pro
           </summary>
           <p>
             {hi
-              ? "वीडियो और फ़ोटो एक साथ लगा सकते हैं। पुराने फ़ोन पर H.264 MP4 और 720p आज़माएँ।"
-              : "Combine videos and photos. Codec support depends on your browser. For best results, use H.264 MP4 or WebM in a recent browser with WebCodecs. Photos start at 3 seconds. Adjust them in Clips."}
+              ? "वीडियो और फ़ोटो साथ लगाएँ। HEVC और AVI जैसे वीडियो सीधे न खुलें तो इसी डिवाइस पर पहले 90 सेकंड बदलने की कोशिश होगी। इसमें समय और मेमोरी लग सकती है। पुराने फ़ोन पर H.264 MP4 और 720p आज़माएँ।"
+              : "Mix videos and photos. Photos start at 3 seconds. If a clip such as HEVC or AVI won't open, the editor tries to convert the first 90 seconds on your device. This needs extra time and memory. For best results use H.264 MP4 or WebM in a browser with WebCodecs."}
           </p>
         </details>
         <details>

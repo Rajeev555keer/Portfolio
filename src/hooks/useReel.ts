@@ -84,8 +84,9 @@ export function useReel(hi = false) {
   const [language, setLanguage] = useState<Language>("auto");
   const [status, setStatus] = useState<SpeechStatus>("idle");
   const [progress, setProgress] = useState(0);
-  const [busy, setBusy] = useState<Task | null>(null);
+  const [busy, setBusy] = useState<Task | "converting" | null>(null);
   const [error, setError] = useState<Problem | null>(null);
+  const [openingFile, setOpeningFile] = useState("");
   const [resolution, setResolution] = useState<720 | 1080>(720);
   const [result, setResult] = useState<{ url: string; file: File } | null>(null);
   const [jump, setJump] = useState({ time: 0 });
@@ -181,6 +182,7 @@ export function useReel(hi = false) {
     if (busy) return;
     const controller = (job.current = new AbortController());
     setBusy(type);
+    setOpeningFile("");
     setError(null);
     setProgress(0);
     try {
@@ -188,7 +190,10 @@ export function useReel(hi = false) {
     } catch {
       if (!controller.signal.aborted) setError(type);
     } finally {
-      if (job.current === controller) setBusy(null);
+      if (job.current === controller) {
+        job.current = null;
+        setBusy(null);
+      }
     }
   }
 
@@ -210,7 +215,7 @@ export function useReel(hi = false) {
     }
     stopSpeech();
     return task("opening", async (signal) => {
-      const { openClip, isPhoto } = await import("@/lib/reel/media");
+      const { importClip, isPhoto } = await import("@/lib/reel/media");
       const demo = !files;
       const selected = brief?.template ?? choice;
       const recipe = templates[selected];
@@ -251,17 +256,24 @@ export function useReel(hi = false) {
 
       for (const [i, file] of selection.entries()) {
         signal.throwIfAborted();
+        if (!demo) setOpeningFile(file.name);
         const max = (room - lengthOf(next)) / (selection.length - i);
         next.push(
-          await openClip(
+          await importClip(
             file,
             signal,
-            0,
             demo ? soundtrackBar : isPhoto(file) ? Math.min(3, max) : max,
+            (percent) => {
+              setBusy("converting");
+              setProgress(percent);
+            },
           ),
         );
+        signal.throwIfAborted();
+        setBusy("opening");
         setProgress(Math.round((100 * next.length) / selection.length));
       }
+      setOpeningFile("");
       signal.throwIfAborted();
       let ready = next;
       if (!append && !demo && (quick || brief?.pace)) {
@@ -446,6 +458,7 @@ export function useReel(hi = false) {
     soundtrack,
     busy,
     error,
+    openingFile,
     encode,
     dismiss: () => setError(null),
     cancel: () => job.current?.abort(),

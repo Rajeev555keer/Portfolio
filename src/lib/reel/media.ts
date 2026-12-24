@@ -89,6 +89,48 @@ async function readAudio(
 export const isPhoto = (file: File) =>
   /^image\/(jpeg|png|webp|avif)$/i.test(file.type) || /\.(jpe?g|png|webp|avif)$/i.test(file.name);
 
+export async function importClip(
+  file: File,
+  signal: AbortSignal,
+  seconds: number,
+  converting: (percent: number) => void,
+) {
+  if (import.meta.env.SSR) throw Error("Media import needs a browser");
+  let native: Clip | undefined;
+  try {
+    native = await openClip(file, signal, 0, seconds);
+    if (!native.audioUnavailable) return native;
+  } catch (error) {
+    signal.throwIfAborted();
+    if (
+      isPhoto(file) ||
+      !file.size ||
+      typeof VideoDecoder === "undefined" ||
+      !(
+        /^video\//i.test(file.type) ||
+        /\.(mp4|m4v|mov|webm|mkv|avi|wmv|3gp|3g2|flv|mpe?g|ts|m2ts|mts|ogv|hevc|h26[45])$/i.test(
+          file.name,
+        )
+      )
+    )
+      throw error;
+  }
+  signal.throwIfAborted();
+  try {
+    converting(0);
+    const { convertClip } = await import("./convert");
+    const copy = await convertClip(file, signal, converting);
+    const clip = await openClip(copy, signal, 0, seconds);
+    return native && (!clip.audio || clip.audioUnavailable) ? native : clip;
+  } catch (error) {
+    signal.throwIfAborted();
+    // Keep playable video and the editor's missing-audio warning if only
+    // the audio track was incompatible and it could not be recovered.
+    if (native) return native;
+    throw error;
+  }
+}
+
 async function photoFrame(file: File, height: number, signal: AbortSignal) {
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   try {

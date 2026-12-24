@@ -75,6 +75,7 @@ function ReelCreator() {
   const actions = {
     encoding: hi ? "रील बन रही है" : "Rendering reel",
     opening: hi ? "वीडियो खुल रहा है" : "Opening video",
+    converting: hi ? "इसी डिवाइस पर वीडियो बदल रहा है" : "Converting video on this device",
     music: hi ? "बीट ढूँढ रहे हैं" : "Finding beats",
     highlights: hi ? "हाइलाइट चुन रहे हैं" : "Picking highlights",
     saving: hi ? "ड्राफ़्ट सेव हो रहा है" : "Updating draft",
@@ -134,7 +135,6 @@ function ReelCreator() {
     >
       {open && (
         <>
-          {" "}
           <div className="rc-top">
             <Link
               to="/ai-studio"
@@ -162,40 +162,38 @@ function ReelCreator() {
           <header>
             <h1>AI Reel Creator</h1>
             <span>{reel.options.format}</span>
-            {open && (
-              <div className="rc-history">
-                <button
-                  title={hi ? "वापस" : "Undo"}
-                  aria-label="Undo"
-                  disabled={!!busy || reel.transcribing || !reel.canUndo}
-                  onClick={() => {
-                    setShot(0);
-                    reel.go("undo");
-                  }}
-                >
-                  <Undo2 />
-                </button>
-                <button
-                  title={hi ? "फिर लागू करें" : "Redo"}
-                  aria-label="Redo"
-                  disabled={!!busy || reel.transcribing || !reel.canRedo}
-                  onClick={() => {
-                    setShot(0);
-                    reel.go("redo");
-                  }}
-                >
-                  <Redo2 />
-                </button>
-                <button
-                  title={hi ? "बंद करें" : "Close edit"}
-                  aria-label="Close edit"
-                  disabled={!!busy}
-                  onClick={close}
-                >
-                  <X />
-                </button>
-              </div>
-            )}
+            <div className="rc-history">
+              <button
+                title={hi ? "वापस" : "Undo"}
+                aria-label="Undo"
+                disabled={!!busy || reel.transcribing || !reel.canUndo}
+                onClick={() => {
+                  setShot(0);
+                  reel.go("undo");
+                }}
+              >
+                <Undo2 />
+              </button>
+              <button
+                title={hi ? "फिर लागू करें" : "Redo"}
+                aria-label="Redo"
+                disabled={!!busy || reel.transcribing || !reel.canRedo}
+                onClick={() => {
+                  setShot(0);
+                  reel.go("redo");
+                }}
+              >
+                <Redo2 />
+              </button>
+              <button
+                title={hi ? "बंद करें" : "Close edit"}
+                aria-label="Close edit"
+                disabled={!!busy}
+                onClick={close}
+              >
+                <X />
+              </button>
+            </div>
           </header>
         </>
       )}
@@ -204,7 +202,7 @@ function ReelCreator() {
         hidden
         multiple
         aria-label="Choose videos or photos"
-        accept="video/*,.mp4,.webm,.mov,.mkv,.ts,.m4v,.mts,.m2ts,.ogv,image/jpeg,image/png,image/webp,image/avif"
+        accept="video/*,.mp4,.webm,.mov,.mkv,.ts,.m4v,.mts,.m2ts,.ogv,.avi,.wmv,.flv,.3gp,.3g2,.mpg,.mpeg,.hevc,.h265,.h264,image/jpeg,image/png,image/webp,image/avif"
         ref={picker}
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
@@ -214,7 +212,10 @@ function ReelCreator() {
       />
       {reel.error && (
         <div className="rc-warning rc-row" role="alert">
-          {problems[reel.error]}
+          <span style={{ overflowWrap: "anywhere" }}>
+            {reel.error === "opening" && reel.openingFile && <bdi>{reel.openingFile} · </bdi>}
+            {problems[reel.error]}
+          </span>
           <button aria-label="Dismiss" onClick={reel.dismiss}>
             <X />
           </button>

@@ -1,11 +1,11 @@
 import type { TemplateId } from "./templates.ts";
 import type { MotionLevel } from "./motion.ts";
 export const styles = {
-  bloom: { name: "Bloom", bpm: 108, accent: "#ccb3ff", end: "#83eaff", root: 50 },
-  rush: { name: "Rush", bpm: 128, accent: "#ff998c", end: "#ffda82", root: 53 },
-  tide: { name: "Tide", bpm: 90, accent: "#7cf5d6", end: "#bce7ff", root: 48 },
-  ember: { name: "Ember", bpm: 84, accent: "#ffa063", end: "#ffe1aa", root: 46 },
-  candy: { name: "Candy", bpm: 116, accent: "#ff94c5", end: "#f6ef91", root: 55 },
+  bloom: { name: "Bloom", bpm: 108, accent: "#ccb3ff", end: "#83eaff" },
+  rush: { name: "Rush", bpm: 128, accent: "#ff998c", end: "#ffda82" },
+  tide: { name: "Tide", bpm: 90, accent: "#7cf5d6", end: "#bce7ff" },
+  ember: { name: "Ember", bpm: 84, accent: "#ffa063", end: "#ffe1aa" },
+  candy: { name: "Candy", bpm: 116, accent: "#ff94c5", end: "#f6ef91" },
 } as const;
 
 export type Style = keyof typeof styles;
@@ -18,21 +18,20 @@ export type Options = {
   accent?: string;
   title: string;
   outro: string;
-  format: "9:16" | "1:1" | "16:9";
+  format: "9:16" | "1:1" | "16:9" | "4:5";
   look: "natural" | "film" | "cool" | "mono";
   captionStyle: "pop" | "ink" | "solo" | "template";
   captionY: number;
   transition: "prism" | "push" | "fade";
   bpm?: number;
   offset?: number;
-  fit: "fill" | "fit";
+  fit: "fill" | "fit" | "auto";
   cards: boolean;
   motion: boolean;
   transitions: boolean;
   captions: boolean;
   original: number;
   music: number;
-  effects: number;
 };
 export const defaults: Options = {
   style: "bloom",
@@ -50,7 +49,6 @@ export const defaults: Options = {
   captions: true,
   original: 100,
   music: 32,
-  effects: 46,
 };
 
 export const MAX_SECONDS = 90;
@@ -64,8 +62,16 @@ export function clock(seconds: number) {
 }
 
 export function sizeFor(format: Options["format"], size = 720) {
+  if (format === "4:5") return { width: size, height: Math.round(size * 1.25) };
   const long = Math.round((size * 16) / 9);
   return { width: format === "16:9" ? long : size, height: format === "9:16" ? long : size };
+}
+
+// Decide separately for each shot, including mixed-orientation timelines.
+export function framing(mode: Options["fit"], inputAspect: number, outputAspect: number) {
+  if (mode !== "auto") return mode;
+  const difference = inputAspect / outputAspect;
+  return Math.min(difference, 1 / difference) < 0.84 ? "fit" : "fill";
 }
 
 export function beatAt(time: number, style: Style, grid?: Pick<Options, "bpm" | "offset">) {

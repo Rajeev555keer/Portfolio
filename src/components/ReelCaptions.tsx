@@ -1,8 +1,9 @@
-import { useState } from "react";
-import { Download, ChevronDown, Play, Subtitles, Trash2, WandSparkles } from "lucide-react";
+import { useRef, useState } from "react";
+import { Upload, Download, ChevronDown, Play, Subtitles, Trash2, WandSparkles } from "lucide-react";
 import type { Reel } from "@/hooks/useReel";
 import { scriptCues, timedPhrase, type Cue, type Options } from "@/lib/reel/plan";
 import { templates } from "@/lib/reel/templates";
+import { parseSubtitles } from "@/lib/reel/brief";
 import { subtitleFile } from "@/lib/reel/timeline";
 import type { Language } from "@/lib/reel/transcribe";
 
@@ -143,6 +144,49 @@ function Script({ reel, hi }: Props) {
   );
 }
 
+function ImportSubtitles({ reel, hi }: Props) {
+  const picker = useRef<HTMLInputElement>(null);
+  const [invalid, setInvalid] = useState(false);
+  return (
+    <>
+      <input
+        hidden
+        type="file"
+        ref={picker}
+        accept=".srt,.vtt"
+        aria-label="Subtitle file"
+        onChange={async (e) => {
+          const input = e.currentTarget,
+            file = input.files?.[0];
+          input.value = "";
+          if (!file) return;
+          setInvalid(false);
+          try {
+            if (file.size > 512 * 1024) throw Error("Too large");
+            const cues = parseSubtitles(await file.text(), reel.duration);
+            if (!input.isConnected || input.closest("fieldset")?.disabled) return;
+            reel.setCues(cues);
+            reel.seek(cues[0].start);
+          } catch {
+            setInvalid(true);
+          }
+        }}
+      />
+      <button onClick={() => picker.current?.click()}>
+        <Upload />
+        {hi ? "SRT या VTT खोलें" : "Import SRT or VTT"}
+      </button>
+      {invalid && (
+        <p role="alert">
+          {hi
+            ? "समय जाँचें और UTF-8 फ़ाइल चुनें।"
+            : "Check for overlapping times and use a UTF-8 subtitle file up to 512 KB that matches this edit."}
+        </p>
+      )}
+    </>
+  );
+}
+
 export function ReelCaptions({ reel, hi }: Props) {
   const { options, cues, edit, original } = reel;
   const messages = {
@@ -176,6 +220,7 @@ export function ReelCaptions({ reel, hi }: Props) {
           }}
         />
       </label>
+      {!reel.transcribing && <ImportSubtitles hi={hi} reel={reel} />}
       {options.captions && (
         <>
           <p role="status">{messages[reel.status]}</p>

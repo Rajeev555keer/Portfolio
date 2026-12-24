@@ -9,7 +9,8 @@ import {
   type Cue,
   type Options,
 } from "@/lib/reel/plan";
-import { score, mix, loopLength } from "@/lib/reel/audio";
+import type { readBrief } from "@/lib/reel/brief";
+import { mix, loopLength } from "@/lib/reel/audio";
 import { transcribe, type Language, type SpeechStatus } from "@/lib/reel/transcribe";
 import {
   joinAudio,
@@ -95,27 +96,18 @@ export function useReel(hi = false) {
   const speech = useRef<AbortController | null>(null);
   const duration = lengthOf(clips);
   const original = useMemo(() => joinAudio(clips), [clips]);
-  const { style, bpm, offset, template, motionLevel, motion, signature, transitions } = options;
-  const tracks = useMemo(
-    () =>
-      duration
-        ? score(
-            style,
-            duration,
-            bpm,
-            offset,
-            { template, motionLevel, motion, signature, transitions },
-            clips.slice(1).map((_, i) => lengthOf(clips, i + 1)),
-          )
-        : null,
-    [duration, style, bpm, offset, template, motionLevel, motion, signature, transitions, clips],
-  );
   const peaks = useMemo(() => {
-    const data = song?.audio.getChannelData(0) ?? tracks?.bed;
-    return data && tracks
-      ? waveform(data, 96, tracks.bed.length, song ? loopLength(data.length, options) : data.length)
+    const data = song?.audio.getChannelData(0) ?? original?.getChannelData(0);
+    const length = Math.round(duration * SAMPLE_RATE);
+    return data
+      ? waveform(
+          data,
+          96,
+          length,
+          song && data.length < length ? loopLength(data.length, options) : data.length,
+        )
       : [];
-  }, [song, tracks, options]);
+  }, [song, original, duration, options]);
   const transcribing = status === "loading" || status === "listening";
   const seek = (time: number) => setJump({ time });
 
@@ -151,7 +143,7 @@ export function useReel(hi = false) {
     setStatus("idle");
   }
 
-  async function recognize(audio: AudioBuffer, appendAt?: number) {
+  async function recognize(audio: AudioBuffer, appendAt?: number, spoken = language) {
     stopSpeech();
     const controller = (speech.current = new AbortController());
     const { signal } = controller;
@@ -159,7 +151,7 @@ export function useReel(hi = false) {
     setProgress(0);
     setResult(null);
     try {
-      const lines = await transcribe(audio, language, signal, (step, percent) => {
+      const lines = await transcribe(audio, spoken, signal, (step, percent) => {
         if (!signal.aborted) {
           setStatus(step);
           setProgress(percent ?? 0);
@@ -206,7 +198,7 @@ export function useReel(hi = false) {
     update({ change: () => project, reset: true });
   }
 
-  function load(files: File[] | null, append = false) {
+  function load(files: File[] | null, append = false, brief?: ReturnType<typeof readBrief>) {
     if (files && !files.length) return;
     const room = MAX_SECONDS - (append ? duration : 0);
     if (
@@ -218,13 +210,22 @@ export function useReel(hi = false) {
     }
     stopSpeech();
     return task("opening", async (signal) => {
-      const { openClip } = await import("@/lib/reel/media");
+      const { openClip, isPhoto } = await import("@/lib/reel/media");
       const demo = !files;
-      const recipe = templates[choice];
-      const setup = withTemplate(
-        { ...defaults, motionLevel: level, captions: demo || auto },
-        choice,
-      );
+      const selected = brief?.template ?? choice;
+      const recipe = templates[selected];
+      const setup: Options = {
+        ...withTemplate(
+          { ...defaults, fit: demo ? "fill" : "auto", motionLevel: level, captions: demo || auto },
+          selected,
+        ),
+        ...brief?.options,
+      };
+      const spoken = brief?.language ?? language;
+      if (!append && !demo) {
+        setLanguage(spoken);
+        setPace(brief?.pace ?? 4);
+      }
       const soundtrackBar = beatAt(0, setup.style).bar;
       const films = [
         recipe.film,
@@ -235,7 +236,7 @@ export function useReel(hi = false) {
           "/looks/silver-mono.mp4",
         ].filter((f) => f !== recipe.film),
       ].slice(0, 4);
-      const exampleLines = demo ? sampleFor(choice, hi).cues.map((c) => c.text) : [];
+      const exampleLines = demo ? sampleFor(selected, hi).cues.map((c) => c.text) : [];
       const selection =
         files ??
         (await Promise.all(
@@ -251,15 +252,22 @@ export function useReel(hi = false) {
       for (const [i, file] of selection.entries()) {
         signal.throwIfAborted();
         const max = (room - lengthOf(next)) / (selection.length - i);
-        next.push(await openClip(file, signal, 0, demo ? soundtrackBar : max));
+        next.push(
+          await openClip(
+            file,
+            signal,
+            0,
+            demo ? soundtrackBar : isPhoto(file) ? Math.min(3, max) : max,
+          ),
+        );
         setProgress(Math.round((100 * next.length) / selection.length));
       }
       signal.throwIfAborted();
       let ready = next;
-      if (!append && !demo && quick) {
+      if (!append && !demo && (quick || brief?.pace)) {
         setBusy("highlights");
         setProgress(0);
-        const cuts = await findCuts(next, setup, 4, signal);
+        const cuts = await findCuts(next, setup, brief?.pace ?? 4, signal);
         if (lengthOf(next) - lengthOf(cuts) > 0.01) ready = cutClips(next, cuts);
       }
       signal.throwIfAborted();
@@ -270,7 +278,7 @@ export function useReel(hi = false) {
       } else {
         reset({
           clips: next,
-          options: demo ? { ...setup, title: exampleLines[0], music: 54 } : setup,
+          options: demo ? { ...setup, title: exampleLines[0] } : setup,
           cues: demo
             ? scriptCues(
                 [...exampleLines, hi ? "Apni kahani likho" : "Tell your story"].join("\n"),
@@ -282,8 +290,8 @@ export function useReel(hi = false) {
       }
       if (ready !== next) change({ clips: ready });
       setStatus(demo ? "demo" : audio || (append && original) ? "idle" : "silent");
-      if (audio && !demo && auto && (!append || options.captions))
-        void recognize(audio, append ? duration : undefined);
+      if (audio && !demo && (append ? options.captions && auto : setup.captions))
+        void recognize(audio, append ? duration : undefined, spoken);
     });
   }
 
@@ -371,8 +379,7 @@ export function useReel(hi = false) {
     });
   }
   function soundtrack() {
-    if (!tracks) throw Error("No audio mix");
-    return mix(original, tracks, options, song?.audio);
+    return mix(original, duration, options, song?.audio);
   }
 
   function encode() {
@@ -450,7 +457,10 @@ export function useReel(hi = false) {
       setResult(null);
       setResolution(value);
     },
-    setCues: (value: Cue[]) => change({ cues: value }),
+    setCues: (value: Cue[]) => {
+      setStatus("idle");
+      change({ cues: value, options: { ...options, captions: true } });
+    },
     focus: (index: number, focus: number) =>
       change({ clips: clips.map((c, i) => (i === index ? { ...c, focus } : c)) }, "focus" + index),
     canUndo: !!state.past.length,

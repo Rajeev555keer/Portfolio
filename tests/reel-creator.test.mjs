@@ -4,11 +4,14 @@ import {
   beatAt,
   beatLength,
   styles,
+  framing,
   scriptCues,
   speechCues,
   SAMPLE_RATE,
 } from "../src/lib/reel/plan.ts";
-import { score } from "../src/lib/reel/audio.ts";
+import { mix } from "../src/lib/reel/audio.ts";
+import { readBrief, parseSubtitles } from "../src/lib/reel/brief.ts";
+import { collection } from "../src/lib/reel/collection.ts";
 import { hasMotion, motionAt } from "../src/lib/reel/motion.ts";
 import {
   captionRows,
@@ -18,27 +21,14 @@ import {
   withTemplate,
 } from "../src/lib/reel/templates.ts";
 
-test("beat, four-beat transitions and synth use the same timeline", () => {
+test("the default cut rhythm and four-beat transitions use the same timeline", () => {
   for (const style of Object.keys(styles)) {
     const bar = beatLength(style) * 4;
     const hit = beatAt(bar, style);
     assert.equal(hit.index, 1);
     assert.equal(hit.local, 0);
     assert.equal(beatAt(bar - 0.1, style).index, 0);
-    const { bed, hits } = score(style, 3.123);
-    assert.equal(bed.length, Math.round(3.123 * SAMPLE_RATE));
-    assert.equal(hits.length, bed.length);
-    const start = Math.round(bar * SAMPLE_RATE);
-    assert.ok(hits.subarray(start - 2000, start).some((x) => Math.abs(x) > 0.1));
-    assert.ok(bed.some((x) => Math.abs(x) > 0.2));
-    assert.ok(bed.every(Number.isFinite));
-    assert.ok(hits.every(Number.isFinite));
   }
-});
-
-test("the same clip always has the same music and effects", () => {
-  assert.deepEqual(score("bloom", 0.8), score("bloom", 0.8));
-  assert.notDeepEqual(score("tide", 0.8).bed, score("rush", 0.8).bed);
 });
 
 test("speech groups preserve pauses, word starts and final trim boundary", () => {
@@ -126,15 +116,11 @@ test("recover the tempo and pickup of synthetic drum tracks, decline silence", (
   }
 });
 
-test("custom music grid drives visuals and effects and uses complete beats for loops", () => {
+test("custom music grid drives visuals and uses complete beats for loops", () => {
   const settings = { ...defaults, bpm: 120, offset: 0.16 };
   const beat = beatAt(2.16, "bloom", settings);
   assert.equal(beat.index, 1);
   assert.equal(beat.local, 0);
-  const { bed, hits } = score("bloom", 3, settings.bpm, settings.offset);
-  assert.ok(bed.every((x) => x === 0));
-  assert.ok(hits.slice(0, SAMPLE_RATE * 0.15).every((x) => x === 0));
-  assert.ok(hits.slice(2 * SAMPLE_RATE).some((x) => x > 0.05));
   assert.equal(loopLength(SAMPLE_RATE * 2.3, settings), SAMPLE_RATE * 2);
   const pcm = new Float32Array(160);
   pcm[8] = 0.5;
@@ -223,8 +209,8 @@ test("SRT export rounds the minute boundary and preserves Unicode", () => {
   assert.equal(output, "1\r\n00:01:00,000 --> 00:01:01,012\r\nनमस्ते दोस्तों\r\n");
 });
 
-test("the five template presets have distinct artwork, highlight colours and soundtracks", () => {
-  const presets = templateIds.map((id) => templates[id]);
+test("the original five presets keep their distinct artwork, colours and timing", () => {
+  const presets = templateIds.filter((id) => !(id in collection)).map((id) => templates[id]);
   assert.equal(presets.length, 5);
   for (const key of ["name", "poster", "film", "accent"]) {
     assert.equal(new Set(presets.map((preset) => preset[key])).size, presets.length);
@@ -241,7 +227,6 @@ test("template changes keep titles, custom beats, audio levels, framing and capt
     offset: 0.25,
     original: 89,
     music: 0,
-    effects: 28,
     fit: "fit",
     format: "1:1",
     captions: false,
@@ -360,18 +345,116 @@ test("the opening uses only a real, eligible first caption and respects the titl
   assert.equal(frame({ outro: "Follow along" }, 5.8).label, "Follow along");
 });
 
-test("motion accents use the effects bus, with repeatable sound for imports and renders", () => {
-  const deck = withTemplate(defaults, "tech");
-  const plain = score(deck.style, 1.5, 120, 0.1);
-  const quiet = score(deck.style, 1.5, 120, 0.1, { ...deck, motionLevel: "clean" }, [0.85]);
-  assert.deepEqual(plain, quiet);
-  const animated = score(deck.style, 1.5, 120, 0.1, deck, [0.85]);
-  assert.deepEqual(animated, score(deck.style, 1.5, 120, 0.1, deck, [0.85]));
-  assert.deepEqual(animated.bed, plain.bed);
-  assert.ok(animated.hits.every(Number.isFinite));
-  assert.ok(
-    animated.hits
-      .subarray(Math.round(0.85 * SAMPLE_RATE), Math.round(0.94 * SAMPLE_RATE))
-      .some((n) => Math.abs(n) > 0.03),
+test("every gallery style has a playable local demo and a named command", async () => {
+  const { statSync } = await import("node:fs");
+  assert.equal(Object.keys(collection).length, 11);
+  assert.equal(templateIds.length, 16);
+  assert.equal(new Set(templateIds.map((id) => templates[id].name)).size, 16);
+  for (const id of templateIds) {
+    const { name, poster, film } = templates[id];
+    assert.equal(readBrief("Use " + name + " in 4:5").template, id);
+    for (const path of [poster, film]) {
+      assert.match(path, /^\/(looks|videos)\//);
+      assert.ok(statSync(new URL("../public" + path, import.meta.url)).size > 0);
+    }
+  }
+});
+
+test("a brief only applies supported commands, not words from the hook", () => {
+  assert.deepEqual(readBrief("Please surprise me").options, {});
+  const a = readBrief(
+    'Study reel, fast cuts, warm, Hinglish captions, title "Gaming in 16:9", outro "Join now"',
   );
+  assert.equal(a.template, "strategist");
+  assert.equal(a.language, "hindi");
+  assert.equal(a.pace, 2);
+  assert.deepEqual(a.options, {
+    format: "9:16",
+    look: "film",
+    captions: true,
+    title: "Gaming in 16:9",
+    outro: "Join now",
+  });
+  const b = readBrief("Gaming, 16:9, no captions, fit, clean");
+  assert.equal(b.template, "tiles");
+  assert.deepEqual(b.options, {
+    format: "16:9",
+    fit: "fit",
+    captions: false,
+    motionLevel: "clean",
+  });
+  assert.equal(readBrief("यात्रा रील, तेज़ कट").pace, 2);
+  assert.equal(readBrief("podcast Hinglish 4:5").template, "mic");
+});
+
+test("auto framing protects opposite orientations, manual modes always win", () => {
+  for (const fmt of ["16:9", "4:5", "1:1", "9:16"]) {
+    const { width, height } = sizeFor(fmt, 1080);
+    assert.equal(framing("auto", width / height, width / height), "fill");
+    assert.equal(framing("fill", 0.2, width / height), "fill");
+    assert.equal(framing("fit", 1, width / height), "fit");
+  }
+  assert.equal(framing("auto", 16 / 9, 9 / 16), "fit");
+  assert.equal(framing("auto", 9 / 16, 16 / 9), "fit");
+  assert.deepEqual(sizeFor("4:5", 1080), { width: 1080, height: 1350 });
+  assert.deepEqual(sizeFor("4:5", 720), { width: 720, height: 900 });
+});
+
+test("UTF-8 SRT and VTT honor speaker gaps, marks, frame boundaries and text edits", () => {
+  const srt =
+    "\ufeff1\r\n00:00:00,250 --> 00:00:01,125\r\n<i>मेरी</i> कहानी\r\n\r\n2\r\n00:00:02,000 --> 00:00:06,000\r\nmy last\r\nshot";
+  const lines = parseSubtitles(srt, 3);
+  assert.deepEqual(
+    lines.map((c) => [c.start, c.end, c.text]),
+    [
+      [0.25, 1.125, "मेरी कहानी"],
+      [2, 3, "my last shot"],
+    ],
+  );
+  assert.deepEqual(parseSubtitles(subtitleFile(lines), 3), lines);
+  const vtt =
+    "WEBVTT\n\nNOTE skip\n\nfirst\n00:00.250 --> 00:01.125 align:left\nमेरी कहानी\n\n00:02.000 --> 00:05.000\nmy last shot";
+  assert.deepEqual(parseSubtitles(vtt, 3), lines);
+  assert.equal(parseSubtitles("00:00.000 --> 00:02.000\none two three four five", 4).length, 2);
+});
+
+test("malformed, overlapping and out-of-timeline cues do not replace existing captions", () => {
+  for (const input of [
+    "",
+    "abc",
+    "00:08.000 --> 00:09.000\nNo",
+    "00:01.000 --> 00:00.000\nNo",
+    "00:00.000 --> 00:01.000\nA\n\n00:00.900 --> 00:02.000\nB",
+  ]) {
+    assert.throws(() => parseSubtitles(input, 3));
+  }
+});
+
+test("mixing preserves silence and channels and obeys the original audio fader", () => {
+  const prev = globalThis.AudioBuffer;
+  globalThis.AudioBuffer = class {
+    constructor({ length, numberOfChannels }) {
+      this.numberOfChannels = numberOfChannels;
+      this.length = length;
+      this.data = Array.from({ length: numberOfChannels }, () => new Float32Array(length));
+    }
+    getChannelData(n) {
+      return this.data[n];
+    }
+  };
+  try {
+    const source = mix(null, 1, defaults);
+    assert.equal(source.length, SAMPLE_RATE);
+    assert.ok(source.data.every((channel) => channel.every((x) => x === 0)));
+    source.data[0][500] = 0.25;
+    source.data[1][500] = -0.5;
+    const half = mix(source, 1, { ...defaults, original: 50 });
+    assert.equal(half.data[0][500], 0.125);
+    assert.equal(half.data[1][500], -0.25);
+    const silent = mix(source, 1, { ...defaults, original: 0 });
+    assert.ok(silent.data.every((channel) => channel.every((x) => x === 0)));
+  } finally {
+    if (prev) globalThis.AudioBuffer = prev;
+    else delete globalThis.AudioBuffer;
+  }
 });

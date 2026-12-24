@@ -1,11 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   AudioLines,
   Download,
   Film,
-  FolderOpen,
   LoaderCircle,
   Palette,
   Redo2,
@@ -13,23 +12,33 @@ import {
   Scissors,
   ShieldCheck,
   Subtitles,
-  Trash2,
   Undo2,
-  Upload,
   X,
 } from "lucide-react";
 import { usePreferences } from "@/lib/app-preferences";
-import { TemplatePreview, TemplateShelf } from "@/components/ReelTemplates";
+import { ReelStart } from "@/components/ReelStart";
+import { readBrief } from "@/lib/reel/brief";
 import { ReelPreview } from "@/components/ReelPreview";
 import { Clips, Look, Music } from "@/components/ReelTools";
-import { ReelCaptions, LanguagePicker } from "@/components/ReelCaptions";
+import { ReelCaptions } from "@/components/ReelCaptions";
 import { useReel } from "@/hooks/useReel";
+import startCss from "../reel-start.css?url";
 import css from "../reel-creator.css?url";
 
 export const Route = createFileRoute("/reel-creator")({
   head: () => ({
-    meta: [{ title: "AI Reel Creator | PreStore" }],
-    links: [{ rel: "stylesheet", href: css }],
+    meta: [
+      { title: "Free AI Reel Creator | PreStore" },
+      {
+        name: "description",
+        content:
+          "Edit videos and photos with animated captions, smart cuts and free, watermark-free exports.",
+      },
+    ],
+    links: [
+      { rel: "stylesheet", href: css },
+      { rel: "stylesheet", href: startCss },
+    ],
   }),
   component: ReelCreator,
 });
@@ -45,9 +54,20 @@ function ReelCreator() {
   const [drag, setDrag] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const select = () => picker.current?.click();
-  const downloadSize = reel.language === "hindi" ? 87 : reel.language === "english" ? 67 : 130;
+  const [pending, setPending] = useState<File[]>([]);
+  useEffect(() => {
+    if (open) setPending([]);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [open]);
+  useEffect(() => {
+    if (reel.error) document.querySelector(".rc-warning")?.scrollIntoView({ block: "nearest" });
+  }, [reel.error]);
   const addFiles = (files: File[]) => {
     if (!files.length || busy || reel.transcribing) return;
+    if (!open) {
+      setPending((previous) => [...previous, ...files]);
+      return;
+    }
     setShot(clips.length);
     setTab("clips");
     void reel.load(files, open);
@@ -100,7 +120,7 @@ function ReelCreator() {
 
   return (
     <div
-      className="app-page rc"
+      className={open ? "app-page rc" : "app-page rc rc-start"}
       onDragOver={(e) => {
         e.preventDefault();
         if (!busy) setDrag(true);
@@ -112,73 +132,79 @@ function ReelCreator() {
         addFiles(Array.from(e.dataTransfer.files));
       }}
     >
-      <div className="rc-top">
-        <Link
-          to="/ai-studio"
-          onClick={(event) => {
-            if (
-              open &&
-              !reel.saved &&
-              !result &&
-              !confirm(
-                hi
-                  ? "बिना सेव किए एडिटर बंद करें?"
-                  : "Leave this edit and discard unsaved changes?",
-              )
-            )
-              event.preventDefault();
-          }}
-        >
-          <ArrowLeft /> AI Studio
-        </Link>
-        <small>
-          <ShieldCheck />
-          {hi ? "वीडियो आपके डिवाइस पर रहता है" : "Video stays on your device"}
-        </small>
-      </div>
-      <header>
-        <h1>AI Reel Creator</h1>
-        <span>{open ? reel.options.format : "PRO"}</span>
-        {open && (
-          <div className="rc-history">
-            <button
-              title={hi ? "वापस" : "Undo"}
-              aria-label="Undo"
-              disabled={!!busy || reel.transcribing || !reel.canUndo}
-              onClick={() => {
-                setShot(0);
-                reel.go("undo");
+      {open && (
+        <>
+          {" "}
+          <div className="rc-top">
+            <Link
+              to="/ai-studio"
+              onClick={(event) => {
+                if (
+                  open &&
+                  !reel.saved &&
+                  !result &&
+                  !confirm(
+                    hi
+                      ? "बिना सेव किए एडिटर बंद करें?"
+                      : "Leave this edit and discard unsaved changes?",
+                  )
+                )
+                  event.preventDefault();
               }}
             >
-              <Undo2 />
-            </button>
-            <button
-              title={hi ? "फिर लागू करें" : "Redo"}
-              aria-label="Redo"
-              disabled={!!busy || reel.transcribing || !reel.canRedo}
-              onClick={() => {
-                setShot(0);
-                reel.go("redo");
-              }}
-            >
-              <Redo2 />
-            </button>
-            <button
-              title={hi ? "बंद करें" : "Close edit"}
-              aria-label="Close edit"
-              disabled={!!busy}
-              onClick={close}
-            >
-              <X />
-            </button>
+              <ArrowLeft /> AI Studio
+            </Link>
+            <small>
+              <ShieldCheck />
+              {hi ? "वीडियो आपके डिवाइस पर रहता है" : "Video stays on your device"}
+            </small>
           </div>
-        )}
-      </header>
+          <header>
+            <h1>AI Reel Creator</h1>
+            <span>{reel.options.format}</span>
+            {open && (
+              <div className="rc-history">
+                <button
+                  title={hi ? "वापस" : "Undo"}
+                  aria-label="Undo"
+                  disabled={!!busy || reel.transcribing || !reel.canUndo}
+                  onClick={() => {
+                    setShot(0);
+                    reel.go("undo");
+                  }}
+                >
+                  <Undo2 />
+                </button>
+                <button
+                  title={hi ? "फिर लागू करें" : "Redo"}
+                  aria-label="Redo"
+                  disabled={!!busy || reel.transcribing || !reel.canRedo}
+                  onClick={() => {
+                    setShot(0);
+                    reel.go("redo");
+                  }}
+                >
+                  <Redo2 />
+                </button>
+                <button
+                  title={hi ? "बंद करें" : "Close edit"}
+                  aria-label="Close edit"
+                  disabled={!!busy}
+                  onClick={close}
+                >
+                  <X />
+                </button>
+              </div>
+            )}
+          </header>
+        </>
+      )}
       <input
         type="file"
         hidden
         multiple
-        accept="video/*,.mp4,.webm,.mov"
+        aria-label="Choose videos or photos"
+        accept="video/*,.mp4,.webm,.mov,.mkv,.ts,.m4v,.mts,.m2ts,.ogv,image/jpeg,image/png,image/webp,image/avif"
         ref={picker}
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
@@ -201,8 +227,21 @@ function ReelCreator() {
             : "A clip has unsupported audio. Its original sound will be missing."}
         </p>
       )}
-      <div className={"rc-layout" + (drag ? " rc-drag" : "")}>
-        {open ? (
+      {!open ? (
+        <ReelStart
+          hi={hi}
+          reel={reel}
+          pending={pending}
+          change={setPending}
+          drag={drag}
+          choose={select}
+          demo={(id) => {
+            setTab("style");
+            void reel.load(null, false, { ...readBrief(""), template: id });
+          }}
+        />
+      ) : (
+        <div className={"rc-layout" + (drag ? " rc-drag" : "")}>
           <div className="rc-stage">
             <ReelPreview reel={reel} select={setShot} add={select} />
             <div className="rc-export">
@@ -262,136 +301,54 @@ function ReelCreator() {
               </p>
             )}
           </div>
-        ) : (
-          <TemplatePreview
-            reel={reel}
-            hi={hi}
-            onDemo={() => {
-              setTab("style");
-              void reel.load(null);
-            }}
-          />
-        )}
-        <fieldset disabled={!!busy} className="rc-panel">
-          {!open ? (
-            <div className="rc-intro">
-              <TemplateShelf reel={reel} hi={hi} />
-              <button onClick={select} className="rc-action">
-                <Upload />
-                {hi ? "वीडियो चुनें" : "Choose videos"}
+          <fieldset disabled={!!busy} className="rc-panel">
+            <div className="rc-tabs" role="group" aria-label={hi ? "टूल" : "Editing tools"}>
+              {tabs.map(([name, title, Icon]) => (
+                <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
+                  <Icon />
+                  {title}
+                </button>
+              ))}
+            </div>
+            {tab === "clips" && (
+              <Clips reel={reel} hi={hi} index={index} select={setShot} add={select} />
+            )}
+            {tab === "style" && <Look reel={reel} hi={hi} />}
+            {tab === "audio" && <Music reel={reel} hi={hi} />}
+            {tab === "text" && <ReelCaptions reel={reel} hi={hi} />}
+            <div className="rc-save">
+              <button
+                disabled={reel.transcribing || reel.saved}
+                onClick={() => {
+                  if (
+                    !draft ||
+                    confirm(
+                      hi
+                        ? "इस ब्राउज़र का पुराना ड्राफ़्ट बदलें?"
+                        : "Replace the saved draft in this browser?",
+                    )
+                  )
+                    void reel.save();
+                }}
+              >
+                <Save />
+                {reel.saved
+                  ? hi
+                    ? "सेव हो गया"
+                    : "Saved"
+                  : hi
+                    ? "ड्राफ़्ट सेव करें"
+                    : "Save draft"}
               </button>
               <small>
-                {hi ? "12 क्लिप तक · 90 सेकंड" : "Up to 12 clips · 90 seconds"} · MP4 · MOV · WebM
+                {hi
+                  ? "वीडियो और एडिट सिर्फ़ इस ब्राउज़र में सेव होंगे।"
+                  : "Saves media and edits in this browser only."}
               </small>
-              <div className="rc-auto">
-                <label className="rc-row">
-                  {hi ? "ऑटो सबटाइटल" : "Auto subtitles"}
-                  <input
-                    type="checkbox"
-                    checked={reel.auto}
-                    onChange={(e) => reel.setAuto(e.target.checked)}
-                  />
-                </label>
-                {reel.auto && (
-                  <>
-                    <LanguagePicker reel={reel} hi={hi} />
-                    <p>
-                      {hi
-                        ? `पहली बार करीब ${downloadSize} MB तक डाउनलोड होगा। हिन्दी कैप्शन रोमन लिपि में बनेंगे।`
-                        : `First download up to ~${downloadSize} MB for speech recognition. Hindi captions use Roman letters.`}
-                    </p>
-                  </>
-                )}
-                <label className="rc-row">
-                  {hi ? "अपलोड पर स्मार्ट कट" : "Smart cut on import"}
-                  <input
-                    type="checkbox"
-                    checked={reel.quick}
-                    onChange={(e) => reel.setQuick(e.target.checked)}
-                  />
-                </label>
-                {reel.quick && (
-                  <p>
-                    {hi
-                      ? "हर 4 बीट पर हाइलाइट काटें। पूरे वीडियो पर लौटने के लिए वापस दबाएँ।"
-                      : "Pick four-beat highlights automatically. Undo to return to the full selection."}
-                  </p>
-                )}
-              </div>
-              {draft && (
-                <div className="rc-inline rc-restore">
-                  <button onClick={reel.restore}>
-                    <FolderOpen />
-                    {hi ? "ड्राफ़्ट खोलें" : "Resume draft"}
-                  </button>
-                  <button
-                    aria-label="Delete draft"
-                    onClick={() => {
-                      if (
-                        confirm(
-                          hi
-                            ? "सेव किया हुआ ड्राफ़्ट हटाएँ?"
-                            : "Delete the draft from this browser?",
-                        )
-                      )
-                        void reel.erase();
-                    }}
-                  >
-                    <Trash2 />
-                  </button>
-                </div>
-              )}
             </div>
-          ) : (
-            <>
-              <div className="rc-tabs" role="group" aria-label={hi ? "टूल" : "Editing tools"}>
-                {tabs.map(([name, title, Icon]) => (
-                  <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
-                    <Icon />
-                    {title}
-                  </button>
-                ))}
-              </div>
-              {tab === "clips" && (
-                <Clips reel={reel} hi={hi} index={index} select={setShot} add={select} />
-              )}
-              {tab === "style" && <Look reel={reel} hi={hi} />}
-              {tab === "audio" && <Music reel={reel} hi={hi} />}
-              {tab === "text" && <ReelCaptions reel={reel} hi={hi} />}
-              <div className="rc-save">
-                <button
-                  disabled={reel.transcribing || reel.saved}
-                  onClick={() => {
-                    if (
-                      !draft ||
-                      confirm(
-                        hi
-                          ? "इस ब्राउज़र का पुराना ड्राफ़्ट बदलें?"
-                          : "Replace the saved draft in this browser?",
-                      )
-                    )
-                      void reel.save();
-                  }}
-                >
-                  <Save />
-                  {reel.saved
-                    ? hi
-                      ? "सेव हो गया"
-                      : "Saved"
-                    : hi
-                      ? "ड्राफ़्ट सेव करें"
-                      : "Save draft"}
-                </button>
-                <small>
-                  {hi
-                    ? "वीडियो और एडिट सिर्फ़ इस ब्राउज़र में सेव होंगे।"
-                    : "Saves media and edits in this browser only."}
-                </small>
-              </div>
-            </>
-          )}
-        </fieldset>
-      </div>
+          </fieldset>
+        </div>
+      )}
       {busy && (
         <div className="rc-busy" role="status">
           <LoaderCircle className="rc-spin" />

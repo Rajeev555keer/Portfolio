@@ -1,3 +1,5 @@
+import { isEditorial } from "./collection";
+import { editorialTitle } from "./editorial";
 import { bounce, out, smooth } from "./motion";
 import {
   arc,
@@ -79,6 +81,7 @@ function orbit(c: Pen, s: Stage, t: number) {
 export function motionTitle(c: Pen, s: Stage, captionY?: number) {
   const { label, id, closing, accent, ink, second, labelTime: t } = s;
   if (!label) return;
+  if (isEditorial(id)) return editorialTitle(c, id, s, captionY);
   const leave = closing ? 0 : smooth((t - 0.72) / 0.21);
   if (leave >= 1) return;
   const mic = id === "mic",

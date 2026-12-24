@@ -1,51 +1,132 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronRight, Layers3, Pause, Play, Volume2, VolumeX, Zap } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { Check, Layers3, Zap } from "lucide-react";
 import type { Reel } from "@/hooks/useReel";
-import { score, mix } from "@/lib/reel/audio";
 import { paint } from "@/lib/reel/paint";
-import { styles, beatAt, scriptCues } from "@/lib/reel/plan";
-import { motionLevels } from "@/lib/reel/motion";
+import { beatAt } from "@/lib/reel/plan";
+import { motionLevels, type MotionLevel } from "@/lib/reel/motion";
 import { sampleFor, templateIds, templates, type TemplateId } from "@/lib/reel/templates";
 
 type Props = { reel: Reel; hi: boolean };
 
-// The shelf uses the same caption renderer as the video. Only the selected
-// example needs a decoder, the remaining four just read small local posters.
-function Poster({ id }: { id: TemplateId }) {
+// Only an active on-screen preview needs a decoder. Static cards are
+// rendered with the same painter as downloaded frames, including the title.
+export function ReelArt({
+  id,
+  playing = false,
+  hi = false,
+  large = false,
+  level = "max",
+}: {
+  id: TemplateId;
+  playing?: boolean;
+  hi?: boolean;
+  large?: boolean;
+  level?: MotionLevel;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const template = templates[id];
+  const held = useRef<{ id: TemplateId; time: number } | null>(null);
   useEffect(() => {
+    const target = canvas.current!;
+    const ctx = target.getContext("2d", { alpha: false });
+    if (!ctx) return;
+    if (!playing && held.current?.id === id) return;
     const image = new Image();
-    let active = true;
-    const { options } = sampleFor(id, false);
-    function draw() {
-      const ctx = canvas.current?.getContext("2d");
-      if (!ctx || !active || !image.naturalWidth) return;
-      paint(
-        ctx,
-        image,
-        beatAt(0, options.style).bar * 0.42,
-        6,
-        { ...options, title: template.name },
-        [],
-      );
-    }
-    image.onload = draw;
+    const { options, cues } = sampleFor(id, hi);
+    const settings = { ...options, motionLevel: level, title: cues[0].text };
+    const { bar } = beatAt(0, settings.style);
+    const speech = cues.slice(1).map((cue, i) => ({
+      ...cue,
+      start: bar + (i * bar) / 2,
+      end: bar + ((i + 1) * bar) / 2,
+      words: cue.words.map((w) => bar + (i * bar) / 2 + ((w - cue.start) * bar) / 4),
+    }));
+    const movie = playing ? document.createElement("video") : null;
+    let active = true,
+      frame = 0,
+      last = -1;
+    const poster = () => {
+      if (active && image.naturalWidth && (!movie || movie.readyState < 2))
+        paint(ctx, image, bar * 0.42, bar * 2, settings, []);
+    };
+    image.onload = poster;
     image.src = template.poster;
-    void document.fonts.ready.then(draw);
+    void document.fonts.ready.then(poster);
+    function tick(ms: number) {
+      if (!active || !movie || !ctx) return;
+      if (ms - last > 1000 / 25 && movie.readyState >= 2) {
+        last = ms;
+        if (movie.currentTime >= 2 * bar) movie.currentTime = 0;
+        paint(ctx, movie, movie.currentTime, bar * 2, settings, speech);
+      }
+      frame = requestAnimationFrame(tick);
+    }
+    let observer: IntersectionObserver | undefined;
+    if (movie) {
+      movie.muted = true;
+      movie.playsInline = true;
+      movie.loop = true;
+      movie.src = template.film;
+      movie.currentTime = held.current?.id === id ? held.current.time : bar * 0.35;
+      observer = new IntersectionObserver(([entry]) => {
+        if (!active) return;
+        cancelAnimationFrame(frame);
+        if (!entry.isIntersecting) {
+          movie.pause();
+          return;
+        }
+        void movie.play().catch(poster);
+        frame = requestAnimationFrame(tick);
+      });
+      observer.observe(target);
+    }
     return () => {
       active = false;
+      observer?.disconnect();
       image.onload = null;
+      cancelAnimationFrame(frame);
+      if (movie) {
+        held.current = { id, time: movie.currentTime };
+        movie.pause();
+        movie.removeAttribute("src");
+        movie.load();
+      }
     };
-  }, [id, template]);
+  }, [id, hi, playing, level, template]);
   return (
     <canvas
       ref={canvas}
-      width="216"
-      height="384"
+      width={large ? 432 : 216}
+      height={large ? 768 : 384}
       style={{ backgroundImage: "url(" + template.poster + ")" }}
       aria-hidden="true"
     />
+  );
+}
+
+export function MotionPicker({ reel, hi }: Props) {
+  const editing = !!reel.clips.length;
+  return (
+    <div className="rc-motion-row">
+      <span>{hi ? "मोशन" : "Motion"}</span>
+      <div
+        className="rc-motion"
+        role="group"
+        aria-label={hi ? "मोशन की तीव्रता" : "Motion intensity"}
+      >
+        {motionLevels.map((level) => (
+          <button
+            key={level}
+            type="button"
+            aria-pressed={level === reel.level && (!editing || reel.options.motion)}
+            onClick={() => reel.changeLevel(level)}
+          >
+            {level === "max" && <Zap aria-hidden="true" />}
+            {level === "clean" ? "Clean" : level === "studio" ? "Studio" : "Max"}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -73,7 +154,9 @@ export function TemplateShelf({ reel, hi }: Props) {
             {hi ? "क्लासिक" : "Classic"}
           </button>
         ) : (
-          <small>{hi ? "5 स्टाइल" : "5 styles"}</small>
+          <small>
+            {templateIds.length} {hi ? "स्टाइल" : "styles"}
+          </small>
         )}
       </div>
       <div className="rc-templates" role="group" aria-label={hi ? "टेम्पलेट" : "Templates"}>
@@ -91,7 +174,7 @@ export function TemplateShelf({ reel, hi }: Props) {
               }}
             >
               <span className="rc-swatch">
-                <Poster id={id} />
+                <ReelArt id={id} hi={hi} />
                 {selected === id && (
                   <i>
                     <Check strokeWidth={3.5} />
@@ -107,28 +190,7 @@ export function TemplateShelf({ reel, hi }: Props) {
           );
         })}
       </div>
-      {active && (
-        <div className="rc-motion-row">
-          <span>{hi ? "मोशन" : "Motion"}</span>
-          <div
-            className="rc-motion"
-            role="group"
-            aria-label={hi ? "मोशन की तीव्रता" : "Motion intensity"}
-          >
-            {motionLevels.map((level) => (
-              <button
-                key={level}
-                type="button"
-                aria-pressed={level === reel.level && (!editing || reel.options.motion)}
-                onClick={() => reel.changeLevel(level)}
-              >
-                {level === "max" && <Zap aria-hidden="true" />}
-                {level === "clean" ? "Clean" : level === "studio" ? "Studio" : "Max"}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      {active && <MotionPicker reel={reel} hi={hi} />}
       {editing && active && (
         <>
           <div className="rc-row rc-tints">
@@ -155,194 +217,5 @@ export function TemplateShelf({ reel, hi }: Props) {
         </>
       )}
     </section>
-  );
-}
-
-// Reuse a single, muted video and a synthetic score. This preview never asks
-// for a microphone, never transcribes, and doesn't put sample text on uploads.
-export function TemplatePreview({ reel, hi, onDemo }: Props & { onDemo: () => void }) {
-  const id = reel.choice;
-  const template = templates[id];
-  const demo = useMemo(() => {
-    const sample = sampleFor(id, hi);
-    const options = { ...sample.options, motionLevel: reel.level, title: templates[id].name };
-    const { bar } = beatAt(0, options.style);
-    const length = bar * 2;
-    const cues = scriptCues(
-      sample.cues
-        .slice(0, 2)
-        .map((c) => c.text)
-        .join("\n"),
-      [],
-      bar,
-    ).map((c) => ({
-      ...c,
-      start: c.start + bar,
-      end: c.end + bar,
-      words: c.words.map((w) => w + bar),
-    }));
-    return { options, cues, length };
-  }, [id, hi, reel.level]);
-  const { style } = demo.options;
-  const video = useRef<HTMLVideoElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const poster = useRef<HTMLImageElement>(null);
-  const sound = useRef<AudioContext | null>(null);
-  const clock = useRef(0);
-  const [playing, setPlaying] = useState(false);
-  const [audible, setAudible] = useState(false);
-  const [audioError, setAudioError] = useState(false);
-  const running = playing && !reel.busy;
-
-  useEffect(() => {
-    clock.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      ? demo.length * 0.2
-      : 0;
-    if (video.current?.readyState) video.current.currentTime = 0;
-  }, [demo]);
-
-  useEffect(() => {
-    setPlaying(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    const pause = () => {
-      if (document.hidden) setPlaying(false);
-    };
-    document.addEventListener("visibilitychange", pause);
-    return () => {
-      document.removeEventListener("visibilitychange", pause);
-      void sound.current?.close();
-      sound.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    const media = video.current!,
-      still = poster.current!;
-    const ctx = canvas.current!.getContext("2d", { alpha: false });
-    if (!ctx) return;
-    const context = sound.current;
-    let node: AudioBufferSourceNode | undefined;
-    if (running && audible && context) {
-      const track = score(style, demo.length, undefined, 0, demo.options);
-      node = context.createBufferSource();
-      node.buffer = mix(null, track, { ...demo.options, music: 54 });
-      node.loop = true;
-      node.connect(context.destination);
-      node.start(0, clock.current);
-    }
-    const start = performance.now() / 1000 - clock.current;
-    let request = 0,
-      last = -1,
-      active = true;
-    function draw() {
-      if (!ctx || !active) return;
-      const t = clock.current;
-      if (media.readyState >= 2) paint(ctx, media, t, demo.length, demo.options, demo.cues);
-      else if (still.naturalWidth) paint(ctx, still, t, demo.length, demo.options, demo.cues);
-    }
-    function tick(ms: number) {
-      if (!active) return;
-      if (ms - last > 1000 / 24) {
-        last = ms;
-        const now = Math.max(0, ms / 1000 - start) % demo.length;
-        if (now < clock.current && media.readyState >= 2) media.currentTime = 0;
-        clock.current = now;
-        draw();
-      }
-      request = requestAnimationFrame(tick);
-    }
-    still.addEventListener("load", draw);
-    media.addEventListener("loadeddata", draw);
-    void document.fonts.ready.then(draw);
-    draw();
-    if (running) {
-      void media.play().catch(() => {
-        /* Continue showing animated captions on the poster. */
-      });
-      request = requestAnimationFrame(tick);
-    }
-    return () => {
-      active = false;
-      cancelAnimationFrame(request);
-      media.pause();
-      node?.stop();
-      node?.disconnect();
-      media.removeEventListener("loadeddata", draw);
-      still.removeEventListener("load", draw);
-    };
-  }, [running, audible, style, demo]);
-
-  async function toggleMusic() {
-    if (audible) {
-      setAudible(false);
-      return;
-    }
-    try {
-      const ctx = (sound.current ??= new AudioContext());
-      await ctx.resume();
-      setPlaying(true);
-      setAudible(true);
-    } catch {
-      setAudioError(true);
-    }
-  }
-  return (
-    <div className="rc-cover">
-      <img key={template.poster} className="rc-blur" ref={poster} alt="" src={template.poster} />
-      <video
-        key={template.film}
-        ref={video}
-        muted
-        playsInline
-        loop
-        preload="metadata"
-        aria-hidden="true"
-        src={template.film}
-      />
-      <canvas
-        ref={canvas}
-        width={432}
-        height={768}
-        aria-label={template.name + (hi ? " प्रीव्यू" : " preview")}
-      />
-      <div className="rc-sample-info">
-        <div className="rc-sample-name">
-          <small>
-            {hi ? template.useHi : template.use} <span>{styles[style].bpm} BPM</span>
-          </small>
-          <strong>{template.name}</strong>
-        </div>
-        <div className="rc-sample-controls">
-          <button
-            type="button"
-            disabled={!!reel.busy}
-            aria-label={
-              playing
-                ? hi
-                  ? "प्रीव्यू रोकें"
-                  : "Pause preview"
-                : hi
-                  ? "प्रीव्यू चलाएँ"
-                  : "Play preview"
-            }
-            onClick={() => setPlaying(!playing)}
-          >
-            {playing ? <Pause /> : <Play />}
-          </button>
-          <button
-            type="button"
-            disabled={!!reel.busy || audioError}
-            aria-pressed={audible}
-            aria-label={hi ? "म्यूज़िक सुनें" : "Preview music"}
-            onClick={toggleMusic}
-          >
-            {audible ? <Volume2 /> : <VolumeX />}
-          </button>
-        </div>
-        {audioError && <small>{hi ? "म्यूज़िक उपलब्ध नहीं है" : "Audio unavailable"}</small>}
-        <button className="rc-demo" disabled={!!reel.busy} onClick={onDemo} aria-label="Try demo">
-          {hi ? "डेमो आज़माएँ" : "Try demo"} <ChevronRight />
-        </button>
-      </div>
-    </div>
   );
 }

@@ -4,7 +4,7 @@ import { bufferFor, type Stage } from "./motionGraphics";
 import { drawScene } from "./motionScenes";
 import { motionTitle } from "./motionTitles";
 import { templates } from "./templates";
-import { beatAt, clamp, styles, type Cue, type Options } from "./plan";
+import { beatAt, clamp, framing, styles, type Cue, type Options } from "./plan";
 
 type Pen = CanvasRenderingContext2D;
 type Image = HTMLVideoElement | HTMLCanvasElement | OffscreenCanvas | HTMLImageElement;
@@ -35,6 +35,7 @@ function gradient(ctx: Pen, options: Options, x: number, w: number) {
   return color;
 }
 
+const mattes = new WeakMap<Pen, HTMLCanvasElement>();
 function backdrop(
   ctx: Pen,
   image: Image,
@@ -64,7 +65,7 @@ function backdrop(
           : 1;
   const zoom =
     1 +
-    (fade ? 0 : energy * hit * (push ? 0.4 : 0.18)) +
+    (fade || fit ? 0 : energy * hit * (push ? 0.4 : 0.18)) +
     (options.motion && !fit ? (energy * (0.035 * local)) / bar : 0);
   const width = w * scale * zoom,
     height = h * scale * zoom;
@@ -72,13 +73,25 @@ function backdrop(
   const x = (W - width) * anchor,
     y = (H - height) * anchor;
   if (fit) {
-    const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, "#0e101e");
-    bg.addColorStop(0.65, styles[options.style].accent);
-    bg.addColorStop(1, "#141322");
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "#0b1021cc";
+    // A small, soft backdrop mirrors the current movie without running a
+    // full-frame blur on every 1080p output frame.
+    let matte = mattes.get(ctx);
+    if (!matte) {
+      matte = document.createElement("canvas");
+      matte.width = 32;
+      matte.height = 32;
+      mattes.set(ctx, matte);
+    }
+    const b = matte.getContext("2d");
+    if (b) {
+      const cover = Math.max(32 / w, 32 / h);
+      b.drawImage(image, (32 - w * cover) / 2, (32 - h * cover) / 2, w * cover, h * cover);
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(matte, 0, 0, W, H);
+      ctx.restore();
+    }
+    ctx.fillStyle = "#080a19a3";
     ctx.fillRect(0, 0, W, H);
   }
   ctx.save();
@@ -89,7 +102,7 @@ function backdrop(
       mono: "grayscale(1) contrast(1.15)",
     }[options.look];
   ctx.drawImage(image, x, y, width, height);
-  if (hit && !push && !fade) {
+  if (hit && !fit && !push && !fade) {
     const pos = W * (0.5 + distance / 0.2);
     ctx.save();
     ctx.beginPath();
@@ -382,7 +395,18 @@ export function paint(
   cut?: number,
 ) {
   const [W, H] =
-    options.format === "9:16" ? [720, 1280] : options.format === "1:1" ? [1024, 1024] : [1600, 900];
+    options.format === "9:16"
+      ? [720, 1280]
+      : options.format === "4:5"
+        ? [864, 1080]
+        : options.format === "1:1"
+          ? [1024, 1024]
+          : [1600, 900];
+  if (options.fit === "auto") {
+    const aspect =
+      "videoWidth" in image ? image.videoWidth / image.videoHeight : image.width / image.height;
+    options = { ...options, fit: framing("auto", aspect, W / H) };
+  }
   ctx.save();
   ctx.scale(ctx.canvas.width / W, ctx.canvas.height / H);
   let stage: Stage | undefined;

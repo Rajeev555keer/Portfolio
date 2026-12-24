@@ -1,0 +1,796 @@
+/* Keep the full-width style browser isolated from the editor and store. */
+:root[data-standalone] #main.app-main:has(> .rc-start) {
+  max-width: none;
+  padding: 0;
+}
+#main .rc-start {
+  padding: 0;
+  margin: 0;
+  max-width: none;
+}
+#main .rc-start .rc-warning {
+  position: sticky;
+  top: 0;
+  z-index: 23;
+  margin: 0;
+  border-radius: 0;
+}
+.rs {
+  --sheet: #fff;
+  --text: #202022;
+  --muted: #55555a;
+  --soft: #f1f6f8;
+  --pop: #cef5ff;
+  --rule: #121b2621;
+  --hot: #ffb262;
+  --cold: #86e1fc;
+  --veil: #ffffff85;
+  --radius: clamp(1rem, 1.6vw, 1.55rem);
+  isolation: isolate;
+  position: relative;
+  color: var(--text);
+  background:
+    radial-gradient(ellipse 67% 30rem at 0 0, var(--hot), transparent 93%),
+    radial-gradient(ellipse 66% 34rem at 100% 0, var(--cold), transparent 90%), var(--sheet);
+  font-family: "RK Inter", system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.4;
+  padding-top: calc(env(safe-area-inset-top) + clamp(0.75rem, 1.9vw, 1.65rem));
+  text-align: center;
+}
+[data-app-theme="dark"] .rs {
+  --sheet: #101115;
+  --soft: #1b1f24;
+  --text: #fcfbf8;
+  --muted: #c2c6ca;
+  --rule: #ffffff2e;
+  --pop: #164451;
+  --hot: #663827;
+  --cold: #104866;
+  --veil: #191b204f;
+}
+.rs::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.13;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='148' height='148'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.83' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath d='M0 0h148v148H0z' filter='url(%23s)' opacity='.7'/%3E%3C/svg%3E");
+}
+#main .rs button,
+#main .rs .rs-brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.6rem;
+  font-size: 0.86rem;
+  font-weight: 550;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  padding: 0.46rem 0.72rem;
+  color: inherit;
+  border: none;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  border-radius: 0.7rem;
+}
+#main .rs :is(button, .rs-brand):focus-visible {
+  outline: 3px solid #3278ef;
+  outline-offset: 3px;
+}
+#main .rs button:is(:hover, :focus-visible) {
+  background: var(--rule);
+}
+#main .rs .rs-primary,
+#main .rs .rs-alt {
+  background: var(--text);
+  color: var(--sheet);
+  min-height: 2.95rem;
+  padding: 0.8rem 1.32rem;
+  font-size: 0.94rem;
+  font-weight: 580;
+  border-radius: 0.85rem;
+  gap: 0.76rem;
+}
+#main .rs .rs-alt {
+  background: var(--sheet);
+  color: var(--text);
+  border: 1px solid var(--rule);
+}
+#main .rs :is(.rs-alt, .rs-primary):hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0.4rem 1.1rem #172e431f;
+}
+#main .rs .rs-nav-cta {
+  border: 1px solid currentColor;
+  min-height: 2.2rem;
+  font-size: 0.79rem;
+}
+.rs nav {
+  position: sticky;
+  top: max(0.6rem, env(safe-area-inset-top));
+  z-index: 20;
+  width: min(96%, 88rem);
+  min-height: 3.25rem;
+  padding: 0.28rem 0.54rem;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  background: var(--veil);
+  border: 1px solid #ffffffa3;
+  border-radius: 1.33rem;
+  box-shadow: 0 0.2rem 1.4rem #4324160b;
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+.rs nav > :last-child {
+  justify-self: end;
+}
+#main .rs .rs-brand {
+  justify-self: start;
+  padding-inline: 0.56rem;
+  font-size: 1.22rem;
+  font-weight: 780;
+  letter-spacing: -0.052em;
+}
+#main .rs .rs-brand svg:nth-child(2) {
+  width: 1.3rem;
+  height: 1.3rem;
+}
+#main .rs nav div button {
+  font-size: 0.81rem;
+  font-weight: 500;
+  min-height: 2.25rem;
+}
+.rs section {
+  margin-inline: auto;
+  scroll-margin-top: 6rem;
+}
+#main .rs :is(h1, h2) {
+  display: block;
+  margin: 0 auto;
+  letter-spacing: -0.052em;
+  line-height: 1.01;
+  font-family: Georgia, "Times New Roman", "Noto Serif Devanagari", serif;
+  font-size: clamp(2.25rem, 4.5vw, 4.25rem);
+  font-weight: 700;
+  color: var(--text);
+  text-wrap: balance;
+}
+#main .rs h2 {
+  font-size: clamp(2rem, 3.55vw, 3.15rem);
+  line-height: 1.11;
+}
+#main .rs h1 em {
+  font-weight: 600;
+}
+#main .rs h1 em:after {
+  content: "";
+  display: inline-block;
+  width: 0.045em;
+  height: 0.86em;
+  transform: translate(0.08em, 0.07em);
+  background: #12bfef;
+}
+#main .rs :is(p, small) {
+  color: var(--muted);
+  font-size: 0.96rem;
+  line-height: 1.54;
+  letter-spacing: -0.015em;
+}
+#main .rs small {
+  font-size: 0.77rem;
+}
+.rs-hero {
+  padding: clamp(2rem, 3.3vw, 3.25rem) 0 1rem;
+  overflow: hidden;
+}
+#main .rs-hero p {
+  font-size: clamp(1rem, 1.32vw, 1.17rem);
+  max-width: 27rem;
+  margin: 1.1rem auto 1.3rem;
+  padding: 0 1rem;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.rs-actions {
+  display: flex;
+  gap: 0.55rem;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 0 0.5rem;
+  margin-bottom: 0.35rem;
+}
+.rs-fan {
+  --cw: clamp(9.8rem, 16.4vw, 15rem);
+  position: relative;
+  height: calc(var(--cw) * 2.06);
+  margin-top: 1.7rem;
+}
+#main .rs .rs-card {
+  position: absolute;
+  top: 0;
+  left: calc(50% - var(--cw) / 2);
+  display: block;
+  width: var(--cw);
+  aspect-ratio: 9/16;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius);
+  box-shadow: 0 1.1rem 2.4rem #16141722;
+  transform: translate(calc(var(--x) * 1%), calc(var(--y) * 1%)) rotate(calc(var(--angle) * 1deg))
+    scale(var(--scale, 0.9));
+  transition: transform 0.3s ease;
+  cursor: zoom-in;
+}
+.rs-card-0 {
+  --x: -280;
+  --y: 15;
+  --angle: -10;
+  --scale: 0.78;
+}
+.rs-card-1 {
+  --x: -190;
+  --y: 9;
+  --angle: -6;
+}
+.rs-card-2 {
+  --x: -97;
+  --y: 11;
+  --angle: -4;
+  --scale: 0.88;
+}
+.rs-card-3 {
+  --x: 0;
+  --y: 0;
+  --angle: 0;
+  --scale: 1;
+  z-index: 3;
+}
+.rs-card-4 {
+  --x: 97;
+  --y: 11;
+  --angle: 4;
+  --scale: 0.88;
+}
+.rs-card-5 {
+  --x: 190;
+  --y: 9;
+  --angle: 6;
+}
+.rs-card-6 {
+  --x: 280;
+  --y: 15;
+  --angle: 10;
+  --scale: 0.78;
+}
+#main .rs .rs-card:hover {
+  transform: translate(calc(var(--x) * 1%), calc(var(--y) * 1% - 0.6rem))
+    rotate(calc(var(--angle) * 0.6deg)) scale(var(--scale, 0.9));
+  z-index: 5;
+}
+.rs canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 9/16;
+  object-fit: cover;
+  background-position: center;
+  background-size: cover;
+}
+#main .rs :is(.rs-toggle, .rs-suggestion) {
+  position: absolute;
+  z-index: 6;
+  background: var(--sheet);
+  color: var(--text);
+  border: 1px solid var(--rule);
+  box-shadow: 0 4px 14px #23162917;
+}
+#main .rs .rs-toggle {
+  right: 5vw;
+  top: 1rem;
+  min-height: 2.45rem;
+  width: 2.45rem;
+  padding: 0.32rem;
+}
+#main .rs .rs-suggestion {
+  bottom: 0.85rem;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 1.1rem;
+  min-width: max-content;
+  gap: 0.88rem;
+  min-height: 3.6rem;
+  padding-inline: 1.25rem;
+  border-color: #95dcef;
+}
+#main .rs .rs-suggestion svg:first-child {
+  color: #188db7;
+}
+.rs-composer {
+  width: min(92%, 72rem);
+  margin-block: 3.8rem 5.3rem;
+  border-radius: 2.2rem;
+  padding: clamp(1.5rem, 4vw, 3.3rem) 1rem;
+  background: radial-gradient(ellipse at center, var(--pop), transparent 68%), var(--soft);
+}
+.rs-composer h2 label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  border-bottom: 2px solid #6ed4eb;
+}
+#main .rs-composer h2 select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.rs-composer h2 label:focus-within {
+  outline: 2px solid #188db7;
+}
+.rs-box,
+.rs-settings {
+  margin: auto;
+  width: min(100%, 40rem);
+  min-width: 0;
+}
+.rs-box {
+  margin-block: 2rem 0.8rem;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 1.26rem;
+  box-shadow: 0 1rem 4rem #20356014;
+  padding: 0.48rem;
+  text-align: left;
+}
+#main .rs button.rs-import,
+.rs-queue {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  background: var(--soft);
+  border: 1px dashed var(--rule);
+  border-radius: 0.91rem;
+  gap: 0.4rem;
+  min-height: 12.5rem;
+  padding: 1.1rem;
+}
+#main .rs button.rs-import:hover,
+.rs-composer.rs-drop .rs-box {
+  border-color: #2692b7;
+  background: var(--pop);
+}
+.rs-import > span {
+  position: relative;
+  display: block;
+  width: 4.5rem;
+  height: 4.6rem;
+  margin-bottom: 0.6rem;
+}
+.rs-import canvas,
+.rs-import i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2.6rem;
+  aspect-ratio: 9/16;
+  transform: rotate(-9deg);
+  border-radius: 0.45rem;
+  box-shadow: 0 4px 10px #1112;
+}
+.rs-import i {
+  display: grid;
+  place-items: center;
+  left: 1.8rem;
+  background: var(--sheet);
+  transform: rotate(7deg);
+}
+.rs-queue {
+  overflow: auto;
+  max-height: 13rem;
+  min-height: 5rem;
+}
+.rs-queue > div,
+.rs-row,
+.rs-foot,
+.rs-foot span,
+.rs-tags {
+  display: flex;
+  align-items: center;
+  gap: 0.46rem;
+}
+.rs-queue > div span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  font-size: 0.84rem;
+}
+#main .rs .rs-box textarea {
+  display: block;
+  padding: 1rem 0.6rem;
+  box-shadow: none;
+  background: none;
+  border: 0;
+  resize: vertical;
+  color: var(--text);
+  font-size: 0.9rem;
+  min-height: 5rem;
+  max-height: 12rem;
+  line-height: 1.5;
+}
+#main .rs .rs-box textarea::placeholder {
+  color: var(--muted);
+}
+.rs-tags {
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0 0.55rem 0.66rem;
+  font-size: 0.74rem;
+}
+.rs-tags span {
+  padding: 0.26rem 0.46rem;
+  background: var(--soft);
+  border-radius: 0.5rem;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+#main .rs .rs-tags button {
+  min-height: 1.7rem;
+  padding: 0 0.2rem;
+}
+.rs-row {
+  justify-content: space-between;
+}
+#main .rs .rs-row button {
+  min-height: 2.4rem;
+  font-size: 0.8rem;
+  padding: 0.56rem 0.82rem;
+}
+#main .rs .rs-row .rs-picked {
+  margin-right: auto;
+  background: var(--pop);
+  border-radius: 2rem;
+  min-width: 0;
+}
+#main .rs .rs-picked svg {
+  width: 0.72rem;
+  height: 0.72rem;
+}
+#main .rs .rs-row .rs-primary {
+  white-space: nowrap;
+}
+.rs-settings {
+  display: grid;
+  gap: 0.45rem;
+  text-align: left;
+}
+.rs-settings details {
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 0.2rem;
+}
+.rs-settings details[open] {
+  padding-bottom: 0.86rem;
+}
+#main .rs .rs-settings summary {
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.rs-settings summary svg {
+  margin-left: auto;
+}
+#main .rs .rs-settings p {
+  font-size: 0.8rem;
+}
+.rs-examples {
+  display: flex;
+  gap: 0.36rem;
+  flex-wrap: wrap;
+  margin-block: 0.5rem 0.85rem;
+}
+#main .rs .rs-examples button {
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  min-height: 1.96rem;
+  font-size: 0.74rem;
+}
+.rs-foot {
+  justify-content: space-between;
+  font-size: 0.8rem;
+}
+.rs-foot span {
+  color: var(--muted);
+}
+#main .rs .rs-foot button {
+  padding: 0.34rem;
+  font-size: 0.8rem;
+}
+.rs-gallery,
+.rs-guide {
+  width: min(91%, 67rem);
+  padding: 1.4rem 0;
+}
+#main .rs-gallery p,
+.rs-free p {
+  margin: 0.82rem auto 1.5rem;
+}
+#main .rs-gallery input {
+  font-size: 0.88rem;
+  background: var(--soft);
+  border: 1px solid var(--rule);
+  color: var(--text);
+  width: min(23rem, 94%);
+  padding: 0.76rem 1.15rem;
+  margin-bottom: 2rem;
+  border-radius: 2rem;
+}
+.rs-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.55rem 1rem;
+  text-align: left;
+}
+.rs-grid article {
+  min-width: 0;
+}
+#main .rs .rs-poster,
+#main .rs .rs-movie {
+  display: block;
+  width: 100%;
+  padding: 0;
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  min-height: 0;
+}
+.rs-poster i,
+.rs-movie i {
+  position: absolute;
+  left: 0.8rem;
+  bottom: 0.8rem;
+  background: var(--sheet);
+  display: grid;
+  place-items: center;
+  border-radius: 0.72rem;
+  width: 2.1rem;
+  height: 2.1rem;
+}
+#main .rs .rs-poster i svg {
+  width: 0.86rem;
+  height: 0.86rem;
+}
+.rs-poster canvas {
+  transition: transform 0.32s ease;
+}
+.rs-poster:hover canvas {
+  transform: scale(1.045);
+}
+.rs-grid article > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+}
+.rs-grid strong {
+  font-size: 1.08rem;
+  letter-spacing: -0.045em;
+  font-weight: 650;
+}
+#main .rs-grid article > div button {
+  gap: 0.25rem;
+  padding: 0.25rem 0 0.25rem 0.3rem;
+  min-height: 2.75rem;
+  font-size: 0.8rem;
+}
+#main .rs-grid article > div svg {
+  width: 0.9rem;
+}
+.rs-grid small {
+  display: block;
+  margin-top: -0.32rem;
+}
+.rs-guide {
+  text-align: left;
+  margin-top: 3rem;
+}
+#main .rs-guide h2 {
+  margin-bottom: 1.65rem;
+}
+.rs-guide details {
+  border-top: 1px solid var(--rule);
+}
+#main .rs-guide summary {
+  justify-content: space-between;
+  padding: 1.24rem 0.1rem;
+}
+.rs-guide details[open] summary svg {
+  transform: rotate(45deg);
+}
+.rs-guide details p {
+  padding: 0 1rem 1.5rem 0;
+  max-width: 47rem;
+}
+.rs-free {
+  padding: 4rem 1rem calc(6rem + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(ellipse at 0 140%, var(--hot), transparent 62%),
+    radial-gradient(ellipse at 100% 145%, var(--cold), transparent 64%);
+}
+body:has(.rs dialog[open]) {
+  overflow: hidden;
+}
+.rs dialog {
+  margin: auto;
+  background: var(--sheet);
+  color: var(--text);
+  border: 1px solid var(--rule);
+  border-radius: 1.75rem;
+  padding: 0.8rem;
+  max-height: 95dvh;
+  width: min(94vw, 25rem);
+}
+.rs dialog::backdrop {
+  background: #101020ad;
+  backdrop-filter: blur(12px);
+}
+.rs-modal {
+  display: grid;
+  gap: 0.48rem;
+}
+.rs-modal strong {
+  font-size: 1.1rem;
+  margin-left: 0.6rem;
+  letter-spacing: -0.04em;
+}
+#main .rs .rs-movie {
+  width: min(100%, 38dvh);
+  margin-inline: auto;
+}
+@media (max-width: 840px) {
+  .rs-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .rs nav div button:first-child {
+    display: none !important;
+  }
+  .rs-fan {
+    --cw: clamp(9.5rem, 23vw, 12rem);
+  }
+}
+@media (max-width: 620px) {
+  .rs {
+    background:
+      radial-gradient(ellipse 88% 21rem at -5% 0, var(--hot), transparent 92%),
+      radial-gradient(ellipse 74% 20rem at 104% 0, var(--cold), transparent 95%), var(--sheet);
+  }
+  .rs nav {
+    display: flex;
+    justify-content: space-between;
+    width: 94%;
+    min-height: 3rem;
+    padding: 0.25rem 0.44rem;
+  }
+  .rs nav div {
+    display: none;
+  }
+  #main .rs .rs-brand {
+    font-size: 1.04rem;
+    padding-inline: 0.23rem;
+  }
+  #main .rs h1 {
+    font-size: clamp(2.05rem, 9.7vw, 3.5rem);
+  }
+  #main .rs-hero p {
+    max-width: 22rem;
+    font-size: 0.95rem;
+    margin: 0.88rem auto 1.1rem;
+  }
+  #main .rs :is(.rs-primary, .rs-alt) {
+    font-size: 0.81rem;
+    padding: 0.77rem 0.9rem;
+    min-height: 2.75rem;
+    gap: 0.42rem;
+  }
+  .rs-fan {
+    --cw: clamp(9rem, 41vw, 12.5rem);
+    margin-top: 1.35rem;
+  }
+  #main .rs .rs-toggle {
+    top: 0;
+    right: 1rem;
+    width: 2.1rem;
+    min-height: 2.1rem;
+  }
+  #main .rs .rs-suggestion {
+    font-size: 0.77rem;
+    min-height: 2.75rem;
+    bottom: 0.36rem;
+    gap: 0.52rem;
+    padding-inline: 0.8rem;
+  }
+  .rs-composer {
+    margin-block: 1.8rem 3.4rem;
+    width: 96%;
+    border-radius: 1.6rem;
+    padding: 1.6rem 0.65rem;
+  }
+  .rs-box {
+    margin-top: 1.2rem;
+  }
+  .rs-row {
+    gap: 0.18rem;
+  }
+  #main .rs .rs-row button {
+    font-size: 0.74rem;
+    padding: 0.57rem 0.48rem;
+    gap: 0.32rem;
+  }
+  #main .rs .rs-row button:first-child {
+    padding-inline: 0.3rem;
+  }
+  #main .rs .rs-box textarea {
+    font-size: 1rem;
+  }
+  .rs-settings {
+    padding: 0 0.3rem;
+  }
+  .rs-foot,
+  .rs-foot span {
+    gap: 0.24rem;
+    font-size: 0.7rem;
+  }
+  #main .rs .rs-foot button {
+    font-size: 0.72rem;
+  }
+  #main .rs small {
+    font-size: 0.72rem;
+  }
+  .rs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.2rem 0.7rem;
+  }
+  .rs-grid strong {
+    font-size: 0.91rem;
+  }
+  .rs-poster i {
+    left: 0.55rem;
+    bottom: 0.55rem;
+    width: 1.85rem;
+    height: 1.85rem;
+  }
+  #main .rs-grid article > div button {
+    font-size: 0.72rem;
+    gap: 0.1rem;
+    white-space: nowrap;
+  }
+  #main .rs-guide summary {
+    font-size: 0.95rem;
+  }
+  .rs-guide {
+    margin-top: 1.2rem;
+  }
+}
+@media (max-width: 370px) {
+  .rs-grid strong {
+    font-size: 0.81rem;
+  }
+  #main .rs-grid article > div button svg,
+  #main .rs .rs-picked svg {
+    display: none;
+  }
+  #main .rs .rs-row button {
+    font-size: 0.7rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rs * {
+    transition: none !important;
+  }
+}

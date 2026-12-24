@@ -1,3 +1,5 @@
+import { isEditorial } from "./collection";
+import { editorialCaption, editorialTitle } from "./editorial";
 import { beatAt, clamp, type Cue, type Options } from "./plan";
 import { captionRows, templates, type TemplateId } from "./templates";
 import { bounce as springIn, out } from "./motion";
@@ -416,7 +418,7 @@ export function paintTemplate(
   const visual = { id, accent: options.accent ?? template.accent, secondary: template.end };
   const y = options.captionY / 100;
   if (options.motion && !stage) {
-    accents(ctx, W, H, t, duration, options, visual);
+    if (!isEditorial(id)) accents(ctx, W, H, t, duration, options, visual);
     const { bar } = beatAt(t, options.style, options);
     const introEnd = Math.min(bar, duration * (options.outro.trim() ? 0.53 : 1));
     const outroStart = Math.max(options.title.trim() ? introEnd : 0, duration - bar, duration / 2);
@@ -425,17 +427,37 @@ export function paintTemplate(
     if (title) {
       const start = closing ? outroStart : 0,
         end = closing ? duration : introEnd;
-      ctx.save();
-      ctx.translate(W / 2, H * (cue ? (y < 0.55 ? 0.77 : 0.32) : 0.49));
-      ctx.globalAlpha = closing ? 1 : ease((end - t) / 0.28);
-      label(ctx, visual, title, t - start, closing);
-      ctx.restore();
+      if (isEditorial(id)) {
+        editorialTitle(
+          ctx,
+          id,
+          {
+            label: title,
+            labelTime: (t - start) / Math.max(0.001, end - start),
+            closing,
+            accent: visual.accent,
+            second: visual.secondary,
+            width: W,
+            height: H,
+            kick: 0,
+            spoken: undefined,
+          },
+          cue ? y : undefined,
+        );
+      } else {
+        ctx.save();
+        ctx.translate(W / 2, H * (cue ? (y < 0.55 ? 0.77 : 0.32) : 0.49));
+        ctx.globalAlpha = closing ? 1 : ease((end - t) / 0.28);
+        label(ctx, visual, title, t - start, closing);
+        ctx.restore();
+      }
     }
   }
   if (cue && options.captionStyle === "template") {
     ctx.save();
     ctx.translate(W / 2, H * y);
-    drawCaption(ctx, cue, t, visual, stage);
+    if (isEditorial(id)) editorialCaption(ctx, id, cue, t, visual.accent);
+    else drawCaption(ctx, cue, t, visual, stage);
     ctx.restore();
   }
 }

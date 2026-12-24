@@ -9,6 +9,7 @@ import {
   WEBM,
   QTFF,
   MATROSKA,
+  MPEG_TS,
   BlobSource,
   Input,
   AudioBufferSink,
@@ -38,11 +39,12 @@ export type Clip = {
   audioBase: number;
   thumb: string;
   focus: number;
+  photo?: boolean;
 };
 const inputFor = (file: File) =>
   new Input({
     source: new BlobSource(file),
-    formats: [MP4, QTFF, WEBM, MATROSKA],
+    formats: [MP4, QTFF, WEBM, MATROSKA, MPEG_TS, OGG],
   });
 
 // Read only the chosen time window. Respect audio offsets, gaps and file sample rate.
@@ -84,12 +86,48 @@ async function readAudio(
   return ctx.startRendering();
 }
 
+export const isPhoto = (file: File) =>
+  /^image\/(jpeg|png|webp|avif)$/i.test(file.type) || /\.(jpe?g|png|webp|avif)$/i.test(file.name);
+
+async function photoFrame(file: File, height: number, signal: AbortSignal) {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  try {
+    signal.throwIfAborted();
+    const scale = Math.min(1, height / bitmap.height, 4096 / bitmap.width);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) throw Error("No canvas");
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  } finally {
+    bitmap.close();
+  }
+}
+
 export async function openClip(
   file: File,
   signal: AbortSignal,
   from = 0,
   seconds = MAX_SECONDS,
 ): Promise<Clip> {
+  if (isPhoto(file)) {
+    const frame = await photoFrame(file, 150, signal);
+    const start = clamp(from, 0, MAX_SECONDS - 0.2);
+    return {
+      file,
+      start,
+      duration: clamp(seconds, 0.2, MAX_SECONDS - start),
+      total: MAX_SECONDS,
+      thumb: frame.toDataURL("image/jpeg", 0.75),
+      photo: true,
+      focus: 50,
+      audioBase: start,
+      audio: null,
+      audioUnavailable: false,
+    };
+  }
   const input = inputFor(file);
   try {
     const video = await input.getPrimaryVideoTrack();
@@ -168,6 +206,7 @@ async function poster(track: InputVideoTrack, at: number) {
 // Rank evenly spaced frames by detail, useful exposure and change from the last
 // sample. Limit the readback to 48 × 30 pixels, regardless of camera resolution.
 export async function inspectClip(clip: Clip, signal: AbortSignal) {
+  if (clip.photo) return [{ time: clip.duration / 2, value: 1 }];
   const input = inputFor(clip.file);
   const probe = document.createElement("canvas");
   probe.width = 48;
@@ -225,13 +264,30 @@ export async function* reelFrames(
     const begin = offset;
     offset = end;
     if (from >= end - 1e-8) continue;
+    const count = still ? 1 : Math.ceil((end - from) * FPS - 1e-7) - i;
+    const next = (canvas: HTMLCanvasElement | OffscreenCanvas) => {
+      const t = from + i++ / FPS;
+      const fromCut = index > 0 ? t - begin : Infinity;
+      const toCut = index + 1 < clips.length ? end - t : Infinity;
+      const cut =
+        Math.min(fromCut, toCut) < 0.3 ? (fromCut <= toCut ? fromCut : -toCut) : undefined;
+      return { canvas, t, focus: clip.focus, cut };
+    };
+    if (clip.photo) {
+      const frame = await photoFrame(clip.file, height, signal);
+      for (let n = 0; n < count; n++) {
+        signal.throwIfAborted();
+        yield next(frame);
+      }
+      if (still) return;
+      continue;
+    }
     const input = inputFor(clip.file);
     try {
       signal.throwIfAborted();
       const track = await input.getPrimaryVideoTrack();
       if (!track) throw Error("Missing track");
       const first = (await track.getFirstTimestamp()) + clip.start;
-      const count = still ? 1 : Math.ceil((end - from) * FPS - 1e-7) - i;
       const times = Array.from(
         { length: count },
         (_, n) => first + Math.max(0, from + (n + i) / FPS - begin),
@@ -243,12 +299,7 @@ export async function* reelFrames(
       for await (const frame of sink.canvasesAtTimestamps(times)) {
         signal.throwIfAborted();
         if (!frame) throw Error("Missing frame");
-        const t = from + i++ / FPS;
-        const fromCut = index > 0 ? t - begin : Infinity;
-        const toCut = index + 1 < clips.length ? end - t : Infinity;
-        const cut =
-          Math.min(fromCut, toCut) < 0.3 ? (fromCut <= toCut ? fromCut : -toCut) : undefined;
-        yield { canvas: frame.canvas, t, focus: clip.focus, cut };
+        yield next(frame.canvas);
         if (still) return;
       }
     } finally {

@@ -33,24 +33,26 @@ function Trim({ reel, hi, index }: Selection) {
     <details>
       <summary>
         <Scissors />
-        {hi ? "क्लिप काटें" : "Trim clip"}
+        {clip.photo ? (hi ? "फ़ोटो की अवधि" : "Photo duration") : hi ? "क्लिप काटें" : "Trim clip"}
         <small>
           {clip.start.toFixed(1)} – {(clip.start + clip.duration).toFixed(1)}s
         </small>
         <ChevronDown />
       </summary>
       <div className="rc-inline">
-        <label>
-          {hi ? "शुरू (सेकंड)" : "Start (s)"}
-          <input
-            type="number"
-            min="0"
-            max={clip.total}
-            step=".1"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-          />
-        </label>
+        {!clip.photo && (
+          <label>
+            {hi ? "शुरू (सेकंड)" : "Start (s)"}
+            <input
+              type="number"
+              min="0"
+              max={clip.total}
+              step=".1"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+            />
+          </label>
+        )}
         <label>
           {hi ? "लंबाई (सेकंड)" : "Length (s)"}
           <input
@@ -70,8 +72,12 @@ function Trim({ reel, hi, index }: Selection) {
         </button>
       </div>
       <p>
-        {hi ? "मूल वीडियो" : "Source"} {clip.total.toFixed(2)}s · {hi ? "उपलब्ध" : "Available"}{" "}
-        {Math.max(0, max).toFixed(2)}s
+        {!clip.photo && (
+          <>
+            {hi ? "मूल वीडियो" : "Source"} {clip.total.toFixed(2)}s ·{" "}
+          </>
+        )}{" "}
+        {hi ? "उपलब्ध" : "Available"} {Math.max(0, max).toFixed(2)}s
       </p>
       {clip.audio && (
         <p>
@@ -227,7 +233,7 @@ export function Clips({
             <output>{clip.focus}%</output>
           </label>
         )}
-        {clips.some((c) => c.total > c.duration + 0.01) && (
+        {clips.some((c) => !c.photo && c.total > c.duration + 0.01) && (
           <p>
             {hi
               ? "मूल वीडियो का कोई भी हिस्सा चुनने के लिए क्लिप काटें।"
@@ -322,7 +328,7 @@ export function Music({ reel, hi }: Props) {
         </h2>
         {!song && (
           <label className="rc-row">
-            {hi ? "धुन" : "Score"}
+            {hi ? "कट की लय" : "Cut rhythm"}
             <select
               value={options.style}
               onChange={(e) => edit({ style: e.target.value as Style })}
@@ -361,10 +367,9 @@ export function Music({ reel, hi }: Props) {
           [
             ["original", hi ? "मूल आवाज़" : "Original audio"],
             ["music", hi ? "म्यूज़िक" : "Music"],
-            ["effects", hi ? "साउंड इफ़ेक्ट" : "Sound effects"],
           ] as const
         ).map(([key, label]) =>
-          key === "original" && !reel.original ? null : (
+          (key === "original" ? !reel.original : !song) ? null : (
             <label className="rc-volume" key={key}>
               {label}
               <input
@@ -378,7 +383,14 @@ export function Music({ reel, hi }: Props) {
             </label>
           ),
         )}
-        {reel.original && (
+        {!reel.original && !song && (
+          <p>
+            {hi
+              ? "यह रील बिना आवाज़ के बनेगी।"
+              : "This reel will export silently. Import a track to add sound."}
+          </p>
+        )}
+        {reel.original && song && (
           <p>
             {hi
               ? "मूल आवाज़ बढ़ने पर म्यूज़िक अपने आप कम होता है।"
@@ -456,6 +468,7 @@ export function Look({ reel, hi }: Props) {
           onChange={(e) => edit({ format: e.target.value as Options["format"] })}
         >
           <option value="9:16">9:16 · Reels</option>
+          <option value="4:5">4:5 · Portrait</option>
           <option value="1:1">1:1 · Feed</option>
           <option value="16:9">16:9 · YouTube</option>
         </select>
@@ -504,8 +517,9 @@ export function Look({ reel, hi }: Props) {
         {hi ? "फ्रेम" : "Framing"}
         <select
           value={options.fit}
-          onChange={(e) => edit({ fit: e.target.value === "fit" ? "fit" : "fill" })}
+          onChange={(e) => edit({ fit: e.target.value as Options["fit"] })}
         >
+          <option value="auto">{hi ? "हर क्लिप के हिसाब से" : "Auto · protect wide shots"}</option>
           <option value="fill">{hi ? "फुल स्क्रीन" : "Fill screen"}</option>
           <option value="fit">{hi ? "पूरा वीडियो" : "Fit entire video"}</option>
         </select>

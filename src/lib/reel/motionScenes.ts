@@ -1,3 +1,5 @@
+import { isEditorial } from "./collection";
+import { editorialScene } from "./editorial";
 import { bounce, out, smooth } from "./motion";
 import {
   type Pen,
@@ -560,13 +562,14 @@ export function drawScene(c: Pen, s: Stage) {
   if (!s.fit) c.translate((zoom - 1) * w * 0.24 * Math.sin(t * 3.71), 0);
   c.drawImage(s.frame, (-w * zoom) / 2, (-h * zoom) / 2, w * zoom, h * zoom);
   c.restore();
-  scenes[id](c, s);
+  if (isEditorial(id)) editorialScene(c, s, id);
+  else scenes[id](c, s);
   const shade = c.createLinearGradient(0, -h / 2, 0, h / 2);
   shade.addColorStop(0, "#0400182e");
   shade.addColorStop(0.45, "#04001800");
   shade.addColorStop(1, "#12081f4c");
   tint(c, s, shade);
-  if (s.impact > 0) transition(c, s);
+  if (s.impact > 0 && !isEditorial(id)) transition(c, s);
 }
 
 // Cover the actual cut at the middle of each wipe. All surrounding frames use

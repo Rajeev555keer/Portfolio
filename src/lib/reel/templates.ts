@@ -1,20 +1,11 @@
 import { defaults, scriptCues, type Options } from "./plan.ts";
 
-type Recipe = {
-  name: string;
-  use: string;
-  useHi: string;
-  poster: string;
-  film: string;
-  sample: string;
-  accent: string;
-  end: string;
-  settings: Pick<Options, "style" | "transition" | "look" | "captionY" | "cards">;
-};
+import { collection, isEditorial, type Recipe } from "./collection.ts";
 
 // Examples are confined to the preview and demo. Source words, durations and the
 // original mix are not part of a recipe, so switching is a single reversible edit.
 export const templates = {
+  ...collection,
   punch: {
     name: "Viral Punch",
     use: "Hooks & fitness",
@@ -74,7 +65,7 @@ export const templates = {
 
 export type TemplateId = keyof typeof templates;
 export const templateIds = Object.keys(templates) as TemplateId[];
-export const firstTemplate: TemplateId = "punch";
+export const firstTemplate: TemplateId = "tour";
 
 export function withTemplate(base: Options, id: TemplateId | undefined): Options {
   const recipe = id ? templates[id] : undefined;
@@ -100,13 +91,15 @@ export function withTemplate(base: Options, id: TemplateId | undefined): Options
 export function sampleFor(id: TemplateId, hi: boolean) {
   const template = templates[id];
   const script = hi
-    ? {
-        punch: "Abhi se shuru karo\nKhud par bharosa\nJeet tumhari hai",
-        golden: "Dhalti hui shaam\nEk aur pal\nBas yahin ruk jao",
-        tech: "Ek simple trick\nBeat ko pakdo\nReel taiyaar hai",
-        mic: "Ek baar phir\nKoshish toh karo\nKahani badal jayegi",
-        diary: "Aaj ka din\nDhoop aur masti\nDil khush hai",
-      }[id]
+    ? isEditorial(id)
+      ? collection[id].hindi
+      : {
+          punch: "Abhi se shuru karo\nKhud par bharosa\nJeet tumhari hai",
+          golden: "Dhalti hui shaam\nEk aur pal\nBas yahin ruk jao",
+          tech: "Ek simple trick\nBeat ko pakdo\nReel taiyaar hai",
+          mic: "Ek baar phir\nKoshish toh karo\nKahani badal jayegi",
+          diary: "Aaj ka din\nDhoop aur masti\nDil khush hai",
+        }[id]
     : template.sample;
   return { options: withTemplate(defaults, id), cues: scriptCues(script, [], 6) };
 }
